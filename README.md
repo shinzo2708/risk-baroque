@@ -47,7 +47,7 @@ Juego web multijugador de estrategia estilo Risk, en pixel art, que se aloja en 
 ## 2. Descargar e instalar
 
 ```powershell
-git clone https://github.com/alvaroplasenciamarquez2-wq/risk-baroque.git
+git clone https://github.com/alvaroplasenciamarquez3-hue/risk-baroque.git
 cd risk-baroque
 npm install
 copy .env.example .env

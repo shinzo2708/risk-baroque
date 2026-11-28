@@ -57,16 +57,38 @@ function renderLobby(me: PublicUser) {
   const usersEl = document.getElementById('users')!;
   const statusEl = document.getElementById('status')!;
 
-  const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({ withCredentials: true });
+  // Directo por WebSocket: sin la fase inicial de long-polling HTTP, que a
+  // través del túnel de Cloudflare añade mucha latencia.
+  const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
+    withCredentials: true,
+    transports: ['websocket'],
+  });
+
+  // Ping medido cada 2 s; se muestra la mediana de las últimas 5 medidas
+  // para que un pico suelto no lo dispare.
+  const samples: number[] = [];
+  let pingTimer: number | undefined;
+  const measurePing = () => {
+    const t0 = performance.now();
+    socket.emit('lobby:ping', () => {
+      samples.push(performance.now() - t0);
+      if (samples.length > 5) samples.shift();
+      const sorted = [...samples].sort((a, b) => a - b);
+      statusEl.textContent = `Conectado · ping ${Math.round(sorted[Math.floor(sorted.length / 2)])} ms`;
+    });
+  };
 
   socket.on('connect', () => {
     statusEl.textContent = 'Conectado';
-    const t0 = performance.now();
-    socket.emit('lobby:ping', () => {
-      statusEl.textContent = `Conectado · ping ${Math.round(performance.now() - t0)} ms`;
-    });
+    samples.length = 0;
+    measurePing();
+    window.clearInterval(pingTimer);
+    pingTimer = window.setInterval(measurePing, 2000);
   });
-  socket.on('disconnect', () => (statusEl.textContent = 'Desconectado, reintentando…'));
+  socket.on('disconnect', () => {
+    window.clearInterval(pingTimer);
+    statusEl.textContent = 'Desconectado, reintentando…';
+  });
   socket.on('connect_error', (err) => {
     statusEl.textContent = err.message === 'unauthorized' ? 'Sesión caducada, vuelve a entrar.' : 'Error de conexión';
   });
@@ -75,6 +97,7 @@ function renderLobby(me: PublicUser) {
   });
 
   document.getElementById('logout')!.addEventListener('click', async () => {
+    window.clearInterval(pingTimer);
     socket.disconnect();
     await logout();
     renderLogin();
