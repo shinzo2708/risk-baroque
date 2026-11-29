@@ -115,6 +115,23 @@ La partida empieza en el año **1600** cuando el admin marca *Partida empezada*.
 - **Vejez y sucesión:** los reyes y su familia cumplen años; con consorte pueden nacer herederos. A partir de los 45 años crece el riesgo de morir. Le sucede el heredero mayor (con regencia si es menor de edad) y el jugador sigue con él. Sin herederos gobierna un regente y el reino se inquieta.
 - Cada año se guarda una copia del mundo (tabla `world_history`) y la Gaceta (tabla `gazettes`). Al empezar una partida nueva se borran las de la anterior.
 
+### Música de ambiente
+
+No hay archivos de audio: la música se compone en el navegador (`client/src/music.ts`, Web Audio) al estilo barroco, con clave, bajo continuo, cuerdas y tambores. Cada ambiente tiene su escala, tempo, progresión de acordes e instrumentos. La melodía se genera al vuelo en frases que se repiten (forma A A B A), así que nunca suena igual.
+
+| Ambiente | Cuándo suena |
+|---|---|
+| Corte | En la sala y antes de empezar la partida |
+| Paz | En el mapa, en tiempos tranquilos |
+| Guerra | El año siguiente a una batalla de tu reino |
+| Asedio | Si tu reino no tiene capital o su contento medio baja del 30 % |
+| Invierno | Con el Gran Invierno, la peste o la sequía |
+| Fiesta | Durante un minuto y medio al celebrar un festival |
+| Luto | Durante un minuto y medio cuando muere tu rey |
+| Gaceta | Mientras lees la Gaceta |
+
+El botón ♪ de abajo a la izquierda enciende y apaga la música y lleva el control de volumen. El navegador se acuerda de lo que elijas. Por las normas de los navegadores, la música empieza con el primer clic en la página.
+
 Para empezar un mundo desde cero borra la fila de la tabla `world` (o el archivo `data/risk-baroque.db` entero, que también borra los usuarios) con el servidor parado.
 
 ---

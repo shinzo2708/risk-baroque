@@ -10,6 +10,8 @@ import { WorldViewer } from './viewer';
 import { esc, request, type GameSocket } from './net';
 import { mountKingdomPanel } from './kingdomPanel';
 import { animateAvatar } from './avatar';
+import { mountMusicButton } from './music';
+import { mountMusicDirector } from './musicDirector';
 import './style.css';
 
 const game = new Phaser.Game({
@@ -136,6 +138,7 @@ function renderLobby(me: PublicUser) {
     });
   };
   world.on((e) => (e.type === 'countries' || e.type === 'snapshot') && renderUsers());
+  mountMusicDirector(world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   const kingdom = mountKingdomPanel(document.getElementById('kingdom')!, socket, me, world, () => onlineList);
   socket.on('lobby:users', (users) => {
     onlineList = users;
@@ -179,6 +182,8 @@ function renderLobby(me: PublicUser) {
     renderLogin();
   });
 }
+
+mountMusicButton();
 
 fetchMe()
   .then((me) => (me ? renderLobby(me) : renderLogin()))

@@ -254,3 +254,10 @@ ul.dp-list small.bad { color: #ff8a7a; }
 .dp-guests { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 #hud .tb-diplo.armed { background: #a8761c; color: #fff; }
 @media (max-width: 720px) { .dp-body { grid-template-columns: 1fr; } }
+
+/* --- Música --- */
+.music-ctl { position: fixed; left: 12px; bottom: 10px; z-index: 40; display: flex; align-items: center; gap: 6px; background: var(--panel); border: 2px solid var(--edge); box-shadow: 0 0 0 2px #000; padding: 3px 8px; font-size: 12px; color: var(--ink); }
+.music-ctl button { font: inherit; font-size: 15px; line-height: 1; color: var(--gold); background: #3a2818; border: 2px solid #000; width: 28px; height: 26px; cursor: pointer; }
+.music-ctl .mc-vol { width: 80px; accent-color: #c9921e; }
+.music-ctl .mc-mood { min-width: 64px; opacity: .85; }
+.hud-info { bottom: 46px !important; }

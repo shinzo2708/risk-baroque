@@ -1,5 +1,6 @@
 import type { Gazette } from '@risk/shared';
 import { request, type GameSocket } from './net';
+import { music } from './music';
 
 const KIND_LABEL: Record<string, string> = {
   battle: 'Guerra',
@@ -21,7 +22,11 @@ export async function openGazette(socket: GameSocket, year?: number) {
   overlay.innerHTML = `<div class="modal-box gazette" role="dialog" aria-label="La Gaceta"><p class="hint">Cargando la Gaceta…</p></div>`;
   document.body.append(overlay);
   const box = overlay.querySelector<HTMLElement>('.gazette')!;
-  const close = () => overlay.remove();
+  music.pushOverlay('gaceta');
+  const close = () => {
+    music.popOverlay('gaceta');
+    overlay.remove();
+  };
   overlay.addEventListener('click', (e) => e.target === overlay && close());
   overlay.addEventListener('keydown', (e) => e.key === 'Escape' && close());
 

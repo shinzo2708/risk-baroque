@@ -2,6 +2,7 @@ import { FESTIVAL_COST, MAX_FESTIVAL_GUESTS, relationKey, TREATY_KINDS, type Cha
 import type { WorldModel } from './world';
 import { esc, request, type GameSocket } from './net';
 import { flagCanvas } from './flag';
+import { music } from './music';
 
 /** Propuestas recibidas sin contestar. */
 export function pendingProposals(world: WorldModel, countryId: number | null): number {
@@ -156,7 +157,9 @@ export function openDiplomacy(socket: GameSocket, world: WorldModel, countryId: 
     box.querySelectorAll<HTMLButtonElement>('[data-release]').forEach((b) => b.addEventListener('click', () => act('king:release', { country: Number(b.dataset.release) })));
     box.querySelector('.festival')!.addEventListener('click', () => {
       const guests = [...box.querySelectorAll<HTMLInputElement>('.dp-guests input:checked')].map((i) => Number(i.value));
-      void act('festival:hold', { guests }, '¡Festival celebrado! Saldrá en la Gaceta.');
+      void act('festival:hold', { guests }, '¡Festival celebrado! Saldrá en la Gaceta.').then(() => {
+        if (box.querySelector('.dp-msg')?.textContent?.startsWith('¡Festival')) music.pushOverlay('fiesta', 90_000);
+      });
     });
   };
   const unsub = world.on((e) => (e.type === 'diplomacy' || e.type === 'countries') && !box.contains(document.activeElement) && render());
