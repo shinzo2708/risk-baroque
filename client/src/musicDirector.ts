@@ -25,6 +25,8 @@ export function mountMusicDirector(world: WorldModel, myCountry: () => number | 
       return (e.countryId === null || e.countryId === c.id) && ['invierno', 'peste', 'sequia'].includes(def?.id ?? '');
     });
     if (gloomy) return 'invierno';
+    // Con flota propia en el mar, suena la música marinera.
+    if (world.fleets.some((f) => f.countryId === c.id)) return 'mar';
     return 'paz';
   };
 
@@ -33,7 +35,7 @@ export function mountMusicDirector(world: WorldModel, myCountry: () => number | 
   world.on((e) => {
     if (e.type === 'resolved') {
       const cid = myCountry();
-      if (cid !== null && e.summary.battles.some((b) => b.attacker === cid || b.defender === cid)) battleYear = e.summary.year;
+      if (cid !== null && (e.summary.battles.some((b) => b.attacker === cid || b.defender === cid) || (e.summary.naval ?? []).some((b) => b.a === cid || b.b === cid))) battleYear = e.summary.year;
     }
     if (e.type === 'countries' || e.type === 'snapshot') {
       const cid = myCountry();

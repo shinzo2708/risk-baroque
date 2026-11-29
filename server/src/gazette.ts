@@ -37,6 +37,7 @@ export interface YearLog {
   events?: EventOutcome[];
   press?: { country: number; kind: 'propaganda' | 'rumor'; text: string }[];
   diplo?: { title: string; lines: string[]; countries: number[] }[];
+  naval?: import('./naval.js').NavalLog[];
 }
 
 const fmt = (n: number) => Math.round(n).toLocaleString('es-ES');
@@ -126,6 +127,9 @@ export function buildGazette(log: YearLog, st: State, rand: () => number): Gazet
     if (p.kind === 'propaganda') articles.push({ kind: 'propaganda', title: `Comunicado de ${cname(p.country)}`, body: [p.text], countries: [p.country] });
     else rumorsPaid.push(`${p.text} (Fuente: alguien bien informado.)`);
   }
+
+  // El mar.
+  for (const n of log.naval ?? []) articles.push({ kind: 'naval', title: n.title, body: n.lines, countries: n.countries, ...(n.scene ? { scene: n.scene } : {}) });
 
   // Cortes y diplomacia.
   for (const n of log.diplo ?? []) articles.push({ kind: 'event', title: n.title, body: n.lines, countries: n.countries });

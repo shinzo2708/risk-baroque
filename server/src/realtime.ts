@@ -8,6 +8,7 @@ import * as world from './world.js';
 import * as turns from './turns.js';
 import * as events from './events.js';
 import * as diplo from './diplomacy.js';
+import * as naval from './naval.js';
 
 interface SocketData {
   user: PublicUser;
@@ -49,6 +50,7 @@ export function createRealtime(httpServer: HttpServer) {
     io.emit('turn:state', world.worldState().data.turn!);
     io.emit('world:events', events.currentEvents());
     io.emit('world:diplomacy', diplo.diplomacyState());
+    io.emit('world:naval', naval.navalState());
     io.emit('turn:resolved', summary);
     console.log(`[turnos] Año ${summary.year} resuelto: ${summary.battles.length} batallas, ${summary.conquests.length} cambios de dueño.`);
   }
@@ -78,6 +80,7 @@ export function createRealtime(httpServer: HttpServer) {
     }
     if (what === 'events') io.emit('world:events', events.currentEvents());
     if (what === 'diplomacy' || what === 'all') io.emit('world:diplomacy', diplo.diplomacyState());
+    if (what === 'all' || what === 'snapshot') io.emit('world:naval', naval.navalState());
     if (what === 'meta' || what === 'all') io.emit('world:meta', world.getMeta());
   };
 

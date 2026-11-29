@@ -35,6 +35,7 @@ import { rng } from './worldgen.js';
 import { buildGazette, type YearLog } from './gazette.js';
 import { generateEvents, resolveEvents, takePress } from './events.js';
 import { canAttack, resolveDiplomacy, takeNews } from './diplomacy.js';
+import { resetNaval, resolveNavalMoves, resolveNavalYear, validateNaval } from './naval.js';
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS gazettes (year INTEGER PRIMARY KEY, data TEXT NOT NULL);
@@ -155,6 +156,7 @@ export function setOrders(userId: string, raw: unknown) {
     if (moved.has(id as number)) throw new WorldError('Un ejército no puede marchar y licenciarse a la vez.');
     out.disband.push(id as number);
   }
+  validateNaval(c.id, o, out, c.treasury - cost);
   st.data.orders![c.id] = out;
   st.save();
 }
@@ -264,6 +266,10 @@ export function resolveYear(): TurnSummary {
     }
   }
 
+  // 2b) El mar: barcos nuevos, embarques, travesías, batallas navales y desembarcos.
+  const nav = resolveNavalMoves(rand);
+  summary.naval = nav.naval;
+
   // 3) Batallas: en cada provincia donde coinciden ejércitos de varios reinos,
   //    o donde un invasor llega a tierra ajena (contra la guarnición).
   const fought = new Set<number>();
@@ -286,16 +292,18 @@ export function resolveYear(): TurnSummary {
     const terrain = dominantTerrain(pid, st.provinceMap, st.terrain);
     // Cada invasor, del más fuerte al más débil, se enfrenta a quien defiende la provincia en ese momento.
     invaders.sort((x, y) => sum(sides.get(y)!) - sum(sides.get(x)!));
-    let defenderId: number | null = owner !== null && sides.has(owner) ? owner : null;
+    // Defiende el dueño (con su ejército o, si no tiene, con la guarnición de la provincia).
+    let defenderId: number | null = owner;
     for (const inv of invaders) {
       const att = sides.get(inv)!.filter((a) => armies.includes(a));
       if (!att.length) continue;
       const def = defenderId !== null ? (sides.get(defenderId) ?? []).filter((a) => armies.includes(a)) : [];
       // Sin ejército defensor: lucha la guarnición de la provincia (más fuerte con murallas).
       const garrisonMen = def.length || defenderId !== owner ? 0 : Math.round(prov.population * 0.004 * (1 + prov.buildings.walls));
-      const fromRiver = att.some((a) => origin.has(a.id) && adj.get(origin.get(a.id)!)?.get(pid));
+      // Cruzar un río o desembarcar desde el mar penaliza al atacante.
+      const fromRiver = att.some((a) => (origin.has(a.id) && adj.get(origin.get(a.id)!)?.get(pid)) || nav.amphibious.has(a.id));
       const hasArtillery = att.some((a) => a.units.artillery > 0);
-      const walls = Math.max(0, prov.buildings.walls - (hasArtillery ? 1 : 0));
+      const walls = Math.max(0, prov.buildings.walls - (hasArtillery ? 1 : 0) - (nav.blockaded.has(pid) ? 1 : 0));
       const ctx = { terrain, walls: defenderId === owner ? walls : 0, riverCrossing: !!fromRiver };
       const aS = att.reduce((s, a) => s + armyStrength(a, 'attack', ctx), 0) * (0.85 + rand() * 0.3);
       const garrison = { units: { ...emptyUnits(), levies: garrisonMen }, general: { name: 'la guarnición', trait: 'prudente' as const }, morale: 60 };
@@ -387,6 +395,7 @@ export function resolveYear(): TurnSummary {
 
   // 5b) Diplomacia: tributos, viajes del rey, capturas, familia y sucesión.
   log.diplo = [...takeNews(), ...resolveDiplomacy(rand)];
+  log.naval = [...nav.logs, ...resolveNavalYear(rand, nav.blockaded)];
 
   // 6) Provincias: población, contento, revueltas.
   for (const p of st.provinces.values()) {
@@ -476,6 +485,7 @@ export function resetTurns() {
     /* la tabla de cartas se crea al cargar la diplomacia */
   }
   st.data.armies = [];
+  resetNaval();
   (st.data as { diplomacy?: unknown }).diplomacy = { treaties: [], proposals: [], relations: {} };
   st.data.turn = { year: START_YEAR, ready: [], deadline: null, deadlineMinutes: st.data.turn?.deadlineMinutes ?? 0 };
   st.data.orders = {};

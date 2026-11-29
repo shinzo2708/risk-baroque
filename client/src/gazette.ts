@@ -1,8 +1,10 @@
 import type { Gazette } from '@risk/shared';
 import { request, type GameSocket } from './net';
 import { music } from './music';
+import { openNavalScene } from './navalScene';
 
 const KIND_LABEL: Record<string, string> = {
+  naval: 'La mar',
   battle: 'Guerra',
   conquest: 'Fronteras',
   economy: 'Hacienda',
@@ -66,6 +68,13 @@ export async function openGazette(socket: GameSocket, year?: number) {
         const el = document.createElement('p');
         el.textContent = p;
         art.append(el);
+      }
+      if (a.scene) {
+        const b = document.createElement('button');
+        b.className = 'gz-scene';
+        b.textContent = 'Ver la batalla';
+        b.addEventListener('click', () => openNavalScene(a.scene!, a.title));
+        art.append(b);
       }
       cols.append(art);
     }

@@ -230,7 +230,8 @@ const SYL_C = ['nia', 'via', 'ria', 'gal', 'mont', 'dor', 'lle', 'zana', 'burgo'
 
 export function provinceName(rand: () => number): string {
   const pick = (arr: string[]) => arr[Math.floor(rand() * arr.length)];
-  return pick(SYL_A) + (rand() < 0.5 ? pick(SYL_B) : '') + pick(SYL_C);
+  // Sin tres letras iguales seguidas ("Vallle" → "Valle").
+  return (pick(SYL_A) + (rand() < 0.5 ? pick(SYL_B) : '') + pick(SYL_C)).replace(/(.)\1\1+/g, '$1$1');
 }
 
 /**
@@ -288,6 +289,7 @@ export function generateProvinceStats(
         market: rand() < 0.15 ? 1 : 0,
         barracks: 0,
         walls: rand() < 0.1 ? 1 : 0,
+        port: 0,
       },
       culture: CULTURES[nearest(centers[id], cultureSeeds)].id,
       religion: RELIGIONS[nearest(centers[id], religionSeeds)].id,

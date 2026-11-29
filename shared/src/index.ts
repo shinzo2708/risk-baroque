@@ -4,7 +4,7 @@ import type { Ruler } from './ruler';
 import type { Army, Gazette, Orders, TurnState, TurnSummary } from './turns';
 import type { GameEvent, Laws } from './events';
 import type { ChatMessage, TreatyKind } from './diplomacy';
-import type { DiplomacyState } from './world';
+import type { DiplomacyState, NavalState } from './world';
 
 export * from './world';
 export * from './rules';
@@ -13,6 +13,7 @@ export * from './ruler';
 export * from './turns';
 export * from './events';
 export * from './diplomacy';
+export * from './naval';
 
 export type Role = 'admin' | 'leader';
 
@@ -68,6 +69,7 @@ export interface ServerToClientEvents {
   'world:meta': (meta: WorldMeta) => void;
   'world:armies': (armies: Army[]) => void;
   'world:diplomacy': (d: DiplomacyState) => void;
+  'world:naval': (n: NavalState) => void;
   /** Mensaje privado entre reyes (solo les llega a los dos). */
   'chat:message': (m: ChatMessage) => void;
   /** Eventos, decisiones y votaciones del año en curso. */

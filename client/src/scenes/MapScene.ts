@@ -45,6 +45,12 @@ export interface MapController {
   /** Ejército seleccionado (se resalta). */
   selectedArmy?(): number | null;
   onArmyClick?(armyId: number): void;
+  /** Reino que mira el mapa (para la niebla del mar); null = lo ve todo (admin). */
+  viewerCountry?(): number | null;
+  pendingFleetMoves?(): { from: number; to: number }[];
+  pendingLandings?(): { zone: number; province: number }[];
+  selectedFleet?(): number | null;
+  onFleetClick?(fleetId: number): void;
 }
 
 export interface MapSceneData {
@@ -120,6 +126,8 @@ export class MapScene extends Phaser.Scene {
   private labels: Phaser.GameObjects.Text[] = [];
   private rulers: Phaser.GameObjects.Image[] = [];
   private armyTokens: Phaser.GameObjects.Container[] = [];
+  private fleetTokens: Phaser.GameObjects.Container[] = [];
+  private seaLabels: Phaser.GameObjects.Text[] = [];
   private arrows!: Phaser.GameObjects.Graphics;
   private provinceLabels: Phaser.GameObjects.Text[] = [];
   private layoutZoom = -1;
@@ -176,6 +184,10 @@ export class MapScene extends Phaser.Scene {
         this.redrawAll();
         this.drawArmies();
       } else if (e.type === 'armies') this.drawArmies();
+      else if (e.type === 'naval') {
+        this.redrawOverlay();
+        this.drawArmies();
+      }
       else if (e.type === 'resolved') this.animateTurn(e.summary);
       else if (e.type === 'provinces' || e.type === 'countries') {
         this.redrawOverlay();
@@ -282,6 +294,39 @@ export class MapScene extends Phaser.Scene {
       });
       this.armyTokens.push(c);
     }
+    for (const t of this.fleetTokens) t.destroy();
+    this.fleetTokens = [];
+    const selF = this.ctrl.selectedFleet?.() ?? null;
+    const perZone = new Map<number, number>();
+    for (const f of w.fleets) {
+      const z = w.zones.get(f.zone);
+      if (!z) continue;
+      const k = perZone.get(f.zone) ?? 0;
+      perZone.set(f.zone, k + 1);
+      const x = (z.anchor % MAP_W) * T + k * 26 - 10;
+      const y = Math.floor(z.anchor / MAP_W) * T + 6;
+      const color = Phaser.Display.Color.HexStringToColor(w.countries.get(f.countryId)?.color ?? '#7a1f2b').color;
+      const n = f.ships.galleon + f.ships.galley + f.ships.transport;
+      const g = this.add.graphics();
+      // Barco de pixel art: casco, mástil y vela con el color del reino.
+      g.fillStyle(0x2a1f16, 1).fillRect(-12, 2, 24, 6).fillRect(-9, 8, 18, 2);
+      g.fillStyle(0x8a6440, 1).fillRect(-11, 3, 22, 3);
+      g.fillStyle(0x2a1f16, 1).fillRect(-1, -16, 2, 18);
+      g.fillStyle(color, 1).fillRect(1, -15, 9, 10);
+      g.fillStyle(0xefe4c8, 1).fillRect(-9, -13, 8, 9);
+      if (f.cargo.length) g.fillStyle(0xc9921e, 1).fillRect(-6, -1, 4, 3);
+      if (f.id === selF) g.lineStyle(2, 0xfff1a8, 1).strokeRect(-15, -19, 30, 32);
+      const txt = this.add.text(0, 11, String(n), { fontFamily: 'Courier New, monospace', fontSize: '11px', color: '#efe4c8', stroke: '#2a1f16', strokeThickness: 3 }).setOrigin(0.5, 0);
+      const c = this.add.container(x, y, [g, txt]).setDepth(10).setSize(30, 34);
+      c.setInteractive(new Phaser.Geom.Rectangle(-15, -18, 30, 42), Phaser.Geom.Rectangle.Contains);
+      c.on('pointerdown', (p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
+        if (p.rightButtonDown()) return;
+        ev.stopPropagation();
+        this.ctrl.onFleetClick?.(f.id);
+      });
+      this.tweens.add({ targets: c, y: y - 2, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 1000 });
+      this.fleetTokens.push(c);
+    }
     this.refreshOrders();
   }
 
@@ -291,6 +336,23 @@ export class MapScene extends Phaser.Scene {
     if (!g) return;
     g.clear();
     const w = this.world;
+    const cellXY = (cell: number): [number, number] => [(cell % MAP_W) * T + T / 2, Math.floor(cell / MAP_W) * T + T / 2];
+    // Rumbos de las flotas (azul) y desembarcos (rojo).
+    const arrow = (a: [number, number], b: [number, number], color: number) => {
+      const [x1, y1] = a, [x2, y2] = b;
+      g.lineStyle(5, 0x2a1f16, 0.8).lineBetween(x1, y1, x2, y2);
+      g.lineStyle(3, color, 1).lineBetween(x1, y1, x2, y2);
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      g.fillStyle(color, 1).fillTriangle(x2, y2, x2 - Math.cos(ang - 0.45) * 14, y2 - Math.sin(ang - 0.45) * 14, x2 - Math.cos(ang + 0.45) * 14, y2 - Math.sin(ang + 0.45) * 14);
+    };
+    for (const m of this.ctrl.pendingFleetMoves?.() ?? []) {
+      const a = w.zones.get(m.from), b = w.zones.get(m.to);
+      if (a && b) arrow(cellXY(a.anchor), cellXY(b.anchor), 0x5fa8d3);
+    }
+    for (const l of this.ctrl.pendingLandings?.() ?? []) {
+      const z = w.zones.get(l.zone), p = w.areas.get(l.province);
+      if (z && p) arrow(cellXY(z.anchor), cellXY(p.anchor), 0xc8102e);
+    }
     for (const m of this.ctrl.pendingMoves?.() ?? []) {
       const a = w.areas.get(m.from), b = w.areas.get(m.to);
       if (!a || !b) continue;
@@ -309,6 +371,7 @@ export class MapScene extends Phaser.Scene {
 
   /** Fin de año: las provincias que cambian de dueño se iluminan una tras otra y hay espadas cruzadas en cada batalla. */
   animateTurn(s: TurnSummary) {
+    this.animateNaval(s);
     const w = this.world;
     s.conquests.forEach((c, i) => {
       const color = c.to > 0 ? Phaser.Display.Color.HexStringToColor(w.countries.get(c.to)?.color ?? '#ffffff').color : 0xffffff;
@@ -330,6 +393,21 @@ export class MapScene extends Phaser.Scene {
       }
       g.setPosition(x, y).setScale(0.2).setAlpha(0);
       this.tweens.add({ targets: g, scale: 1.4, alpha: 1, duration: 400, delay: 300 + i * 350, ease: 'Back.easeOut', hold: 2200, yoyo: true, onComplete: () => g.destroy() });
+    });
+  }
+
+  /** Cañonazos en las zonas donde hubo batalla naval. */
+  private animateNaval(s: TurnSummary) {
+    (s.naval ?? []).forEach((b, i) => {
+      const z = this.world.zones.get(b.zone);
+      if (!z) return;
+      const x = (z.anchor % MAP_W) * T, y = Math.floor(z.anchor / MAP_W) * T;
+      for (let k = 0; k < 8; k++) {
+        const puff = this.add.graphics().setDepth(12);
+        puff.fillStyle(k % 2 ? 0xffd27a : 0xe8e2d6, 1).fillCircle(0, 0, 6);
+        puff.setPosition(x + (Math.random() - 0.5) * 70, y + (Math.random() - 0.5) * 40).setScale(0.2).setAlpha(0);
+        this.tweens.add({ targets: puff, scale: 2.2, alpha: { from: 1, to: 0 }, duration: 900, delay: 400 + i * 400 + k * 220, repeat: 2, onComplete: () => puff.destroy() });
+      }
     });
   }
 
@@ -430,7 +508,7 @@ export class MapScene extends Phaser.Scene {
 
   update() {
     // Los rótulos se recolocan cuando cambia el zoom.
-    if (this.cameras.main.zoom !== this.layoutZoom && (this.labels.length || this.provinceLabels.length)) this.layoutLabels();
+    if (this.cameras.main.zoom !== this.layoutZoom && (this.labels.length || this.provinceLabels.length || this.seaLabels.length)) this.layoutLabels();
     for (const k of this.dirtyT) this.ttex[k].refresh();
     for (const k of this.dirtyO) this.otex[k].refresh();
     this.dirtyT.clear();
@@ -644,7 +722,28 @@ export class MapScene extends Phaser.Scene {
     const w = this.world;
     if (clear) ctx.clearRect(x, y, T, T);
     const pid = w.provinceMap[i];
-    if (!pid) return;
+    if (!pid) {
+      const z = w.zoneMap[i];
+      if (!z) return;
+      const viewer = this.ctrl.viewerCountry?.() ?? null;
+      if (viewer !== null && w.meta.started && !(w.explored[viewer] ?? []).includes(z)) {
+        // Mar sin explorar: niebla con un rayado suave.
+        ctx.fillStyle = 'rgba(40,46,52,0.62)';
+        ctx.fillRect(x, y, T, T);
+        if ((i * 7) % 5 === 0) {
+          ctx.fillStyle = 'rgba(200,210,215,0.18)';
+          ctx.fillRect(x + 3, y + 6, 8, 1);
+        }
+        return;
+      }
+      const cxz = i % MAP_W;
+      ctx.fillStyle = 'rgba(230,240,245,0.5)';
+      const nr = cxz < MAP_W - 1 ? w.zoneMap[i + 1] : z;
+      const nd = i < MAP_CELLS - MAP_W ? w.zoneMap[i + MAP_W] : z;
+      if (nr && nr !== z) for (let k = 0; k < T; k += 4) ctx.fillRect(x + T - 1, y + k, 1, 2);
+      if (nd && nd !== z) for (let k = 0; k < T; k += 4) ctx.fillRect(x + k, y + T - 1, 2, 1);
+      return;
+    }
     const prov = w.provinces.get(pid);
     const country = w.countryOfCell(i);
     const highlight = this.ctrl.highlightCountry?.() ?? null;
@@ -854,6 +953,23 @@ export class MapScene extends Phaser.Scene {
         .setDepth(7);
       this.provinceLabels.push(t);
     }
+    for (const l of this.seaLabels) l.destroy();
+    this.seaLabels = [];
+    for (const z of w.zones.values()) {
+      const t = this.add
+        .text((z.anchor % MAP_W) * T, Math.floor(z.anchor / MAP_W) * T - 14, z.name, {
+          fontFamily: '"IM Fell English SC", Georgia, serif',
+          fontSize: '16px',
+          fontStyle: 'italic',
+          color: '#2e4f66',
+          stroke: '#b8cdd6',
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5)
+        .setAlpha(0.85)
+        .setDepth(7);
+      this.seaLabels.push(t);
+    }
     this.layoutZoom = -1;
     this.layoutLabels();
   }
@@ -889,6 +1005,12 @@ export class MapScene extends Phaser.Scene {
         if (size === 12) break;
       }
       l.setVisible(shown);
+    }
+    // Mares: desde un zoom medio, a 11–15 px.
+    const spx = Phaser.Math.Clamp(14 * z, 11, 15);
+    for (const l of this.seaLabels) {
+      l.setScale(spx / (16 * z));
+      l.setVisible(z >= 0.35 && fits(l));
     }
     // Provincias: solo desde cierto zoom, a 10–16 px en pantalla.
     const ppx = Phaser.Math.Clamp(13 * z, 10, 16);

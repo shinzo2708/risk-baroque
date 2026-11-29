@@ -80,6 +80,12 @@ interface WorldData {
   turn?: TurnState;
 }
 
+/** Otros módulos (lo naval) añaden sus datos a la foto del mundo. */
+const snapshotHooks: (() => Partial<WorldSnapshot>)[] = [];
+export function addSnapshotHook(fn: () => Partial<WorldSnapshot>) {
+  snapshotHooks.push(fn);
+}
+
 /** Acceso del motor de turnos (turns.ts) al estado del mundo. */
 export function worldState() {
   data.armies ??= [];
@@ -138,7 +144,7 @@ function upgradeCountry(c: Partial<Country> & { id: number; name: string; color:
 
 /** Completa provincias guardadas con versiones anteriores (sin ciudad). */
 function upgradeProvince(p: Province, rand: () => number): Province {
-  return { ...p, city: typeof p.city === 'string' && p.city ? p.city : cityName(rand) };
+  return { ...p, city: typeof p.city === 'string' && p.city ? p.city : cityName(rand), buildings: { ...p.buildings, port: p.buildings?.port ?? 0 } };
 }
 
 function upgradeMeta(m: Partial<WorldMeta> | undefined): WorldMeta {
@@ -244,6 +250,8 @@ export function snapshot(): WorldSnapshot {
     turn: worldState().data.turn!,
     events: (worldState().data as { events?: import('@risk/shared').GameEvent[] }).events ?? [],
     diplomacy: (worldState().data as { diplomacy?: import('@risk/shared').DiplomacyState }).diplomacy ?? { treaties: [], proposals: [], relations: {} },
+    naval: { zoneMap: '', zones: [], fleets: [], explored: {} },
+    ...Object.assign({}, ...snapshotHooks.map((h) => h())),
   };
 }
 
@@ -544,7 +552,7 @@ export function createProvince(): number {
     population: 1000,
     happiness: 60,
     development: 1,
-    buildings: { farm: 0, market: 0, barracks: 0, walls: 0 },
+    buildings: { farm: 0, market: 0, barracks: 0, walls: 0, port: 0 },
     culture: CULTURES[0].id,
     religion: RELIGIONS[0].id,
     city: `Ciudad ${id}`,

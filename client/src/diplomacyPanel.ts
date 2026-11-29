@@ -124,7 +124,7 @@ export function openDiplomacy(socket: GameSocket, world: WorldModel, countryId: 
         <ul class="factors">${treaties.map((t) => `<li><span>${TREATY_KINDS[t.kind].name}${t.gold ? ` · ${t.gold} oro/año (${t.a === countryId ? 'pagas tú' : 'te pagan'})` : ''}${t.spouses ? ` · ${esc(t.spouses[0])} y ${esc(t.spouses[1])}` : ''}${t.until ? ` · hasta ${t.until}` : ''}</span>${t.kind !== 'marriage' ? `<button data-break="${t.id}">Romper</button>` : ''}</li>`).join('') || '<li class="hint">Ninguno. Sin pactos, podéis atacaros.</li>'}</ul>
         ${other.ownerId ? `
         <div class="hud-label">Proponer</div>
-        <div class="dp-propose">${(['alliance', 'nonaggression', 'peace'] as TreatyKind[]).map((k) => `<button data-propose="${k}" title="${esc(TREATY_KINDS[k].desc)}">${TREATY_KINDS[k].name}</button>`).join('')}</div>
+        <div class="dp-propose">${(['alliance', 'nonaggression', 'peace', 'trade'] as TreatyKind[]).map((k) => `<button data-propose="${k}" title="${esc(TREATY_KINDS[k].desc)}">${TREATY_KINDS[k].name}</button>`).join('')}</div>
         <div class="row"><input class="dp-gold" type="number" min="10" max="5000" value="50" aria-label="Oro al año"><button data-propose="tribute">Ofrecer tributo (pagas tú)</button></div>
         ${myHeirs.length && theirHeirs.length ? `<div class="row"><select class="dp-heir-me">${myHeirs.map((h, i) => `<option value="${i}">${esc(h.name)} (${h.age})</option>`).join('')}</select><select class="dp-heir-them">${theirHeirs.map((h, i) => `<option value="${i}">${esc(h.name)} (${h.age})</option>`).join('')}</select><button data-propose="marriage">Boda real</button></div>` : '<p class="hint">Para una boda real los dos reyes necesitan herederos.</p>'}
         <div class="hud-label">Cartas privadas</div>

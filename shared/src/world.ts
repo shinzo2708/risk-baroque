@@ -128,13 +128,14 @@ export function isReligion(v: unknown): v is string {
 
 // --- Provincias y países ---
 
-export const BUILDINGS = ['farm', 'market', 'barracks', 'walls'] as const;
+export const BUILDINGS = ['farm', 'market', 'barracks', 'walls', 'port'] as const;
 export type BuildingId = (typeof BUILDINGS)[number];
 export const BUILDING_NAMES: Record<BuildingId, string> = {
   farm: 'Granjas',
   market: 'Mercado',
   barracks: 'Cuartel',
   walls: 'Murallas',
+  port: 'Puerto',
 };
 export const BUILDING_MAX = 3;
 
@@ -218,6 +219,16 @@ export interface WorldSnapshot {
   turn: TurnState;
   events: GameEvent[];
   diplomacy: DiplomacyState;
+  naval: NavalState;
+}
+
+export interface NavalState {
+  /** Uint16Array (MAP_CELLS) con la zona marítima de cada casilla de agua (0 = tierra), en base64. */
+  zoneMap: string;
+  zones: import('./naval').SeaZone[];
+  fleets: import('./naval').Fleet[];
+  /** Zonas exploradas por cada reino (id de país → ids de zona). */
+  explored: Record<string, number[]>;
 }
 
 export interface DiplomacyState {

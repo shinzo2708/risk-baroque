@@ -18,6 +18,9 @@ import {
   type TurnSummary,
   type GameEvent,
   type DiplomacyState,
+  type NavalState,
+  type SeaZone,
+  type Fleet,
   START_YEAR,
 } from '@risk/shared';
 
@@ -31,7 +34,8 @@ export type WorldEvent =
   | { type: 'turn' }
   | { type: 'resolved'; summary: TurnSummary }
   | { type: 'events' }
-  | { type: 'diplomacy' };
+  | { type: 'diplomacy' }
+  | { type: 'naval' };
 
 /** Copia local del mundo. El servidor manda; aquí solo se refleja y se pinta. */
 export class WorldModel {
@@ -44,6 +48,11 @@ export class WorldModel {
   armies: Army[] = [];
   events: GameEvent[] = [];
   diplomacy: DiplomacyState = { treaties: [], proposals: [], relations: {} };
+  /** Zona marítima de cada casilla (0 = tierra). */
+  zoneMap = new Uint16Array(MAP_CELLS);
+  zones = new Map<number, SeaZone>();
+  fleets: Fleet[] = [];
+  explored: Record<string, number[]> = {};
   turn: TurnState = { year: START_YEAR, ready: [], deadline: null, deadlineMinutes: 0 };
   private areaCache: Map<number, ProvinceArea> | null = null;
   private listeners = new Set<(e: WorldEvent) => void>();
@@ -71,6 +80,7 @@ export class WorldModel {
     this.armies = s.armies ?? [];
     this.events = s.events ?? [];
     this.diplomacy = s.diplomacy ?? this.diplomacy;
+    if (s.naval) this.applyNaval(s.naval);
     this.turn = s.turn ?? this.turn;
     this.areaCache = null;
     this.setProvinces(s.provinces, false);
@@ -110,6 +120,18 @@ export class WorldModel {
   setArmies(a: Army[]) {
     this.armies = a;
     this.emit({ type: 'armies' });
+  }
+
+  private applyNaval(n: NavalState) {
+    if (n.zoneMap) this.zoneMap.set(decodeU16(n.zoneMap));
+    this.zones = new Map(n.zones.map((z) => [z.id, z]));
+    this.fleets = n.fleets;
+    this.explored = n.explored;
+  }
+
+  setNaval(n: NavalState) {
+    this.applyNaval(n);
+    this.emit({ type: 'naval' });
   }
 
   setDiplomacy(d: DiplomacyState) {

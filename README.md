@@ -115,6 +115,26 @@ La partida empieza en el año **1600** cuando el admin marca *Partida empezada*.
 - **Vejez y sucesión:** los reyes y su familia cumplen años; con consorte pueden nacer herederos. A partir de los 45 años crece el riesgo de morir. Le sucede el heredero mayor (con regencia si es menor de edad) y el jugador sigue con él. Sin herederos gobierna un regente y el reino se inquieta.
 - Cada año se guarda una copia del mundo (tabla `world_history`) y la Gaceta (tabla `gazettes`). Al empezar una partida nueva se borran las de la anterior.
 
+### Lo naval
+
+- **Zonas marítimas:** el agua se divide sola en zonas con nombre (Golfo de…, Mar de las Sirenas, Océano Tenebroso…), con bordes discontinuos en el mapa. Las flotas saltan de una zona a otra vecina cada año. Las zonas sin costa son alta mar: allí hay más tormentas y las galeras rinden menos.
+- **Puertos:** edificio nuevo en las provincias de costa, de nivel 1 a 3. Cada año un puerto bota 3, 6 o 10 barcos según su nivel. Al empezar la partida se pone un puerto de nivel 1 en las provincias de costa más pobladas (un 35 %). El admin puede poner o quitar puertos en la ficha de cada provincia.
+- **Barcos** (`shared/src/naval.ts`):
+  - galeón: fuerte en alta mar;
+  - galera: rápida y fuerte cerca de la costa, floja en alta mar;
+  - transporte: lleva 1000 soldados.
+
+  Cada flota tiene un almirante con un rasgo (corsario, cauteloso, navegante, mercante o novato), moral y mantenimiento.
+- **Órdenes (panel *Órdenes*):** encargar barcos en un puerto; *Navegar* (clic en una zona de mar vecina, flecha azul); *Embarcar* un ejército que esté en la costa de la zona de una flota propia; *Desembarcar* en una provincia de costa (clic en ella, flecha roja). Desembarcar en tierra ajena tiene la misma penalización que cruzar un río.
+- **Batallas navales:** flotas de reinos sin pacto en la misma zona combaten. El perdedor huye a la zona de donde venía. Si se hunden transportes, se ahogan los soldados que llevaban. Al acabar el año hay cañonazos en el mapa y la Gaceta trae el parte con un botón **Ver la batalla**: una escena en pixel art con los barcos disparando.
+- **Bloqueo:** una flota de guerra enemiga junto a un puerto le quita la mitad de su oro del año, y en un asedio sus murallas cuentan un nivel menos.
+- **Rutas comerciales:** pacto nuevo en *Diplomacia*. Da a cada reino `40 + 10 × (niveles de puerto de los dos)` de oro al año, salvo que una flota enemiga o los piratas asalten la ruta. Un almirante mercante la protege.
+- **Peligros:**
+  - tormentas: 12 % al año en alta mar, 3 % en la costa;
+  - piratas: atacan a las flotas sin barcos de guerra y a las rutas comerciales.
+- **Niebla y exploración:** cada rey solo ve las zonas de mar que tocan sus tierras o que han explorado sus flotas; el resto aparece cubierto de niebla. Al explorar puede aparecer una isla sin señor, un galeón hundido con tesoro o una serpiente marina.
+- **Música:** con flota en el mar suena el ambiente *Mar*. Las batallas navales cuentan como guerra.
+
 ### Música de ambiente
 
 No hay archivos de audio: la música se compone en el navegador (`client/src/music.ts`, Web Audio) al estilo barroco, con clave, bajo continuo, cuerdas y tambores. Cada ambiente tiene su escala, tempo, progresión de acordes e instrumentos. La melodía se genera al vuelo en frases que se repiten (forma A A B A), así que nunca suena igual.

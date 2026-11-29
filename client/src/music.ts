@@ -3,7 +3,7 @@
 // ambiente tiene su escala, tempo y progresión, y la melodía se genera al vuelo
 // con frases que se repiten (A A B A) para que suene a pieza y no a ruido.
 
-export type Mood = 'corte' | 'paz' | 'guerra' | 'fiesta' | 'luto' | 'asedio' | 'invierno' | 'gaceta';
+export type Mood = 'corte' | 'paz' | 'guerra' | 'fiesta' | 'luto' | 'asedio' | 'invierno' | 'gaceta' | 'mar';
 
 interface MoodDef {
   name: string;
@@ -33,6 +33,7 @@ export const MOODS: Record<Mood, MoodDef> = {
   luto: { name: 'Luto', bpm: 60, scale: MINOR, root: 43, progression: [0, 5, 3, 4, 0, 3, 4, 0], keys: 'acordes', strings: 0.08, drums: 0, melody: 0.05 },
   asedio: { name: 'Asedio', bpm: 100, scale: MINOR, root: 40, progression: [0, 0, 5, 4, 0, 0, 6, 4], keys: 'acordes', strings: 0.07, drums: 1, melody: 0.05 },
   invierno: { name: 'Invierno', bpm: 72, scale: DORIAN, root: 47, progression: [0, 6, 5, 4, 0, 6, 3, 4], keys: 'arpegio', strings: 0.07, drums: 0, melody: 0.05 },
+  mar: { name: 'Mar', bpm: 104, scale: DORIAN, root: 50, progression: [0, 6, 3, 4, 0, 6, 5, 4], keys: 'arpegio', strings: 0.04, drums: 1, melody: 0.075 },
   gaceta: { name: 'Gaceta', bpm: 90, scale: MAJOR, root: 53, progression: [0, 3, 1, 4, 0, 5, 3, 4], keys: 'alberti', strings: 0, drums: 0, melody: 0.06 },
 };
 

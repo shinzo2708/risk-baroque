@@ -115,15 +115,20 @@ export interface Orders {
   recruit: RecruitOrder[];
   moves: MoveOrder[];
   disband: number[];
+  /** Naval: construir barcos, navegar, embarcar y desembarcar. */
+  ships?: import('./naval').ShipBuildOrder[];
+  fleetMoves?: import('./naval').FleetMoveOrder[];
+  embark?: import('./naval').EmbarkOrder[];
+  land?: import('./naval').LandOrder[];
 }
 
 export function emptyOrders(): Orders {
-  return { recruit: [], moves: [], disband: [] };
+  return { recruit: [], moves: [], disband: [], ships: [], fleetMoves: [], embark: [], land: [] };
 }
 
 // --- La Gaceta ---
 
-export type ArticleKind = 'battle' | 'conquest' | 'economy' | 'revolt' | 'recruit' | 'rumor' | 'event' | 'decree' | 'propaganda' | 'chronicle';
+export type ArticleKind = 'naval' | 'battle' | 'conquest' | 'economy' | 'revolt' | 'recruit' | 'rumor' | 'event' | 'decree' | 'propaganda' | 'chronicle';
 
 export interface Article {
   kind: ArticleKind;
@@ -131,6 +136,8 @@ export interface Article {
   body: string[];
   /** Países a los que afecta (para filtrar y colorear). */
   countries: number[];
+  /** Batalla naval: datos para la escena de cañonazos. */
+  scene?: { a: import('./naval').Ships; b: import('./naval').Ships; colorA: string; colorB: string; nameA: string; nameB: string; winner: 'a' | 'b' };
 }
 
 export interface Gazette {
@@ -143,6 +150,8 @@ export interface TurnSummary {
   year: number;
   conquests: { province: number; from: number | null; to: number }[];
   battles: { province: number; winner: number | null; attacker: number; defender: number | null }[];
+  /** Batallas navales (zona marítima). */
+  naval?: { zone: number; winner: number; a: number; b: number }[];
 }
 
 export interface TurnState {

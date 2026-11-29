@@ -10,6 +10,14 @@ import {
   UNIT_TYPES,
   type Orders,
   type UnitType,
+  ADMIRAL_TRAITS,
+  armySize as menOf,
+  fleetCapacity,
+  fleetUpkeep,
+  portCapacity,
+  shipCost,
+  SHIP_TYPES,
+  type ShipType,
 } from '@risk/shared';
 import type { WorldModel } from './world';
 import { esc, request, type GameSocket } from './net';
@@ -29,8 +37,13 @@ export class TurnPanel {
   selectedArmy: number | null = null;
   /** Ejército esperando a que se haga clic en la provincia de destino. */
   moveArmy: number | null = null;
+  selectedFleet: number | null = null;
+  /** Flota esperando a que se haga clic en una zona de mar (navegar) o en una costa (desembarcar). */
+  moveFleet: number | null = null;
+  landFleet: number | null = null;
   /** Lo pone la vista: centra el mapa en una provincia. */
   onFocus: ((province: number) => void) | null = null;
+  onFocusCell: ((cell: number) => void) | null = null;
   private bar: HTMLElement;
   private panel: HTMLElement;
   private open = false;
@@ -65,7 +78,7 @@ export class TurnPanel {
     });
     request<Orders>(socket, 'turn:getOrders')
       .then((o) => {
-        this.orders = o;
+        this.orders = { ...emptyOrders(), ...o };
         this.onOrdersChanged();
         this.renderPanel();
       })
@@ -95,6 +108,69 @@ export class TurnPanel {
         return a ? { from: a.province, to: m.to } : null;
       })
       .filter((m): m is { from: number; to: number } => m !== null);
+  }
+
+  pendingFleetMoves() {
+    return (this.orders.fleetMoves ?? [])
+      .map((m) => {
+        const f = this.world.fleets.find((x) => x.id === m.fleetId);
+        return f ? { from: f.zone, to: m.to } : null;
+      })
+      .filter((m): m is { from: number; to: number } => m !== null);
+  }
+
+  pendingLandings() {
+    return (this.orders.land ?? [])
+      .map((l) => {
+        const f = this.world.fleets.find((x) => x.id === l.fleetId);
+        if (!f) return null;
+        const to = this.orders.fleetMoves?.find((m) => m.fleetId === f.id)?.to ?? f.zone;
+        return { zone: to, province: l.province };
+      })
+      .filter((m): m is { zone: number; province: number } => m !== null);
+  }
+
+  /** ¿Está esperando un clic en el mapa? */
+  waitingClick() {
+    return this.moveArmy !== null || this.moveFleet !== null || this.landFleet !== null;
+  }
+
+  /** Clic en una casilla mientras algo espera destino. */
+  async cellClicked(cell: number): Promise<void> {
+    const pid = this.world.provinceMap[cell];
+    if (this.moveFleet !== null) {
+      const id = this.moveFleet;
+      this.moveFleet = null;
+      const zone = this.world.zoneMap[cell];
+      if (!zone) {
+        this.notify('Haz clic en el mar, en una zona vecina a la de la flota.', true);
+        this.renderPanel();
+        return;
+      }
+      await this.save({ ...this.orders, fleetMoves: [...(this.orders.fleetMoves ?? []).filter((m) => m.fleetId !== id), { fleetId: id, to: zone }] });
+      return;
+    }
+    if (this.landFleet !== null) {
+      const id = this.landFleet;
+      this.landFleet = null;
+      if (!pid) {
+        this.notify('Haz clic en una provincia de la costa.', true);
+        this.renderPanel();
+        return;
+      }
+      await this.save({ ...this.orders, land: [...(this.orders.land ?? []).filter((l) => l.fleetId !== id), { fleetId: id, province: pid }] });
+      return;
+    }
+    if (pid) await this.provinceClicked(pid);
+  }
+
+  selectFleet(id: number) {
+    const f = this.world.fleets.find((x) => x.id === id);
+    if (!f) return;
+    this.selectedFleet = id;
+    if (f.countryId === this.myCountryId()) this.toggle(true);
+    this.onOrdersChanged();
+    this.renderPanel();
   }
 
   /** Clic en una provincia mientras un ejército espera destino. Devuelve true si lo ha usado. */
@@ -180,8 +256,12 @@ export class TurnPanel {
     const armies = w.armies.filter((a) => a.countryId === c.id);
     const income = own.reduce((s, p) => s + provinceIncome(p, w.areas.get(p.id), c), 0);
     const upkeep = armies.reduce((s, a) => s + armyUpkeep(a), 0);
-    const spend = this.orders.recruit.reduce((s, r) => s + recruitCost(r.type, r.amount), 0);
+    const spend = this.orders.recruit.reduce((s, r) => s + recruitCost(r.type, r.amount), 0) + (this.orders.ships ?? []).reduce((s, b) => s + shipCost(b.type, b.amount), 0);
     const pname = (id: number) => esc(w.provinces.get(id)?.name ?? '?');
+    const fleets = w.fleets.filter((f) => f.countryId === c.id);
+    const ports = own.filter((p) => p.buildings.port);
+    // Flota propia en una zona que toca la provincia del ejército (para embarcar).
+    const fleetFor = (pid: number) => fleets.find((f) => w.zones.get(f.zone)?.coast.includes(pid));
     const trait = (id: string) => GENERAL_TRAITS.find((t) => t.id === id);
 
     P.innerHTML = `
@@ -205,9 +285,37 @@ export class TurnPanel {
             <button data-move="${a.id}" class="${this.moveArmy === a.id ? 'armed' : ''}">${this.moveArmy === a.id ? 'Elige destino en el mapa…' : 'Marchar'}</button>
             ${move ? `<button data-stay="${a.id}">Quedarse</button>` : ''}
             <button data-disband="${a.id}" class="${dis ? 'on' : ''}">${dis ? 'No licenciar' : 'Licenciar'}</button>
+            ${fleetFor(a.province) && !(this.orders.embark ?? []).some((e) => e.armyId === a.id) ? `<button data-embark="${a.id}" data-efleet="${fleetFor(a.province)!.id}">Embarcar</button>` : ''}
           </div>
         </li>`;
       }).join('') || '<li class="empty">Aún no tienes ejércitos. Recluta abajo.</li>'}</ul>
+      <div class="hud-label">Tus flotas (${fleets.length})</div>
+      <ul class="armies">${fleets.map((f) => {
+        const mv = (this.orders.fleetMoves ?? []).find((m) => m.fleetId === f.id);
+        const ld = (this.orders.land ?? []).find((l) => l.fleetId === f.id);
+        const tr = ADMIRAL_TRAITS.find((t) => t.id === f.admiral.trait);
+        const cargo = f.cargo.reduce((t, a) => t + menOf(a.units), 0) + (this.orders.embark ?? []).filter((e) => e.fleetId === f.id).reduce((t, e) => t + menOf(armies.find((a) => a.id === e.armyId)?.units ?? { levies: 0, infantry: 0, cavalry: 0, artillery: 0 }), 0);
+        return `<li class="${f.id === this.selectedFleet ? 'on' : ''}" data-fleet="${f.id}">
+          <div><b>⚓ ${esc(f.name)}</b> · ${SHIP_TYPES.filter((t) => f.ships[t.id]).map((t) => `${f.ships[t.id]} ${t.name.toLowerCase()}${f.ships[t.id] > 1 ? 's' : ''}`).join(', ')}</div>
+          <small>En ${esc(w.zones.get(f.zone)?.name ?? '?')} · ${esc(f.admiral.name)}${tr ? ` (${tr.name}: ${tr.desc})` : ''} · moral ${f.morale}</small>
+          <small>A bordo ${fmt(cargo)}/${fmt(fleetCapacity(f))} soldados · mantenimiento ${fmt(fleetUpkeep(f))} oro/año</small>
+          ${mv ? `<small class="order">→ Navega a ${esc(w.zones.get(mv.to)?.name ?? '?')}</small>` : ''}${ld ? `<small class="order">→ Desembarca en ${pname(ld.province)}</small>` : ''}
+          <div class="row">
+            <button data-fmove="${f.id}" class="${this.moveFleet === f.id ? 'armed' : ''}">${this.moveFleet === f.id ? 'Elige zona de mar…' : 'Navegar'}</button>
+            <button data-fland="${f.id}" class="${this.landFleet === f.id ? 'armed' : ''}">${this.landFleet === f.id ? 'Elige costa…' : 'Desembarcar'}</button>
+            ${mv || ld ? `<button data-fstay="${f.id}">Anular</button>` : ''}
+          </div>
+        </li>`;
+      }).join('') || '<li class="empty">Sin flotas. Construye barcos en un puerto.</li>'}</ul>
+      ${ports.length ? `<div class="hud-label">Astilleros</div>
+      <div class="grid2">
+        <label>Puerto <select id="sh-prov">${ports.map((p) => `<option value="${p.id}">${esc(p.name)} (nivel ${p.buildings.port}, máx. ${portCapacity(p.buildings.port)})</option>`).join('')}</select></label>
+        <label>Barco <select id="sh-type">${SHIP_TYPES.map((t) => `<option value="${t.id}">${t.name} · ${t.cost} oro · ${t.desc}</option>`).join('')}</select></label>
+        <label>Cuántos <input id="sh-amount" type="number" min="1" max="10" value="1"></label>
+        <label>&nbsp;<button id="sh-add">Encargar</button></label>
+      </div>` : '<p class="hint">No tienes puertos. Las provincias de costa pueden tener puerto (nivel 1–3).</p>'}
+      ${(this.orders.ships ?? []).length ? `<ul class="factors">${(this.orders.ships ?? []).map((b, i) => `<li><span>${b.amount} ${SHIP_TYPES.find((t) => t.id === b.type)!.name.toLowerCase()} en ${pname(b.province)} (${shipCost(b.type, b.amount)} oro)</span><button data-unship="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
+      ${(this.orders.embark ?? []).length ? `<ul class="factors">${(this.orders.embark ?? []).map((e, i) => `<li><span>${esc(armies.find((a) => a.id === e.armyId)?.name ?? '?')} embarca en ${esc(fleets.find((f) => f.id === e.fleetId)?.name ?? '?')}</span><button data-unembark="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
       <div class="hud-label">Reclutar</div>
       <div class="grid2">
         <label>Provincia <select id="rc-prov">${own.map((p) => `<option value="${p.id}">${esc(p.name)} (máx. ${fmt(recruitLimit(p, c))})</option>`).join('')}</select></label>
@@ -262,6 +370,63 @@ export class TurnPanel {
     P.querySelectorAll<HTMLButtonElement>('[data-unrecruit]').forEach((b) =>
       b.addEventListener('click', () => this.save({ ...this.orders, recruit: this.orders.recruit.filter((_, i) => i !== Number(b.dataset.unrecruit)) })),
     );
+    P.querySelectorAll<HTMLElement>('[data-fleet]').forEach((li) =>
+      li.addEventListener('click', (e) => {
+        if ((e.target as HTMLElement).tagName === 'BUTTON') return;
+        this.selectedFleet = Number(li.dataset.fleet);
+        const f = this.world.fleets.find((x) => x.id === this.selectedFleet);
+        const z = f ? this.world.zones.get(f.zone) : undefined;
+        if (z) this.onFocusCell?.(z.anchor);
+        this.onOrdersChanged();
+        this.renderPanel();
+      }),
+    );
+    P.querySelectorAll<HTMLButtonElement>('[data-fmove]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const id = Number(b.dataset.fmove);
+        this.moveFleet = this.moveFleet === id ? null : id;
+        this.landFleet = null;
+        this.moveArmy = null;
+        this.selectedFleet = id;
+        this.renderPanel();
+        if (this.moveFleet !== null) this.notify('Haz clic en una zona de mar vecina.');
+      }),
+    );
+    P.querySelectorAll<HTMLButtonElement>('[data-fland]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const id = Number(b.dataset.fland);
+        this.landFleet = this.landFleet === id ? null : id;
+        this.moveFleet = null;
+        this.moveArmy = null;
+        this.selectedFleet = id;
+        this.renderPanel();
+        if (this.landFleet !== null) this.notify('Haz clic en la provincia de costa donde quieres desembarcar (tras navegar, si navegas).');
+      }),
+    );
+    P.querySelectorAll<HTMLButtonElement>('[data-fstay]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const id = Number(b.dataset.fstay);
+        void this.save({ ...this.orders, fleetMoves: (this.orders.fleetMoves ?? []).filter((m) => m.fleetId !== id), land: (this.orders.land ?? []).filter((l) => l.fleetId !== id) });
+      }),
+    );
+    P.querySelectorAll<HTMLButtonElement>('[data-embark]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const armyId = Number(b.dataset.embark), fleetId = Number(b.dataset.efleet);
+        void this.save({ ...this.orders, moves: this.orders.moves.filter((m) => m.armyId !== armyId), embark: [...(this.orders.embark ?? []), { armyId, fleetId }] });
+      }),
+    );
+    P.querySelectorAll<HTMLButtonElement>('[data-unembark]').forEach((b) =>
+      b.addEventListener('click', () => this.save({ ...this.orders, embark: (this.orders.embark ?? []).filter((_, i) => i !== Number(b.dataset.unembark)) })),
+    );
+    P.querySelectorAll<HTMLButtonElement>('[data-unship]').forEach((b) =>
+      b.addEventListener('click', () => this.save({ ...this.orders, ships: (this.orders.ships ?? []).filter((_, i) => i !== Number(b.dataset.unship)) })),
+    );
+    P.querySelector('#sh-add')?.addEventListener('click', () => {
+      const province = Number(P.querySelector<HTMLSelectElement>('#sh-prov')!.value);
+      const type = P.querySelector<HTMLSelectElement>('#sh-type')!.value as ShipType;
+      const amount = Math.max(1, Math.round(Number(P.querySelector<HTMLInputElement>('#sh-amount')!.value) || 1));
+      void this.save({ ...this.orders, ships: [...(this.orders.ships ?? []), { province, type, amount }] });
+    });
     P.querySelector('#rc-add')?.addEventListener('click', () => {
       const province = Number(P.querySelector<HTMLSelectElement>('#rc-prov')!.value);
       const type = P.querySelector<HTMLSelectElement>('#rc-type')!.value as UnitType;

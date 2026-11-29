@@ -261,3 +261,9 @@ ul.dp-list small.bad { color: #ff8a7a; }
 .music-ctl .mc-vol { width: 80px; accent-color: #c9921e; }
 .music-ctl .mc-mood { min-width: 64px; opacity: .85; }
 .hud-info { bottom: 46px !important; }
+
+/* --- Lo naval --- */
+.naval-scene { width: min(1000px, 100%) !important; align-items: center; }
+.naval-scene canvas { width: 100%; max-width: 960px; aspect-ratio: 2 / 1; image-rendering: pixelated; border: 3px solid #000; }
+.naval-scene .row { width: 100%; justify-content: space-between; align-items: center; }
+.gazette .gz-scene { background: #2e4f66 !important; color: #efe4c8 !important; border: 2px solid #2a1f16 !important; margin-top: 4px; }

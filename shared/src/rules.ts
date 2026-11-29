@@ -144,10 +144,10 @@ export function simulateProvinceTurn(
   };
 }
 
-export function clampBuildings(b: unknown): Record<'farm' | 'market' | 'barracks' | 'walls', number> {
+export function clampBuildings(b: unknown): Record<'farm' | 'market' | 'barracks' | 'walls' | 'port', number> {
   const src = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
   const lvl = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? Math.max(0, Math.min(BUILDING_MAX, v)) : 0);
-  return { farm: lvl(src.farm), market: lvl(src.market), barracks: lvl(src.barracks), walls: lvl(src.walls) };
+  return { farm: lvl(src.farm), market: lvl(src.market), barracks: lvl(src.barracks), walls: lvl(src.walls), port: lvl(src.port) };
 }
 
 /** Tamaño de asentamiento para el icono del mapa. */

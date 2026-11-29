@@ -50,6 +50,7 @@ export class WorldViewer implements MapController {
     this.toast.hidden = true;
     this.root.append(this.left, this.right, this.info, this.toast, mapModeBar(scene));
     this.turn = new TurnPanel(socket, world, () => this.highlightCountry(), (m, e) => this.notify(m, e), () => this.scene()?.drawArmies(), this.root);
+    this.turn.onFocusCell = (cell) => this.scene()?.focusCell(cell);
     this.turn.onFocus = (pid) => {
       const area = this.world.areas.get(pid);
       if (area) this.scene()?.focusCell(area.anchor);
@@ -114,10 +115,30 @@ export class WorldViewer implements MapController {
     this.turn.selectArmy(id);
   }
 
+  viewerCountry() {
+    return this.highlightCountry();
+  }
+
+  pendingFleetMoves() {
+    return this.turn.pendingFleetMoves();
+  }
+
+  pendingLandings() {
+    return this.turn.pendingLandings();
+  }
+
+  selectedFleet() {
+    return this.turn.selectedFleet;
+  }
+
+  onFleetClick(id: number) {
+    this.turn.selectFleet(id);
+  }
+
   onCellDown(cell: number) {
     const pid = this.world.provinceMap[cell];
-    if (this.turn.moveArmy !== null) {
-      if (pid) void this.turn.provinceClicked(pid);
+    if (this.turn.waitingClick()) {
+      void this.turn.cellClicked(cell);
       return;
     }
     this.selected = pid || null;
