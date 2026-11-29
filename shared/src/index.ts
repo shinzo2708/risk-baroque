@@ -172,6 +172,12 @@ export interface ClientToServerEvents {
   'master:draft': (p: { country: number; effects: import('./lore').MasterEffects }, ack: Ack<import('./lore').MasterDraft>) => void;
   'master:save': (p: { country: number; effects: import('./lore').MasterEffects; location: string; narrative: string; effectsText: string[]; communique: string; public: boolean; title?: string }, ack: Ack) => void;
   'master:clear': (p: { country: number }, ack: Ack) => void;
+  /** Volver a calcular la resolución automática de una acción (descarta los retoques). */
+  'master:recalc': (p: { country: number }, ack: Ack) => void;
+  /** Anular (o recuperar) la acción de un rey: no se aplica nada. */
+  'master:annul': (p: { country: number; annulled: boolean }, ack: Ack) => void;
+  /** Resolver de nuevo, automáticamente, todas las acciones que el Máster no ha retocado. */
+  'master:autoAll': (ack: Ack<number>) => void;
   /** Informes de inteligencia: los del rey (o de cualquier reino, el admin). */
   'report:years': (p: { country?: number }, ack: Ack<number[]>) => void;
   'report:get': (p: { country?: number; year?: number }, ack: Ack<import('./lore').IntelReport | null>) => void;

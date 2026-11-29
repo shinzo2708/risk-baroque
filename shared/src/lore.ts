@@ -68,6 +68,10 @@ export interface MasterEffects {
   newArmy?: { name: string; type: 'levies' | 'infantry' | 'cavalry' | 'artillery'; amount: number };
   /** Disolver un ejército (por id). */
   removeArmy?: number;
+  /** Prestigio del rey (±). */
+  prestige?: number;
+  /** Relación con otros reinos (±). */
+  relations?: { country: number; delta: number }[];
   /** Cambiar leyes del reino (impuestos, levas, fe). */
   laws?: Partial<import('./events').Laws>;
   /** Declarar la guerra a otro reino (rompe pactos y hunde la relación). */
@@ -132,6 +136,12 @@ export interface NationSheet {
 /** Acción tal como la ve el Máster: con los efectos elegidos y si ya se ha publicado. */
 export interface MasterAction extends TurnAction {
   effects?: MasterEffects;
+  /** Lo que ha entendido la Mesa automática: intenciones, palabras y notas. */
+  auto?: { intents: { id: string; label: string; words: string[] }[]; notes: string[]; review: boolean };
+  /** El Máster la ha retocado a mano (ya no se recalcula sola). */
+  manual?: boolean;
+  /** El Máster la ha anulado: no se aplica nada. */
+  annulled?: boolean;
   /** Publicar la crónica en la Gaceta (si no, solo le llega al rey). */
   public?: boolean;
   published?: boolean;

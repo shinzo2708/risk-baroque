@@ -582,3 +582,9 @@ table.breakdown th, table.breakdown td { border: 1px solid #000; padding: 1px 4p
 table.breakdown th { background: #3a2818; color: var(--gold); font-weight: normal; }
 /* Explicaciones al pasar el ratón */
 .rb-tip { position: fixed; z-index: 9999; max-width: 280px; background: #efe4c8; color: #2a1f16; border: 2px solid #2a1f16; box-shadow: 3px 3px 0 #000; padding: 5px 8px; font: 12px/1.35 Georgia, serif; pointer-events: none; }
+
+.ms-auto { background: #1b120b; border: 2px solid #000; padding: 6px 8px; }
+.ms-intents { display: flex; flex-wrap: wrap; gap: 4px; }
+.ms-chip { background: #3a2818; border: 1px solid var(--gold); padding: 2px 6px; font-size: 11px; }
+.ms-chip small { opacity: .7; }
+.ms-notes { margin: 4px 0 0; padding-left: 18px; font-size: 11px; }

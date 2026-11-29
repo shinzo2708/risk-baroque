@@ -143,6 +143,18 @@ Todo vive en `server/src/lore.ts` (tipos en `shared/src/lore.ts`).
 
   El admin la corrige o la reescribe entera desde la ficha (✎ *Editar historia*): texto libre, y regimientos, mercenarios y personajes en líneas `a | b | c`. Con 🎲 se escribe otra al azar. Si un rey cambia el nombre de su reino o el suyo, la historia se corrige sola. **Al empezar la partida**, los regimientos y los mercenarios de la historia aparecen como ejércitos en la capital.
 - **✍ Acción del turno:** cada rey cuenta en texto libre (título + texto) qué hace su reino ese año. Puede cambiarla hasta que pase el año. Debajo ve sus acciones pasadas con su resultado.
+- **Mesa del Máster automática** (`server/src/autoMaster.ts`): en cuanto un rey envía su acción, el servidor la lee sin IA externa, con reglas de palabras y frases en español que tienen en cuenta sinónimos, negaciones ("no vamos a subir impuestos") y la intensidad del texto ("todo el ejército", "algunas tropas"). Detecta una o varias intenciones:
+  - guerra o movilización;
+  - reclutar o contratar mercenarios;
+  - obras;
+  - comercio;
+  - subir o bajar impuestos;
+  - fiestas, fe o espionaje;
+  - diplomacia, paz o reformas;
+  - exploración, economía de guerra o desmovilización;
+  - mano dura o ayuda al pueblo.
+
+  Propone efectos con ventajas y desventajas según el estado del reino (ingresos, población, contento, guerras) y con algo de azar: oro, tropas por tipo, mercenarios, estabilidad, infraestructura, prestigio, relaciones, leyes, guerra o paz y economía de guerra. Los reinos que se nombran en el texto se detectan solos. También escribe el borrador narrado. En la Mesa se ve qué intenciones detectó y por qué palabras. Si el Máster no toca nada, se aplica así al pasar el año. *Guardar mis retoques* la marca como retocada (ya no se recalcula). Hay botones *Recalcular*, *Anular* y *Recalcular todas las automáticas*. Si no entiende la acción, aplica un efecto neutro pequeño y la marca "revisar".
 - **⚖ Mesa del Máster (admin):** lista de reinos con su acción (por resolver / resuelta / sin acción). Para cada uno hay efectos rápidos:
   - oro ±;
   - tropas ± por tipo;

@@ -351,3 +351,10 @@ export function atWarWith(a: number): number[] {
   for (const c of worldState().countries.values()) if (c.id !== a && relation(a, c.id) <= -100 && !treatiesBetween(a, c.id).length) out.push(c.id);
   return out;
 }
+
+/** El Máster sube o baja la relación entre dos reinos. */
+export function masterRelation(a: number, b: number, delta: number) {
+  if (a === b) return;
+  addRelation(a, b, delta);
+  st().save();
+}

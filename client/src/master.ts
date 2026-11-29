@@ -39,7 +39,13 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
     render();
   };
 
-  const status = (r: MasterRow) => (!r.action ? ['sin acción', 'st-none'] : r.action.result ? ['resuelta', 'st-done'] : ['por resolver', 'st-todo']);
+  const status = (r: MasterRow) =>
+    !r.action ? ['sin acción', 'st-none']
+    : r.action.annulled ? ['anulada', 'st-none']
+    : r.action.manual ? ['retocada', 'st-done']
+    : r.action.auto?.review ? ['automática · revisar', 'st-todo']
+    : r.action.result ? ['automática', 'st-done']
+    : ['por resolver', 'st-todo'];
 
   const render = () => {
     const r = rows.find((x) => x.country === sel);
@@ -49,7 +55,8 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
     const tr = (t: string) => e.troops?.find((x) => x.type === t)?.amount ?? '';
     box.innerHTML = `
       <div class="re-head"><div class="hud-title">⚖ MESA DEL MÁSTER · AÑO ${world.turn.year}</div><button class="close" aria-label="Cerrar">✕</button></div>
-      <p class="hint">Lee lo que hace cada rey, elige los efectos y pide un borrador; retócalo y guárdalo. Al pasar el año se aplican los efectos, la crónica sale en la Gaceta y al rey le llega su despacho.</p>
+      <p class="hint">Cada acción se resuelve sola en cuanto el rey la envía: la Mesa detecta lo que quiere hacer y propone efectos con sus ventajas y desventajas, y un borrador narrado. Si no tocas nada, se aplica así al pasar el año. Puedes retocarla y guardar, recalcularla o anularla.</p>
+      <div class="le-actions"><button class="ms-all">⚡ Recalcular todas las automáticas</button></div>
       <div class="ms-wrap">
         <ul class="ms-list">${rows
           .map((x) => {
@@ -59,13 +66,22 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
           .join('') || '<li class="hint">Ningún reino tiene rey todavía.</li>'}</ul>
         ${r ? `<div class="ms-detail">
           <div class="ms-links"><button class="ms-sheet">📜 Ficha</button><button class="ms-lore">✎ Historia</button><button class="ms-rep">🕵 Informes</button></div>
-          ${r.action ? `<div class="ms-action"><div class="hud-label">Acción del rey</div><b>${esc(r.action.title)}</b><p>${esc(r.action.text)}</p></div>` : `<p class="hint">${esc(r.name)} no ha mandado acción este año. Puedes resolverle una crónica de oficio igualmente.</p><label>Título de la crónica <input class="ms-title" maxlength="90" value="Crónica del año"></label>`}
+          ${r.action ? `<div class="ms-action"><div class="hud-label">Acción del rey</div><b>${esc(r.action.title)}</b><p>${esc(r.action.text)}</p></div>
+          ${r.action.auto ? `<div class="ms-auto">
+            <div class="hud-label">Lo que ha entendido la Mesa${r.action.auto.review ? ' · <span class="st-todo">REVISAR</span>' : ''}${r.action.manual ? ' · retocada por ti' : ''}${r.action.annulled ? ' · <b>ANULADA</b>' : ''}</div>
+            <div class="ms-intents">${r.action.auto.intents.map((i) => `<span class="ms-chip" title="Por: ${esc(i.words.join(', '))}">${esc(i.label)} <small>(${esc(i.words.slice(0, 2).join(', '))})</small></span>`).join('') || '<span class="ms-chip">Ninguna intención clara</span>'}</div>
+            ${r.action.auto.notes.length ? `<ul class="ms-notes">${r.action.auto.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+          </div>` : ''}
+          <div class="le-actions"><button class="ms-recalc">🎲 Recalcular</button><button class="ms-annul ${r.action.annulled ? 'on' : 'danger'}">${r.action.annulled ? 'Recuperar acción' : '✖ Anular'}</button></div>` : `<p class="hint">${esc(r.name)} no ha mandado acción este año. Puedes resolverle una crónica de oficio igualmente.</p><label>Título de la crónica <input class="ms-title" maxlength="90" value="Crónica del año"></label>`}
           <div class="hud-label">Efectos rápidos</div>
           <div class="ms-fx">
             <label>Oro ± <input type="number" class="fx-gold" step="50" value="${e.gold ?? ''}"></label>
             ${UNITS.map(([id, n]) => `<label>${n} ± <input type="number" class="fx-tr" data-t="${id}" step="100" value="${tr(id)}"></label>`).join('')}
             <label>Estabilidad ± % <input type="number" class="fx-stab" min="-50" max="50" value="${e.stability ?? ''}"></label>
             <label>Infraestructura ± <input type="number" class="fx-infra" min="-5" max="5" value="${e.infrastructure ?? ''}"></label>
+            <label>Prestigio ± <input type="number" class="fx-prest" min="-50" max="50" value="${e.prestige ?? ''}"></label>
+            <label>Relación con <select class="fx-relc"><option value="">—</option>${others.map((c) => `<option value="${c.id}" ${e.relations?.[0]?.country === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+            <label>relación ± <input type="number" class="fx-reld" min="-100" max="100" value="${e.relations?.[0]?.delta ?? ''}"></label>
             <label>Producción <select class="fx-war"><option value="">sin cambios</option><option value="on" ${e.warEconomy === true ? 'selected' : ''}>economía de guerra</option><option value="off" ${e.warEconomy === false ? 'selected' : ''}>economía de paz</option></select></label>
             ${(Object.keys(LAWS) as LawId[]).map((k) => `<label>${LAWS[k].name} <select class="fx-law" data-law="${k}"><option value="">sin cambios</option>${(LAWS[k].options as readonly { id: string; name: string }[]).map((o) => `<option value="${o.id}" ${e.laws?.[k] === o.id ? 'selected' : ''}>${o.name}</option>`).join('')}</select></label>`).join('')}
             <label>Diplomacia <select class="fx-diplo"><option value="">sin cambios</option>${others.map((c) => `<option value="war:${c.id}" ${e.declareWar === c.id ? 'selected' : ''}>Guerra con ${esc(c.name)}</option><option value="peace:${c.id}" ${e.makePeace === c.id ? 'selected' : ''}>Paz con ${esc(c.name)}</option>`).join('')}</select></label>
@@ -91,10 +107,19 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
           <label>Efectos inmediatos (una línea cada uno) <textarea class="ms-eff" rows="4">${esc((res?.effectsText ?? []).join('\n'))}</textarea></label>
           <label>COMUNICADO GLOBAL (vacío = no hay) <textarea class="ms-comm" rows="2" maxlength="1500">${esc(res?.communique ?? '')}</textarea></label>
           <label class="check"><span><input type="checkbox" class="ms-pub" ${r.action?.public === false ? '' : 'checked'}> Publicar la crónica en la Gaceta (los efectos solo los ve su rey)</span></label>
-          <div class="le-actions"><button class="ms-save on">Guardar resolución</button>${res ? '<button class="ms-clear danger">Quitar resolución</button>' : ''}<span class="ms-msg hint">${res ? 'Guardada: se aplicará al pasar el año.' : ''}</span></div>
+          <div class="le-actions"><button class="ms-save on">Guardar mis retoques</button><span class="ms-msg hint">${r.action?.annulled ? 'Anulada: no se aplicará nada.' : res ? 'Se aplicará al pasar el año.' : ''}</span></div>
         </div>` : ''}
       </div>`;
     box.querySelector('.close')!.addEventListener('click', close);
+    box.querySelector('.ms-all')?.addEventListener('click', async () => {
+      try {
+        const n = await request<number>(socket, 'master:autoAll');
+        await load();
+        box.querySelector('.ms-msg') && (box.querySelector('.ms-msg')!.textContent = `${n} acciones recalculadas.`);
+      } catch {
+        /* */
+      }
+    });
     box.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) =>
       b.addEventListener('click', () => {
         sel = Number(b.dataset.c);
@@ -112,6 +137,8 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
       if (troops.length) out.troops = troops;
       if (num('.fx-stab')) out.stability = num('.fx-stab');
       if (num('.fx-infra')) out.infrastructure = num('.fx-infra');
+      if (num('.fx-prest')) out.prestige = num('.fx-prest');
+      if (q<HTMLSelectElement>('.fx-relc').value && num('.fx-reld')) out.relations = [{ country: Number(q<HTMLSelectElement>('.fx-relc').value), delta: num('.fx-reld') }, ...(e.relations ?? []).slice(1)];
       const war = q<HTMLSelectElement>('.fx-war').value;
       if (war) out.warEconomy = war === 'on';
       const laws: Record<string, string> = {};
@@ -169,9 +196,21 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
         msg.textContent = (err as Error).message;
       }
     });
-    box.querySelector('.ms-clear')?.addEventListener('click', async () => {
-      await request(socket, 'master:clear', { country: r.country }).catch(() => {});
-      await load();
+    box.querySelector('.ms-recalc')?.addEventListener('click', async () => {
+      try {
+        await request(socket, 'master:recalc', { country: r.country });
+        await load();
+      } catch (err) {
+        msg.textContent = (err as Error).message;
+      }
+    });
+    box.querySelector('.ms-annul')?.addEventListener('click', async () => {
+      try {
+        await request(socket, 'master:annul', { country: r.country, annulled: !r.action?.annulled });
+        await load();
+      } catch (err) {
+        msg.textContent = (err as Error).message;
+      }
     });
   };
   await load();

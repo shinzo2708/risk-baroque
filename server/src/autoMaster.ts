@@ -1,0 +1,325 @@
+// Mesa del Máster automática: lee la acción libre de un rey (reglas por
+// palabras y frases en español, con sinónimos y negaciones), detecta una o
+// varias intenciones y propone efectos con ventajas y desventajas según el
+// estado del reino, la intensidad del texto y algo de azar controlado.
+// El Máster puede retocarlo; si no lo toca, se aplica tal cual al pasar el año.
+import { armySize, provinceAreas, provinceIncome, recruitCost, type Country, type MasterEffects } from '@risk/shared';
+import { worldState } from './world.js';
+import { rng } from './worldgen.js';
+import { atWarWith } from './diplomacy.js';
+
+export interface DetectedIntent {
+  id: string;
+  label: string;
+  /** Palabras del texto que la han activado. */
+  words: string[];
+}
+
+export interface AutoAnalysis {
+  intents: DetectedIntent[];
+  effects: MasterEffects;
+  notes: string[];
+  /** No se ha entendido bien: conviene que el Máster lo mire. */
+  review: boolean;
+}
+
+/** Minúsculas y sin tildes, para comparar. */
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const NEG = ['no', 'sin', 'nunca', 'jamas', 'evitar', 'evitando', 'ni', 'rechaza', 'rechazar', 'renuncia', 'renunciar', 'prohibe', 'prohibir'];
+
+type UnitId = 'levies' | 'infantry' | 'cavalry' | 'artillery';
+
+interface Rule {
+  id: string;
+  label: string;
+  /** Raíces o frases (ya normalizadas). Una raíz casa con cualquier palabra que empiece por ella. */
+  keys: string[];
+}
+
+const RULES: Rule[] = [
+  { id: 'war', label: 'Guerra o movilización', keys: ['guerra', 'invadir', 'invasion', 'atacar', 'ataque', 'conquist', 'moviliz', 'asedi', 'campana militar', 'marchar contra', 'ofensiva', 'hostilidades', 'estado de guerra', 'declarar la guerra', 'declaramos la guerra'] },
+  { id: 'recruit', label: 'Reclutar tropas', keys: ['reclut', 'alist', 'leva', 'levar', 'enganche', 'nuevo ejercito', 'nuevas tropas', 'formar un ejercito', 'regimiento', 'tercio', 'soldados', 'milicia', 'caballeria', 'artilleria', 'canones', 'jinetes', 'arcabuc', 'piquer'] },
+  { id: 'mercs', label: 'Mercenarios', keys: ['mercenari', 'condotier', 'compania libre', 'soldados de fortuna', 'a sueldo', 'contratar tropas', 'contratamos a'] },
+  { id: 'build', label: 'Obras e infraestructura', keys: ['constru', 'edific', 'levantar', 'obras', 'infraestructura', 'camino', 'calzada', 'puente', 'muralla', 'fortale', 'fortific', 'canal', 'acueducto', 'puerto', 'astillero', 'granero', 'urbaniz'] },
+  { id: 'trade', label: 'Comercio', keys: ['comerci', 'mercader', 'feria', 'mercado', 'ruta comercial', 'export', 'import', 'gremio', 'banco', 'banquero', 'compania de indias', 'tratado comercial', 'aduana'] },
+  { id: 'taxUp', label: 'Subir impuestos', keys: ['subir impuesto', 'subir los impuesto', 'aumentar impuesto', 'aumentar los impuesto', 'elevar impuesto', 'nuevo impuesto', 'impuesto extraordinario', 'tributo extraordinario', 'gravar', 'recaudar', 'recaudacion', 'diezmo', 'alcabala', 'confiscar', 'requisar'] },
+  { id: 'taxDown', label: 'Bajar impuestos', keys: ['bajar impuesto', 'bajar los impuesto', 'reducir impuesto', 'reducir los impuesto', 'rebaj', 'condon', 'perdonar deudas', 'exim', 'exencion', 'reducir los tributo', 'bajar los tributo', 'eliminar impuesto', 'suprimir impuesto'] },
+  { id: 'fest', label: 'Fiestas y propaganda', keys: ['fiesta', 'festival', 'torneo', 'justa', 'banquete', 'celebra', 'desfile', 'propaganda', 'pregon', 'proclama', 'discurso', 'coronacion', 'teatro', 'corrida'] },
+  { id: 'faith', label: 'Fe y religión', keys: ['iglesia', 'catedral', 'misa', ' fe ', 'obispo', 'clero', 'peregrin', 'santo', 'monasterio', 'convento', 'cruzada', 'conversion', 'inquisicion', 'reliquia', 'templo', 'mezquita', 'rezar', 'oracion'] },
+  { id: 'spy', label: 'Espionaje e intriga', keys: ['espia', 'espiar', 'sabot', 'infiltr', 'asesin', 'envenen', 'conspir', 'intriga', 'complot', 'robar', 'soborn', 'chantaj', 'agentes secretos'] },
+  { id: 'diplo', label: 'Diplomacia', keys: ['alianza', 'aliarnos', 'aliarse', 'pacto', 'embajad', 'embajador', 'matrimonio', 'boda', 'casar', 'regalo', 'amistad', 'negociar', 'diplomac', 'enviado'] },
+  { id: 'peace', label: 'Paz', keys: ['paz', 'armisticio', 'tregua', 'rendicion', 'cese de hostilidades', 'reconcili'] },
+  { id: 'reform', label: 'Reformas y leyes', keys: ['reforma', ' ley ', 'leyes', 'codigo', 'decreto', 'edicto', 'administracion', 'burocracia', 'universidad', 'academia', 'censo', 'cortes', 'parlamento', 'leva forzosa', 'servicio obligatorio', 'tolerancia', 'libertad de culto', 'religion oficial', 'ortodoxia'] },
+  { id: 'explore', label: 'Exploración', keys: ['explor', 'expedicion', 'descubri', 'cartograf', 'colonia', 'coloniz', 'ultramar', 'nuevas tierras'] },
+  { id: 'warEco', label: 'Economía de guerra', keys: ['economia de guerra', 'forja', 'fundicion', 'fabricar armas', 'produccion de armas', 'polvora', 'arsenal'] },
+  { id: 'demob', label: 'Desmovilizar', keys: ['desmoviliz', 'licenciar', 'economia de paz', 'volver a casa', 'reducir el ejercito'] },
+  { id: 'repress', label: 'Mano dura', keys: ['reprim', 'aplastar', 'ahorcar', 'castig', 'purga', 'ley marcial', 'mano dura', 'ejecutar', 'encarcel'] },
+  { id: 'relief', label: 'Ayuda al pueblo', keys: ['hambruna', 'repartir pan', 'trigo para', 'grano', 'limosna', 'hospital', 'caridad', 'socorr', 'epidemia', 'peste', 'medicos'] },
+];
+
+const STRONG = ['todo el ejercito', 'todas las tropas', 'todo el reino', 'masiv', 'general', 'total', 'enorme', 'gran ', 'grandes', 'inmens', 'todos los', 'toda la', 'a cualquier precio', 'sin piedad', 'maximo'];
+const WEAK = ['algunas', 'algunos', 'pequen', 'unos pocos', 'unas pocas', 'modest', 'discret', 'poco a poco', 'prudente', 'limitad'];
+
+function matchKey(text: string, words: string[], key: string): { hit: boolean; negated: boolean } {
+  if (key.includes(' ')) {
+    const i = text.indexOf(key);
+    if (i < 0) return { hit: false, negated: false };
+    const before = text.slice(Math.max(0, i - 30), i).split(/\s+/).filter(Boolean).slice(-4);
+    return { hit: true, negated: before.some((w) => NEG.includes(w)) };
+  }
+  for (let k = 0; k < words.length; k++) {
+    if (!words[k].startsWith(key)) continue;
+    const before = words.slice(Math.max(0, k - 3), k);
+    return { hit: true, negated: before.some((w) => NEG.includes(w)) };
+  }
+  return { hit: false, negated: false };
+}
+
+/** Otros reinos nombrados en el texto (por su nombre o la parte tras "Reino de", "República de"…). */
+function mentionedCountries(text: string, me: Country): Country[] {
+  const out: Country[] = [];
+  for (const c of worldState().countries.values()) {
+    if (c.id === me.id) continue;
+    const full = norm(c.name);
+    const short = full.replace(/^(gran ducado|reino|imperio|ducado|principado|sultanato|senorio|marca|condado|republica|confederacion|zarato|califato|khanato)\s+(de|del)\s+/, '');
+    if (text.includes(full) || (short.length >= 4 && text.includes(short))) out.push(c);
+  }
+  return out;
+}
+
+/** Hombres pedidos en el texto ("3000 hombres", "5.000 soldados"), si los hay. */
+function askedMen(text: string): number | null {
+  const m = text.match(/(\d[\d.]{2,})\s*(hombres|soldados|jinetes|lanzas|infantes|mercenarios|efectivos|tropas)/);
+  if (!m) return null;
+  const n = Number(m[1].replace(/\./g, ''));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+const round100 = (n: number) => Math.max(100, Math.round(n / 100) * 100);
+
+export function analyzeAction(c: Country, title: string, body: string, seed = Date.now()): AutoAnalysis {
+  const s = worldState();
+  const rand = rng((seed ^ (c.id * 7919)) >>> 0);
+  const jitter = () => 0.85 + rand() * 0.3;
+  const text = ` ${norm(`${title}. ${body}`)} `;
+  const words = text.split(/[^a-z0-9ñ]+/).filter(Boolean);
+  const intents: DetectedIntent[] = [];
+  for (const r of RULES) {
+    const hits: string[] = [];
+    let negs = 0;
+    for (const k of r.keys) {
+      const m = matchKey(text, words, k);
+      if (!m.hit) continue;
+      if (m.negated) negs++;
+      else hits.push(k.trim());
+    }
+    if (hits.length && hits.length > negs) intents.push({ id: r.id, label: r.label, words: hits.slice(0, 4) });
+  }
+  // "Guerra" a secas no basta (p. ej. "para pagar la guerra").
+  const war = intents.find((i) => i.id === 'war');
+  if (war && war.words.every((w) => w === 'guerra') && !/contra|declar|invad|atac/.test(text)) intents.splice(intents.indexOf(war), 1);
+  // Con mercenarios, "soldados" no es una leva aparte.
+  if (intents.some((i) => i.id === 'mercs')) {
+    const r = intents.findIndex((i) => i.id === 'recruit');
+    if (r >= 0 && intents[r].words.every((w) => w === 'soldados')) intents.splice(r, 1);
+  }
+  // "Bajar impuestos" gana a "subir" si aparecen los dos con la misma fuerza.
+  if (intents.some((i) => i.id === 'taxDown') && intents.some((i) => i.id === 'taxUp')) {
+    const up = intents.find((i) => i.id === 'taxUp')!, down = intents.find((i) => i.id === 'taxDown')!;
+    intents.splice(intents.indexOf(up.words.length > down.words.length ? down : up), 1);
+  }
+  const has = (id: string) => intents.some((i) => i.id === id);
+  const intensity = STRONG.some((k) => text.includes(k)) ? 1.5 : WEAK.some((k) => text.includes(k)) ? 0.6 : 1;
+
+  // Estado del reino.
+  const own = [...s.provinces.values()].filter((p) => p.countryId === c.id);
+  const areas = provinceAreas(s.terrain, s.provinceMap);
+  const income = Math.max(100, own.reduce((t, p) => t + provinceIncome(p, areas.get(p.id), c), 0));
+  const pop = own.reduce((t, p) => t + p.population, 0);
+  const men = (s.data.armies ?? []).filter((a) => a.countryId === c.id).reduce((t, a) => t + armySize(a.units), 0);
+  const happy = own.length ? own.reduce((t, p) => t + p.happiness, 0) / own.length : 50;
+  const targets = mentionedCountries(text, c);
+  const target = targets[0];
+  const wars = atWarWith(c.id);
+
+  const e: MasterEffects = {};
+  const notes: string[] = [];
+  const addGold = (n: number) => (e.gold = Math.round((e.gold ?? 0) + n));
+  const addStab = (n: number) => (e.stability = Math.round((e.stability ?? 0) + n));
+  const addPrestige = (n: number) => (e.prestige = Math.round((e.prestige ?? 0) + n));
+  const addTroops = (type: UnitId, n: number) => {
+    e.troops ??= [];
+    const t = e.troops.find((x) => x.type === type);
+    if (t) t.amount += round100(n);
+    else e.troops.push({ type, amount: round100(n) });
+  };
+  const addRel = (country: number, delta: number) => {
+    e.relations ??= [];
+    const r = e.relations.find((x) => x.country === country);
+    if (r) r.delta = Math.max(-100, Math.min(100, r.delta + Math.round(delta)));
+    else e.relations.push({ country, delta: Math.round(delta) });
+  };
+  const unitFromText = (): UnitId => (/caballeri|jinete|lancer|coracer|dragon/.test(text) ? 'cavalry' : /artilleri|canon|bombard|culebrin/.test(text) ? 'artillery' : /milicia|campesin|levas|leva /.test(text) ? 'levies' : 'infantry');
+
+  if (has('war')) {
+    if (target && !wars.includes(target.id)) {
+      e.declareWar = target.id;
+      notes.push(`Guerra contra ${target.name}.`);
+    } else if (!target && !wars.length) notes.push('Habla de guerra pero no nombra a ningún reino: solo se moviliza.');
+    // Movilización: levas, oro y cansancio; más prestigio si es una guerra declarada.
+    const levy = round100(Math.min(pop * 0.003 * intensity * jitter(), 15000));
+    addTroops('levies', levy);
+    addGold(-recruitCost('levies', levy));
+    addStab(-3 * intensity);
+    addPrestige(target ? 4 : 1);
+    if (intensity > 1.2 || /estado de guerra|movilizacion general/.test(text)) e.warEconomy = true;
+    if (target) addRel(target.id, -40);
+  }
+  if (has('recruit') && !has('mercs')) {
+    const type = unitFromText();
+    const n = askedMen(text) ?? pop * 0.003 * intensity * jitter();
+    const amount = round100(Math.min(n, pop * 0.02));
+    addTroops(type, amount);
+    addGold(-recruitCost(type, amount));
+    addStab(-(amount > pop * 0.006 ? 3 : 1));
+    if (askedMen(text) && askedMen(text)! > pop * 0.02) notes.push('Pedía más hombres de los que el reino puede dar: se recortan.');
+  }
+  if (has('mercs')) {
+    const n = round100(Math.min(askedMen(text) ?? 600 * intensity * jitter(), 5000));
+    const captain = (body.match(/(?:capit[aá]n|a)\s+([A-ZÁÉÍÓÚÑ][\wáéíóúñ]+(?:\s+(?:el|la)\s+[A-ZÁÉÍÓÚÑ][\wáéíóúñ]+)?)/) ?? [])[1] ?? pickName(rand);
+    const company = (body.match(/((?:la\s+)?[Cc]ompa[ñn][ií]a\s+[A-ZÁÉÍÓÚÑ][\wáéíóúñ]+(?:\s+(?:de|del)\s+[A-ZÁÉÍÓÚÑ][\wáéíóúñ]+)?)/) ?? body.match(/((?:los|las)\s+[A-ZÁÉÍÓÚÑ][\wáéíóúñ]+(?:\s+(?:de|del)\s+[A-ZÁÉÍÓÚÑ][\wáéíóúñ]+)?)/) ?? [])[1] ?? pickCompany(rand);
+    e.mercenary = { captain, name: company, men: n };
+    addGold(-Math.round(n * 0.4));
+    if (rand() < 0.2) {
+      addStab(-2);
+      notes.push('Los mercenarios causan algún desorden en los pueblos por donde pasan.');
+    }
+  }
+  if (has('build')) {
+    const big = intensity > 1.2 || own.length > 30;
+    e.infrastructure = (e.infrastructure ?? 0) + (big ? 2 : 1);
+    addGold(-Math.round((big ? 600 : 300) * jitter()));
+    addStab(1);
+  }
+  if (has('trade')) {
+    addGold(Math.round(income * 0.15 * intensity * jitter()));
+    addStab(1);
+    if (target) addRel(target.id, 10);
+  }
+  if (has('taxUp')) {
+    addGold(Math.round(income * 0.35 * intensity * jitter()));
+    addStab(-6 * intensity);
+    if (/permanente|ley|para siempre|cada ano/.test(text)) e.laws = { ...(e.laws ?? {}), tax: 'altos' };
+    if (happy < 40) {
+      addStab(-3);
+      notes.push('El reino ya estaba descontento: el impuesto cae muy mal.');
+    }
+  }
+  if (has('taxDown')) {
+    addGold(-Math.round(income * 0.15 * jitter()));
+    addStab(6 * intensity);
+    if (/permanente|ley|para siempre|cada ano/.test(text)) e.laws = { ...(e.laws ?? {}), tax: 'bajos' };
+  }
+  if (has('fest')) {
+    addGold(-Math.round(180 * intensity * jitter()));
+    addStab(4 * intensity);
+    addPrestige(3);
+  }
+  if (has('faith')) {
+    addGold(-Math.round(150 * intensity * jitter()));
+    addStab(3);
+    addPrestige(2);
+    if (/inquisicion|conversion forzosa|quemar herejes|ortodoxia/.test(text)) {
+      e.laws = { ...(e.laws ?? {}), faith: 'estricta' };
+      addStab(-3);
+      notes.push('La mano dura religiosa contenta al clero y asusta a las minorías.');
+    }
+  }
+  if (has('spy')) {
+    addGold(-Math.round(200 * jitter()));
+    const caught = rand() < 0.35;
+    if (target) addRel(target.id, caught ? -30 : -5);
+    if (caught) {
+      addPrestige(-3);
+      notes.push(`Los agentes fueron descubiertos${target ? ` por ${target.name}` : ''}: escándalo diplomático.`);
+    } else notes.push('La intriga sale bien; el Máster decide qué se consigue exactamente.');
+  }
+  if (has('diplo')) {
+    addGold(-100);
+    addPrestige(2);
+    if (target) addRel(target.id, /matrimonio|boda|casar/.test(text) ? 25 : 15);
+    else notes.push('Diplomacia sin reino nombrado: solo prestigio.');
+  }
+  if (has('peace')) {
+    if (target && wars.includes(target.id)) e.makePeace = target.id;
+    else if (wars.length === 1) e.makePeace = wars[0];
+    addStab(3);
+    if (e.makePeace !== undefined) addRel(e.makePeace, 20);
+  }
+  if (has('reform')) {
+    addGold(-100);
+    e.infrastructure = (e.infrastructure ?? 0) + 1;
+    addStab(-1);
+    addPrestige(1);
+    if (/leva forzosa|servicio obligatorio|reclutamiento obligatorio/.test(text)) e.laws = { ...(e.laws ?? {}), levy: 'leva' };
+    if (/voluntari/.test(text)) e.laws = { ...(e.laws ?? {}), levy: 'voluntarios' };
+    if (/tolerancia|libertad de culto/.test(text)) e.laws = { ...(e.laws ?? {}), faith: 'tolerancia' };
+  }
+  if (has('explore')) {
+    addGold(-200);
+    addPrestige(4);
+    if (rand() < 0.3) {
+      addGold(Math.round(income * 0.3));
+      notes.push('¡La expedición vuelve con riquezas!');
+    } else notes.push('La expedición vuelve con mapas, pero sin oro.');
+  }
+  if (has('warEco')) {
+    e.warEconomy = true;
+    addStab(-2);
+  }
+  if (has('demob')) {
+    e.warEconomy = false;
+    addStab(2);
+    if (men > 0) addTroops('levies', -Math.min(men * 0.3, 3000));
+  }
+  if (has('repress')) {
+    addGold(-100);
+    addStab(happy < 35 ? 4 : -2);
+    addPrestige(-2);
+  }
+  if (has('relief')) {
+    addGold(-Math.round(220 * intensity * jitter()));
+    addStab(5 * intensity);
+    addPrestige(1);
+  }
+
+  // Un contratiempo de vez en cuando: nada sale perfecto.
+  if (intents.length && rand() < 0.15) {
+    const bad = rand() < 0.5;
+    if (bad) {
+      addGold(-Math.round(income * 0.05));
+      notes.push('Contratiempo: los gastos se disparan un poco.');
+    } else {
+      addStab(-2);
+      notes.push('Contratiempo: hay murmullos en las plazas.');
+    }
+  }
+  // Sin oro suficiente, el pueblo paga la diferencia.
+  if ((e.gold ?? 0) < 0 && c.treasury + (e.gold ?? 0) < 0) {
+    addStab(-3);
+    notes.push('El tesoro no llega: se pagará con deudas y el pueblo lo nota.');
+  }
+  const review = !intents.length;
+  if (review) {
+    addStab(1);
+    notes.push('No se ha reconocido ninguna intención clara: efecto neutro pequeño. Revisar.');
+  }
+  for (const k of Object.keys(e) as (keyof MasterEffects)[]) if (e[k] === 0) delete e[k];
+  if (e.stability) e.stability = Math.max(-25, Math.min(25, e.stability));
+  return { intents, effects: e, notes, review };
+}
+
+const CAPTAINS = ['Haldor el Tuerto', 'Ulrico Mediodedo', 'Bartolomé el Manco', 'Gerda la Loba', 'Corvino el Rojo', 'Sven Barbanegra', 'Ottón el Sordo', 'Lázaro Cien Cicatrices'];
+const COMPANIES = ['los Perros de Guerra', 'la Compañía Gris', 'los Cuervos Negros', 'los Hijos del Trueno', 'las Lanzas Rotas', 'la Hermandad del Hierro'];
+const pickName = (r: () => number) => CAPTAINS[Math.floor(r() * CAPTAINS.length)];
+const pickCompany = (r: () => number) => COMPANIES[Math.floor(r() * COMPANIES.length)];

@@ -336,6 +336,9 @@ export function createRealtime(httpServer: HttpServer) {
     adminAction(socket, 'master:draft', (p: { country: unknown; effects: unknown }) => lore.draftResult(p?.country, p?.effects), null);
     adminAction(socket, 'master:save', (p: unknown) => void lore.saveResolution(p), null);
     adminAction(socket, 'master:clear', (p: { country: unknown }) => lore.clearResolution(p?.country), null);
+    adminAction(socket, 'master:recalc', (p: { country: unknown }) => lore.masterRecalc(p?.country), null);
+    adminAction(socket, 'master:annul', (p: { country: unknown; annulled: unknown }) => lore.masterAnnul(p?.country, p?.annulled), null);
+    adminAction(socket, 'master:autoAll', () => lore.masterAutoAll(), null);
     query('report:years', (p: { country?: unknown }) => lore.reportYears(ownOrAdmin(p?.country)));
     query('report:get', (p: { country?: unknown; year?: unknown }) => lore.getReport(ownOrAdmin(p?.country), typeof p?.year === 'number' ? p.year : undefined));
     adminAction(socket, 'report:save', (r: unknown) => lore.saveReport(r), null);

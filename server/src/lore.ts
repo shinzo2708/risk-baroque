@@ -31,7 +31,8 @@ import {
 import { db } from './db.js';
 import { addSnapshotHook, WorldError, worldState } from './world.js';
 import { rng } from './worldgen.js';
-import { atWarWith, diplomacyState, masterWarState, relation, treatiesBetween } from './diplomacy.js';
+import { atWarWith, diplomacyState, masterRelation, masterWarState, relation, treatiesBetween } from './diplomacy.js';
+import { analyzeAction } from './autoMaster.js';
 import { courtOf } from './court.js';
 import type { YearLog } from './gazette.js';
 
@@ -519,6 +520,7 @@ export function setAction(userId: string, title: unknown, text: unknown): TurnAc
   const y = year();
   const old = readAction(c.id, y);
   const a: StoredAction = { ...(old ?? { country: c.id, year: y, result: null }), title: t, text: body };
+  if (!a.manual) autoResolve(c, a);
   writeAction(a);
   return publicAction(a);
 }
@@ -570,6 +572,9 @@ function sanitizeEffects(raw: unknown): MasterEffects {
     }
     if (Object.keys(l).length) out.laws = l;
   }
+  if (int(e.prestige, -50, 50)) out.prestige = int(e.prestige, -50, 50);
+  const rels = (Array.isArray(e.relations) ? e.relations : []).filter((r) => typeof r?.country === 'number' && worldState().countries.has(r.country) && int(r.delta, -100, 100)).slice(0, 6);
+  if (rels.length) out.relations = rels.map((r) => ({ country: r.country, delta: int(r.delta, -100, 100) }));
   if (typeof e.declareWar === 'number' && worldState().countries.has(e.declareWar)) out.declareWar = e.declareWar;
   if (typeof e.makePeace === 'number' && worldState().countries.has(e.makePeace)) out.makePeace = e.makePeace;
   return out;
@@ -602,17 +607,19 @@ function effectLines(c: Country, e: MasterEffects): string[] {
     const opt = (law?.options as readonly { id: string; name: string }[] | undefined)?.find((o) => o.id === v);
     if (law && opt) lines.push(`Nueva ley: ${law.name.toLowerCase()}, ${opt.name.toLowerCase()}.`);
   }
+  if (e.prestige) lines.push(`Prestigio del rey ${e.prestige > 0 ? '+' : '−'}${Math.abs(e.prestige)}.`);
+  for (const r of e.relations ?? []) lines.push(`Relación con ${s.countries.get(r.country)?.name ?? '?'} ${r.delta > 0 ? '+' : '−'}${Math.abs(r.delta)}.`);
   if (e.declareWar !== undefined) lines.push(`Estado de guerra con ${s.countries.get(e.declareWar)?.name}.`);
   if (e.makePeace !== undefined) lines.push(`Paz firmada con ${s.countries.get(e.makePeace)?.name} por cinco años.`);
   return lines;
 }
 
 /** Borrador narrado de la resolución, para que el Máster lo retoque. */
-export function draftResult(countryId: unknown, rawEffects: unknown) {
+export function draftResult(countryId: unknown, rawEffects: unknown, override?: { title: string; text: string }) {
   const s = st();
   const c = typeof countryId === 'number' ? s.countries.get(countryId) : undefined;
   if (!c) throw new WorldError('Ese reino no existe.');
-  const a = readAction(c.id, year());
+  const a = override ?? readAction(c.id, year());
   const e = sanitizeEffects(rawEffects);
   const rand = rng((Date.now() & 0xffffff) ^ c.id);
   const pick = pickWith(rand);
@@ -672,6 +679,8 @@ export function saveResolution(raw: unknown) {
   if (narrative.length < 5) throw new WorldError('Escribe la narración del resultado.');
   a.effects = sanitizeEffects(r.effects);
   a.public = r.public !== false;
+  a.manual = true;
+  a.annulled = false;
   a.result = {
     location: clean(r.location, 120),
     narrative,
@@ -681,6 +690,48 @@ export function saveResolution(raw: unknown) {
   };
   writeAction(a);
   return a;
+}
+
+/** Resolución automática: intenciones, efectos y borrador narrado. */
+function autoResolve(c: Country, a: StoredAction, seed = Date.now()) {
+  const an = analyzeAction(c, a.title, a.text, seed);
+  const d = draftResult(c.id, an.effects, { title: a.title, text: a.text });
+  a.effects = sanitizeEffects(an.effects);
+  a.auto = { intents: an.intents, notes: an.notes, review: an.review };
+  a.manual = false;
+  a.public = a.public ?? true;
+  a.result = { location: d.location, narrative: d.narrative, effectsText: d.effectsText, communique: d.communique, appliedAt: 0 };
+}
+
+export function masterRecalc(countryId: unknown) {
+  const s = st();
+  const c = typeof countryId === 'number' ? s.countries.get(countryId) : undefined;
+  const a = c ? readAction(c.id, year()) : null;
+  if (!c || !a) throw new WorldError('Ese reino no ha mandado acción este año.');
+  autoResolve(c, a);
+  writeAction(a);
+}
+
+export function masterAnnul(countryId: unknown, annulled: unknown) {
+  const a = typeof countryId === 'number' ? readAction(countryId, year()) : null;
+  if (!a) throw new WorldError('Ese reino no ha mandado acción este año.');
+  a.annulled = annulled === true;
+  writeAction(a);
+}
+
+/** Recalcula todas las acciones del año que el Máster no ha retocado ni anulado. */
+export function masterAutoAll(): number {
+  const s = st();
+  let n = 0;
+  for (const row of db.prepare('SELECT data FROM turn_actions WHERE year = ?').all(year()) as { data: string }[]) {
+    const a = JSON.parse(row.data) as StoredAction;
+    const c = s.countries.get(a.country);
+    if (!c || a.manual || a.annulled || a.published) continue;
+    autoResolve(c, a);
+    writeAction(a);
+    n++;
+  }
+  return n;
 }
 
 export function clearResolution(countryId: unknown) {
@@ -748,6 +799,11 @@ function applyEffects(c: Country, e: MasterEffects) {
   if (e.infrastructure) for (const p of own) p.development = Math.max(1, Math.min(10, p.development + e.infrastructure));
   if (typeof e.warEconomy === 'boolean') l.warEconomy = e.warEconomy;
   if (e.laws && Object.keys(e.laws).length) c.laws = { ...DEFAULT_LAWS, ...(c.laws ?? {}), ...e.laws };
+  if (e.prestige) {
+    const court = courtOf(c);
+    court.prestige = Math.max(0, (court.prestige ?? 0) + e.prestige);
+  }
+  for (const r of e.relations ?? []) masterRelation(c.id, r.country, r.delta);
   if (e.declareWar !== undefined && e.declareWar !== c.id) masterWarState(c.id, e.declareWar, true);
   if (e.makePeace !== undefined && e.makePeace !== c.id) masterWarState(c.id, e.makePeace, false);
   for (let i = armies.length - 1; i >= 0; i--) if (armies[i].countryId === c.id && armySize(armies[i].units) <= 0) armies.splice(i, 1);
@@ -767,17 +823,25 @@ export function applyMasterResults(y: number): MasterArticle[] {
   const rows = db.prepare('SELECT data FROM turn_actions WHERE year = ?').all(y) as { data: string }[];
   for (const row of rows) {
     const a = JSON.parse(row.data) as StoredAction;
-    if (!a.result || a.published) continue;
+    if (a.published) continue;
     const c = s.countries.get(a.country);
     if (!c) continue;
+    if (a.annulled) {
+      a.result = { location: '', narrative: 'El Máster ha decidido que esta orden no prospera este año. Las cosas, a veces, no salen como el rey quiere.', effectsText: [], communique: '', appliedAt: Date.now() };
+      a.published = true;
+      writeAction(a);
+      continue;
+    }
+    if (!a.result) autoResolve(c, a);
+    const res = a.result!;
     applyEffects(c, a.effects ?? {});
     a.published = true;
-    a.result.appliedAt = Date.now();
+    res.appliedAt = Date.now();
     writeAction(a);
     if (a.public !== false) {
-      out.push({ kind: 'master', title: `${c.name}: ${a.title}`, body: [`Localización: ${a.result.location}`, a.result.narrative], countries: [c.id] });
+      out.push({ kind: 'master', title: `${c.name}: ${a.title}`, body: [`Localización: ${res.location}`, res.narrative], countries: [c.id] });
     }
-    if (a.result.communique) out.push({ kind: 'communique', title: `COMUNICADO GLOBAL · ${c.name}`, body: [a.result.communique], countries: [c.id] });
+    if (res.communique) out.push({ kind: 'communique', title: `COMUNICADO GLOBAL · ${c.name}`, body: [res.communique], countries: [c.id] });
   }
   s.save();
   return out;
