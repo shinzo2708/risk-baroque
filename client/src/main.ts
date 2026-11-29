@@ -14,6 +14,10 @@ import { mountMusicButton } from './music';
 import { mountMusicDirector } from './musicDirector';
 import { mountYearBadge } from './yearBadge';
 import { mountTurnFlow } from './turnFlow';
+import { mountPending } from './pending';
+import { mountTooltips } from './tooltips';
+mountTooltips();
+import { setTreeWorld } from './familyTree';
 import './style.css';
 
 const game = new Phaser.Game({
@@ -107,6 +111,8 @@ function renderLobby(me: PublicUser) {
   socket.on('world:events', (e) => world.setEvents(e));
   socket.on('world:diplomacy', (d) => world.setDiplomacy(d));
   socket.on('world:naval', (n) => world.setNaval(n));
+  socket.on('world:visible', (v) => world.setVisible(v));
+  setTreeWorld(world);
   socket.on('turn:resolved', (s) => world.resolved(s));
 
   socket.on('connect', () => {
@@ -142,6 +148,7 @@ function renderLobby(me: PublicUser) {
   };
   world.on((e) => (e.type === 'countries' || e.type === 'snapshot') && renderUsers());
   mountMusicDirector(world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
+  mountPending(socket, world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   mountYearBadge(world, socket, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   mountTurnFlow(socket, world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   const kingdom = mountKingdomPanel(document.getElementById('kingdom')!, socket, me, world, () => onlineList);

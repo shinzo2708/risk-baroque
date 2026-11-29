@@ -10,6 +10,8 @@ import { esc, request, type GameSocket } from './net';
 import { flagCanvas, flagDesigner } from './flag';
 import { mapModeBar } from './modes';
 import { provinceInfoHtml } from './provinceInfo';
+import { GmEye } from './gmEye';
+import { openHistory } from './history';
 
 /**
  * Vista de rey: el mapa en solo lectura, con su país resaltado. Desde aquí el
@@ -29,6 +31,7 @@ export class WorldViewer implements MapController {
   private editorOpen = false;
   private leftCollapsed = window.innerWidth < 760;
   private turn: TurnPanel;
+  private gm: GmEye | null = null;
 
   constructor(
     private socket: GameSocket,
@@ -54,6 +57,14 @@ export class WorldViewer implements MapController {
     this.root.append(this.left, this.right, this.info, this.toast, mapModeBar(scene));
     this.turn = new TurnPanel(socket, world, () => this.highlightCountry(), (m, e) => this.notify(m, e), () => this.scene()?.drawArmies(), this.root);
     this.turn.isAdmin = me.role === 'admin';
+    if (me.role === 'admin')
+      this.gm = new GmEye(socket, world, this.root, (m, e) => this.notify(m, e), () => {
+        this.scene()?.drawArmies();
+        this.scene()?.refreshOverlay();
+      });
+    this.turn.onGm = () => this.gm?.toggle();
+    this.turn.gmOn = () => !!this.gm?.on;
+    this.turn.onHistory = () => void openHistory(socket, world, this.root, (m, e) => this.notify(m, e));
     this.turn.onFocusCell = (cell) => this.scene()?.focusCell(cell);
     this.turn.onFocus = (pid) => {
       const area = this.world.areas.get(pid);
@@ -76,6 +87,8 @@ export class WorldViewer implements MapController {
 
   destroy() {
     this.turn.destroy();
+    this.gm?.destroy();
+    this.world.setHistory(null);
     this.stopAvatar?.();
     this.unsub();
     this.root.innerHTML = '';
@@ -111,11 +124,29 @@ export class WorldViewer implements MapController {
     return this.turn.pendingMoves();
   }
 
+  pendingRoutes() {
+    return this.gm?.on ? this.gm.routes() : this.turn.pendingRoutes();
+  }
+
+  canDragArmy(id: number) {
+    return this.gm?.on ? true : this.turn.canDrag(id);
+  }
+
+  onArmyDrop(id: number, cell: number) {
+    if (this.gm?.on) void this.gm.moveArmy(id, cell);
+    else void this.turn.armyDropped(id, cell);
+  }
+
+  gmMode() {
+    return !!this.gm?.on;
+  }
+
   selectedArmy() {
     return this.turn.selectedArmy;
   }
 
   onArmyClick(id: number) {
+    if (this.gm?.on) this.gm.selectArmy(id);
     this.turn.selectArmy(id);
   }
 
@@ -139,8 +170,16 @@ export class WorldViewer implements MapController {
     this.turn.selectFleet(id);
   }
 
-  onCellDown(cell: number) {
+  onCellDown(cell: number, sub?: { shift?: boolean }) {
     const pid = this.world.provinceMap[cell];
+    if (sub?.shift && pid) {
+      void this.turn.addWaypoint(pid);
+      return;
+    }
+    if (pid && this.gm?.on && this.gm.hasTool()) {
+      void this.gm.cell(pid);
+      return;
+    }
     if (this.turn.waitingClick()) {
       void this.turn.cellClicked(cell);
       return;
@@ -200,6 +239,17 @@ export class WorldViewer implements MapController {
         }
       }),
     );
+    this.right.querySelector('.road-build')?.addEventListener('click', async (e) => {
+      const to = Number(this.right.querySelector<HTMLSelectElement>('.road-to')?.value);
+      try {
+        await request(this.socket, 'province:buildRoad', { from: p.id, to });
+        this.notify('Los canteros han abierto el camino.');
+        (e.target as HTMLElement).blur();
+        this.renderRight();
+      } catch (err) {
+        this.notify((err as Error).message, true);
+      }
+    });
     this.right.querySelector('.sheet')?.addEventListener('click', () => p.countryId !== null && void openNationSheet(this.socket, p.countryId, this.me.role === 'admin'));
     this.right.querySelector('.travel')?.addEventListener('click', async () => {
       try {
@@ -257,7 +307,7 @@ export class WorldViewer implements MapController {
       head.append(flagCanvas(c.flag, 3, 'flag'));
       const txt = document.createElement('div');
       void pop;
-      txt.innerHTML = `<strong></strong><div class="kn-nums"><span title="Tesoro">💰 ${Math.floor(c.treasury).toLocaleString('es-ES')}</span><span title="Soldados en pie">⚔ ${men.toLocaleString('es-ES')}</span><span title="Estabilidad">⚖ ${stab} %</span></div>`;
+      txt.innerHTML = `<strong></strong><div class="kn-nums"><span title="Tesoro real: lo que tienes para reclutar, construir, comprar y pactar. Cada año entra lo que rinden tus provincias y tus bienes, y sale el mantenimiento de ejércitos y flotas.">💰 ${Math.floor(c.treasury).toLocaleString('es-ES')}</span><span title="Soldados en pie entre todos tus ejércitos. Cada 100 cuestan su mantenimiento al año; si no hay oro, desertan.">⚔ ${men.toLocaleString('es-ES')}</span><span title="Estabilidad: el contento medio de tus provincias. Por debajo de 35 % hay riesgo de revueltas, y por debajo de 15 % de que una provincia se independice.">⚖ ${stab} %</span></div>`;
       txt.querySelector('strong')!.textContent = c.name;
       const sheetBtn = document.createElement('button');
       sheetBtn.className = 'sheet-btn';
@@ -322,8 +372,15 @@ export class WorldViewer implements MapController {
           return `<button data-ccolor="${col}" class="${col === c.color ? 'on' : ''}" style="background:${col}" ${taken ? 'disabled title="Ya lo usa otro reino"' : ''}></button>`;
         }).join('')}</div>
         ${started ? `<details><summary>Lo que cuesta cambiar cosas</summary><ul class="factors">${Object.values(CHANGE_COSTS).map((k) => `<li><span>${k.label}</span><b>${k.gold} oro${k.happiness ? ` · ${k.happiness} contento` : ''}</b></li>`).join('')}</ul></details>` : ''}
-        <details><summary>Diseñar la bandera</summary><div id="k-flag"></div></details>`;
+        <details><summary>Diseñar la bandera</summary><div id="k-flag"></div></details>
+        <label class="notify-row"><input type="checkbox" id="k-notify"> Avisos por mensaje privado de Discord <small class="k-notify-state"></small></label>`;
       L.append(form);
+      const nb = form.querySelector<HTMLInputElement>('#k-notify')!;
+      void request<{ enabled: boolean; botReady: boolean }>(this.socket, 'notify:get').then((n) => {
+        nb.checked = n.enabled;
+        form.querySelector('.k-notify-state')!.textContent = n.botReady ? '' : '(el bot aún no está conectado)';
+      }).catch(() => {});
+      nb.addEventListener('change', () => void request(this.socket, 'notify:set', { enabled: nb.checked }).then(() => this.notify(nb.checked ? 'Te avisaré por Discord.' : 'Avisos por Discord apagados.')).catch((err) => this.notify((err as Error).message, true)));
       form.querySelector<HTMLInputElement>('#k-name')!.addEventListener('change', (e) => this.save({ name: (e.target as HTMLInputElement).value }));
       form.querySelector<HTMLSelectElement>('#k-capital')!.addEventListener('change', async (e) => {
         const v = Number((e.target as HTMLSelectElement).value);

@@ -16,6 +16,11 @@ export * from './diplomacy';
 export * from './naval';
 export * from './court';
 export * from './lore';
+export * from './routes';
+export * from './goods';
+export * from './weather';
+export * from './gm';
+export * from './items';
 
 export type Role = 'admin' | 'leader';
 
@@ -72,6 +77,8 @@ export interface ServerToClientEvents {
   'world:armies': (armies: Army[]) => void;
   'world:diplomacy': (d: DiplomacyState) => void;
   'world:naval': (n: NavalState) => void;
+  /** Niebla de guerra (provincias que ve este rey) y clima del año. */
+  'world:visible': (v: { visible: number[] | null; weather: import('./weather').WeatherState | null }) => void;
   /** Mensaje nuevo en la plaza pública. */
   'square:message': (m: import('./court').SquareMessage) => void;
   /** Mensaje privado entre reyes (solo les llega a los dos). */
@@ -115,6 +122,8 @@ export interface ClientToServerEvents {
   'raffle:leave': (ack: Ack) => void;
   /** Admin: reparte al azar los países libres entre los apuntados. */
   'raffle:draw': (ack: Ack<number>) => void;
+  /** Pre-tutorial: el rey funda su reino (rey, bandera, nombre, capital y su ciudad), gratis y una sola vez. */
+  'country:found': (p: { countryId: number; ruler?: import('./ruler').Ruler; flag?: string; name?: string; capital?: number; city?: string }, ack: Ack) => void;
   /** El rey (o el admin) cambia los datos y el retrato del gobernante. */
   'ruler:update': (p: { countryId: number; ruler: Ruler }, ack: Ack) => void;
   /** El rey renombra una provincia suya o su ciudad. */
@@ -169,6 +178,33 @@ export interface ClientToServerEvents {
   'report:save': (r: import('./lore').IntelReport, ack: Ack<import('./lore').IntelReport>) => void;
   /** El despacho del año para el rey: el resultado de su acción y su informe. */
   'dispatch:get': (p: { year: number }, ack: Ack<{ action: import('./lore').TurnAction | null; report: import('./lore').IntelReport | null }>) => void;
+  /** El rey paga un camino desde una provincia suya hasta una vecina. */
+  'province:buildRoad': (p: { from: number; to: number }, ack: Ack) => void;
+  /** Admin (Mesa del Máster): ocultar o revelar un ejército. */
+  'army:setHidden': (p: { id: number; hidden: boolean }, ack: Ack) => void;
+  /** Ojo del Máster (admin): todo lo que pasa, y sus poderes sobre el mapa. */
+  'gm:overview': (ack: Ack<import('./gm').GmOverview>) => void;
+  'gm:moveArmy': (p: { id: number; province: number }, ack: Ack) => void;
+  'gm:createArmy': (p: { country: number; province: number; men: number }, ack: Ack) => void;
+  'gm:deleteArmy': (p: { id: number }, ack: Ack) => void;
+  'gm:setOwner': (p: { province: number; country: number | null }, ack: Ack) => void;
+  'gm:gold': (p: { country: number; delta: number }, ack: Ack) => void;
+  'gm:event': (p: { province: number; def: string }, ack: Ack) => void;
+  /** Historia del mapa: años guardados y quién tenía cada provincia ese año. */
+  'history:years': (ack: Ack<number[]>) => void;
+  'history:owners': (p: { year: number }, ack: Ack<import('./gm').HistoryFrame>) => void;
+  /** Avisos por Discord del rey: encender o apagar. */
+  'notify:get': (ack: Ack<{ enabled: boolean; botReady: boolean }>) => void;
+  'notify:set': (p: { enabled: boolean }, ack: Ack) => void;
+  /** Inventario: el mercader del año, comprar, vender, usar, regalar y equipar armas. */
+  'items:merchant': (ack: Ack<{ id: string; price: number }[]>) => void;
+  'items:buy': (p: { id: string }, ack: Ack) => void;
+  'items:sell': (p: { uid: number }, ack: Ack) => void;
+  'items:use': (p: { uid: number; target?: number }, ack: Ack<{ country: string; treasury: number; armies: { name: string; men: number; province: string }[]; orders: string[] } | null>) => void;
+  'items:gift': (p: { uid: number; to: number }, ack: Ack) => void;
+  'items:equip': (p: { uid: number; army: number | null }, ack: Ack) => void;
+  'gm:giveItem': (p: { country: number; id: string }, ack: Ack) => void;
+  'gm:takeItem': (p: { country: number; uid: number }, ack: Ack) => void;
   /** El rey construye un edificio en una provincia suya (paga en oro). */
   'province:build': (p: { id: number; building: import('./world').BuildingId }, ack: Ack) => void;
   /** El rey cambia una ley de su reino. */

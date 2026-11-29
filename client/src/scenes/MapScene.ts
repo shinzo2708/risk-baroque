@@ -17,8 +17,12 @@ import {
 import type { WorldModel } from '../world';
 import { armySize, type TurnSummary } from '@risk/shared';
 import { avatarImageData } from '../avatar';
+import { DETAIL_ZOOM, MapDetail } from './mapDetail';
+import { animateBattles, drawDiplomacyLines, goodsLabels, WeatherFx } from './mapEffects';
+import { GOODS, revoltRisk } from '@risk/shared';
+import { ambient } from '../ambient';
 
-export type MapMode = 'political' | 'terrain' | 'population' | 'happiness' | 'culture' | 'religion';
+export type MapMode = 'political' | 'terrain' | 'population' | 'happiness' | 'culture' | 'religion' | 'goods' | 'revolt';
 export const MAP_MODES: { id: MapMode; name: string }[] = [
   { id: 'political', name: 'Político' },
   { id: 'terrain', name: 'Terreno' },
@@ -26,13 +30,21 @@ export const MAP_MODES: { id: MapMode; name: string }[] = [
   { id: 'happiness', name: 'Contento' },
   { id: 'culture', name: 'Cultura' },
   { id: 'religion', name: 'Religión' },
+  { id: 'goods', name: 'Bienes' },
+  { id: 'revolt', name: 'Revueltas' },
 ];
 
 /** Lo que el editor o la vista de rey le piden al mapa. */
 export interface MapController {
   /** true: el botón izquierdo arrastra el mapa en vez de usar la herramienta. */
   leftDragPans(): boolean;
-  onCellDown?(cell: number, sub: { fx: number; fy: number }): void;
+  onCellDown?(cell: number, sub: { fx: number; fy: number; shift?: boolean }): void;
+  /** ¿Se puede arrastrar este ejército (es del rey que mira)? */
+  canDragArmy?(armyId: number): boolean;
+  /** Se ha soltado un ejército arrastrado sobre una casilla. */
+  onArmyDrop?(armyId: number, cell: number): void;
+  /** Rutas de marcha a dibujar (punteadas, con los años que tardan). */
+  pendingRoutes?(): { from: number; path: number[]; years: number; hidden: boolean }[];
   onCellDrag?(cell: number, sub: { fx: number; fy: number }): void;
   onCellUp?(): void;
   onHover?(cell: number | null): void;
@@ -51,6 +63,8 @@ export interface MapController {
   pendingLandings?(): { zone: number; province: number }[];
   selectedFleet?(): number | null;
   onFleetClick?(fleetId: number): void;
+  /** Ojo del Máster encendido: se ve todo y se dibujan guerras y pactos. */
+  gmMode?(): boolean;
 }
 
 export interface MapSceneData {
@@ -129,6 +143,15 @@ export class MapScene extends Phaser.Scene {
   private fleetTokens: Phaser.GameObjects.Container[] = [];
   private seaLabels: Phaser.GameObjects.Text[] = [];
   private arrows!: Phaser.GameObjects.Graphics;
+  private routeLabels: Phaser.GameObjects.Text[] = [];
+  private details!: Phaser.GameObjects.Graphics;
+  private caravans: Phaser.GameObjects.Container[] = [];
+  private detail: MapDetail | null = null;
+  private overlayImgs: Phaser.GameObjects.Image[] = [];
+  private weatherFx: WeatherFx | null = null;
+  private gmLines!: Phaser.GameObjects.Graphics;
+  private goodsTexts: Phaser.GameObjects.Text[] = [];
+  private ambientTimer = 0;
   private provinceLabels: Phaser.GameObjects.Text[] = [];
   private layoutZoom = -1;
   private labelTimer: Phaser.Time.TimerEvent | null = null;
@@ -170,16 +193,30 @@ export class MapScene extends Phaser.Scene {
       }
     }
     for (let k = 0; k < CW * CH; k++) this.add.image((k % CW) * CHUNK * T, Math.floor(k / CW) * CHUNK * T, `map-t-${k}`).setOrigin(0);
-    for (let k = 0; k < CW * CH; k++) this.add.image((k % CW) * CHUNK * T, Math.floor(k / CW) * CHUNK * T, `map-o-${k}`).setOrigin(0);
+    // La capa de detalle (al acercar) va entre el terreno y la capa política.
+    this.overlayImgs = [];
+    for (let k = 0; k < CW * CH; k++) this.overlayImgs.push(this.add.image((k % CW) * CHUNK * T, Math.floor(k / CW) * CHUNK * T, `map-o-${k}`).setOrigin(0).setDepth(0.4));
     this.selection = this.add.graphics().setDepth(5);
     this.cursor = this.add.graphics().setDepth(6);
     this.arrows = this.add.graphics().setDepth(11);
+    this.gmLines = this.add.graphics().setDepth(10.5).setVisible(false);
+    this.weatherFx = new WeatherFx(this, this.world);
+    this.details = this.add.graphics().setDepth(4).setVisible(false);
     this.drawCompass();
 
     this.redrawAll();
+    this.detail = new MapDetail(this, this.world, (ctx, tier, capital, walled, flag) => this.settlement(ctx, 0, 0, tier, capital, walled, flag));
     this.drawArmies();
+    this.drawDetails();
     this.unsub = this.world.on((e) => {
-      if (e.type === 'cells') this.redrawCells(e.cells);
+      if (e.type === 'snapshot' || e.type === 'provinces' || e.type === 'countries') {
+        this.drawDetails();
+        this.detail?.rebuild();
+      }
+      if (e.type === 'cells') {
+        this.redrawCells(e.cells);
+        this.detail?.cellsChanged(e.cells);
+      }
       else if (e.type === 'snapshot') {
         this.redrawAll();
         this.drawArmies();
@@ -189,6 +226,8 @@ export class MapScene extends Phaser.Scene {
         this.drawArmies();
       }
       else if (e.type === 'resolved') this.animateTurn(e.summary);
+      else if (e.type === 'visible' || e.type === 'history') this.redrawOverlay();
+      else if (e.type === 'diplomacy') drawDiplomacyLines(this.gmLines, this.world);
       else if (e.type === 'provinces' || e.type === 'countries') {
         this.redrawOverlay();
         this.drawArmies();
@@ -197,13 +236,16 @@ export class MapScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       this.unsub?.();
       this.labelTimer?.remove();
+      this.detail?.destroy();
+      this.detail = null;
+      this.weatherFx?.destroy();
+      this.weatherFx = null;
+      ambient.setMix({ sea: 0, wind: 0, birds: 0, town: 0 });
     });
 
     // Cámara: el mapa entero cabe al entrar.
     const cam = this.cameras.main;
     cam.setBackgroundColor('#2a1f16');
-    const W = MAP_W * T, H = MAP_H * T;
-    cam.setBounds(-W * 0.25, -H * 0.25, W * 1.5, H * 1.5);
     this.fitCamera();
     this.scale.on('resize', () => this.fitCamera(true));
 
@@ -238,6 +280,8 @@ export class MapScene extends Phaser.Scene {
 
   setMode(mode: MapMode) {
     this.mode = mode;
+    for (const t of this.goodsTexts) t.destroy();
+    this.goodsTexts = mode === 'goods' ? goodsLabels(this, this.world) : [];
     this.redrawOverlay();
   }
 
@@ -272,11 +316,13 @@ export class MapScene extends Phaser.Scene {
       if (!area) continue;
       const k = perProvince.get(a.province) ?? 0;
       perProvince.set(a.province, k + 1);
-      const x = (area.anchor % MAP_W) * T - 18 + k * 10;
-      const y = Math.floor(area.anchor / MAP_W) * T + 4 + k * 6;
+      // Varios ejércitos en la misma provincia se ponen en filas de tres, sin
+      // taparse entre sí ni con la ciudad, para poder pulsarlos y arrastrarlos.
+      const x = (area.anchor % MAP_W) * T - 20 - (k % 3) * 24;
+      const y = Math.floor(area.anchor / MAP_W) * T + 8 + Math.floor(k / 3) * 30;
       const color = Phaser.Display.Color.HexStringToColor(w.countries.get(a.countryId)?.color ?? '#7a1f2b').color;
       const men = armySize(a.units);
-      const label = men >= 1000 ? (men / 1000).toFixed(1).replace('.0', '') + 'k' : String(men);
+      const label = (a.approx ? '~' : '') + (men >= 1000 ? (men / 1000).toFixed(1).replace('.0', '') + 'k' : String(men));
       const g = this.add.graphics();
       // Asta y estandarte de pixel art.
       g.fillStyle(0x2a1f16, 1).fillRect(0, -18, 2, 22);
@@ -286,12 +332,41 @@ export class MapScene extends Phaser.Scene {
       if (a.id === selected) g.lineStyle(2, 0xfff1a8, 1).strokeRect(-3, -21, 24, 28);
       const txt = this.add.text(8, 6, label, { fontFamily: 'Courier New, monospace', fontSize: '11px', color: '#efe4c8', stroke: '#2a1f16', strokeThickness: 3 }).setOrigin(0.5, 0);
       const c = this.add.container(x, y, [g, txt]).setDepth(10).setSize(24, 30);
+      // De lejos solo se sabe más o menos cuántos son; las marchas ocultas propias se ven en sombra.
+      if (a.approx) c.setAlpha(0.8);
+      if (a.hidden) {
+        c.setAlpha(0.5);
+        g.lineStyle(1, 0xefe4c8, 0.9).strokeRect(-2, -20, 22, 14);
+      }
       c.setInteractive(new Phaser.Geom.Rectangle(-4, -20, 26, 40), Phaser.Geom.Rectangle.Contains);
+      const draggable = !!this.ctrl.canDragArmy?.(a.id);
+      let dragged = false;
       c.on('pointerdown', (p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
         if (p.rightButtonDown()) return;
         ev.stopPropagation();
-        this.ctrl.onArmyClick?.(a.id);
+        // Los propios se seleccionan al soltar: si se seleccionaran al pulsar,
+        // el estandarte se redibujaría y no se podría arrastrar.
+        if (!draggable) this.ctrl.onArmyClick?.(a.id);
+        else dragged = false;
       });
+      if (draggable) {
+        // Arrastrar el estandarte hasta el destino: el juego traza la ruta.
+        this.input.setDraggable(c);
+        const home = { x, y };
+        c.on('dragstart', () => {
+          dragged = true;
+          c.setDepth(13);
+        });
+        c.on('drag', (_p: Phaser.Input.Pointer, dx: number, dy: number) => c.setPosition(dx, dy));
+        c.on('pointerup', (p: Phaser.Input.Pointer) => {
+          if (!dragged && !p.rightButtonReleased()) this.ctrl.onArmyClick?.(a.id);
+        });
+        c.on('dragend', (p: Phaser.Input.Pointer) => {
+          const cell = this.cellAt(p);
+          c.setPosition(home.x, home.y).setDepth(10);
+          if (cell && Math.hypot(p.upX - p.downX, p.upY - p.downY) > 8) this.ctrl.onArmyDrop?.(a.id, cell.cell);
+        });
+      }
       this.armyTokens.push(c);
     }
     for (const t of this.fleetTokens) t.destroy();
@@ -353,7 +428,31 @@ export class MapScene extends Phaser.Scene {
       const z = w.zones.get(l.zone), p = w.areas.get(l.province);
       if (z && p) arrow(cellXY(z.anchor), cellXY(p.anchor), 0xc8102e);
     }
-    for (const m of this.ctrl.pendingMoves?.() ?? []) {
+    for (const t of this.routeLabels) t.destroy();
+    this.routeLabels = [];
+    const routes = this.ctrl.pendingRoutes?.();
+    if (routes) {
+      for (const r of routes) {
+        const pts = [r.from, ...r.path].map((p) => w.areas.get(p)).filter((a): a is NonNullable<typeof a> => !!a).map((a) => cellXY(a.anchor));
+        if (pts.length < 2) continue;
+        const color = r.hidden ? 0x9fb3c8 : 0xe0b040;
+        // Línea de puntos, con un borde oscuro para que se lea sobre cualquier terreno.
+        for (let i = 1; i < pts.length; i++) {
+          const [x1, y1] = pts[i - 1], [x2, y2] = pts[i];
+          const len = Math.hypot(x2 - x1, y2 - y1);
+          for (let d = 0; d < len; d += 9) {
+            const px = x1 + ((x2 - x1) * d) / len, py = y1 + ((y2 - y1) * d) / len;
+            g.fillStyle(0x2a1f16, 0.9).fillRect(px - 3, py - 3, 6, 6);
+            g.fillStyle(color, 1).fillRect(px - 2, py - 2, 4, 4);
+          }
+          g.fillStyle(color, 1).fillCircle(x2, y2, i === pts.length - 1 ? 5 : 3);
+        }
+        const [ex, ey] = pts[pts.length - 1];
+        const txt = this.add.text(ex, ey - 10, r.years <= 1 ? 'este año' : `${r.years} años`, { fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#fff1a8', stroke: '#2a1f16', strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(12);
+        this.routeLabels.push(txt);
+      }
+    }
+    for (const m of routes ? [] : this.ctrl.pendingMoves?.() ?? []) {
       const a = w.areas.get(m.from), b = w.areas.get(m.to);
       if (!a || !b) continue;
       const x1 = (a.anchor % MAP_W) * T + T / 2, y1 = Math.floor(a.anchor / MAP_W) * T + T / 2;
@@ -369,6 +468,29 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  /** Caravanas de las rutas comerciales (el resto del detalle lo pinta MapDetail). */
+  drawDetails() {
+    const w = this.world;
+    const cx = (c: number) => (c % MAP_W) * T, cy = (c: number) => Math.floor(c / MAP_W) * T;
+    // Caravanas que van y vienen por las rutas comerciales.
+    for (const c of this.caravans) {
+      this.tweens.killTweensOf(c);
+      c.destroy();
+    }
+    this.caravans = [];
+    for (const route of w.tradeRoutes) {
+      const pts = route.map((p) => w.areas.get(p)).filter((x): x is NonNullable<typeof x> => !!x).map((x) => ({ x: cx(x.anchor) + T / 2, y: cy(x.anchor) + T / 2 }));
+      if (pts.length < 2) continue;
+      const cg = this.add.graphics();
+      cg.fillStyle(0x2a1f16, 1).fillRect(-6, -4, 12, 7);
+      cg.fillStyle(0xd8c9a0, 1).fillRect(-5, -6, 10, 5);
+      cg.fillStyle(0x6d4c41, 1).fillRect(-4, 3, 2, 2).fillRect(2, 3, 2, 2).fillRect(7, -2, 4, 4);
+      const c = this.add.container(pts[0].x, pts[0].y, [cg]).setDepth(9).setVisible(false);
+      this.tweens.chain({ targets: c, loop: -1, tweens: [...pts.slice(1), ...pts.slice(0, -1).reverse()].map((p) => ({ x: p.x, y: p.y, duration: 1800 })) });
+      this.caravans.push(c);
+    }
+  }
+
   /** Fin de año: las provincias que cambian de dueño se iluminan una tras otra y hay espadas cruzadas en cada batalla. */
   animateTurn(s: TurnSummary) {
     this.animateNaval(s);
@@ -381,19 +503,8 @@ export class MapScene extends Phaser.Scene {
       for (let k = 0; k < MAP_CELLS; k++) if (pm[k] === c.province) g.fillRect((k % MAP_W) * T, Math.floor(k / MAP_W) * T, T, T);
       this.tweens.add({ targets: g, alpha: 1, duration: 450, delay: i * 350, yoyo: true, repeat: 2, onComplete: () => g.destroy() });
     });
-    s.battles.forEach((b, i) => {
-      const area = w.areas.get(b.province);
-      if (!area) return;
-      const x = (area.anchor % MAP_W) * T + T / 2, y = Math.floor(area.anchor / MAP_W) * T - 10;
-      const g = this.add.graphics().setDepth(12);
-      // Dos espadas cruzadas en pixel art.
-      for (const dir of [1, -1]) {
-        for (let k = -12; k <= 12; k += 2) g.fillStyle(k > 6 ? 0x6d4c41 : 0xd8dee2, 1).fillRect(dir * k - 1, k - 1, 3, 3);
-        g.fillStyle(0xc9921e, 1).fillRect(dir * 6 - 4, 4, 9, 3);
-      }
-      g.setPosition(x, y).setScale(0.2).setAlpha(0);
-      this.tweens.add({ targets: g, scale: 1.4, alpha: 1, duration: 400, delay: 300 + i * 350, ease: 'Back.easeOut', hold: 2200, yoyo: true, onComplete: () => g.destroy() });
-    });
+    // Batallas: los estandartes cargan, chocan y el vencido cae.
+    animateBattles(this, w, s);
   }
 
   /** Cañonazos en las zonas donde hubo batalla naval. */
@@ -438,14 +549,32 @@ export class MapScene extends Phaser.Scene {
     return Math.min(width / (MAP_W * T), height / (MAP_H * T)) * 0.7;
   }
 
+  /**
+   * Límites de la cámara: el mapa con margen, y nunca más pequeños que la
+   * pantalla con el zoom mínimo (si no, Phaser pega el mapa arriba del todo
+   * en pantallas verticales, como las del móvil).
+   */
+  private updateBounds() {
+    const W = MAP_W * T, H = MAP_H * T;
+    const z = this.minZoom();
+    const bw = Math.max(W * 1.5, this.scale.width / z), bh = Math.max(H * 1.5, this.scale.height / z);
+    this.cameras.main.setBounds(W / 2 - bw / 2, H / 2 - bh / 2, bw, bh);
+  }
+
   private fitCamera(onlyClamp = false) {
     const cam = this.cameras.main;
     const { width, height } = this.scale;
+    this.updateBounds();
     if (onlyClamp) {
       if (cam.zoom < this.minZoom()) cam.setZoom(this.minZoom());
       return;
     }
-    cam.setZoom(Math.min(width / (MAP_W * T + FRAME * 2), height / (MAP_H * T + FRAME * 2)) * 0.97);
+    const W = MAP_W * T + FRAME * 2, H = MAP_H * T + FRAME * 2;
+    let z = Math.min(width / W, height / H) * 0.97;
+    // En vertical (móvil) el mapa entero quedaría como una tira: se acerca
+    // hasta llenar buena parte del alto y se puede deslizar a los lados.
+    if (height > width) z = Math.max(z, Math.min((height * 0.62) / H, (width * 2.4) / W));
+    cam.setZoom(z);
     cam.centerOn((MAP_W * T) / 2, (MAP_H * T) / 2);
     this.layoutZoom = -1;
   }
@@ -464,7 +593,7 @@ export class MapScene extends Phaser.Scene {
       this.panning = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY };
       if (!panButton && !this.spaceDown) {
         const c = this.cellAt(p);
-        if (c) this.ctrl.onCellDown?.(c.cell, c);
+        if (c) this.ctrl.onCellDown?.(c.cell, { ...c, shift: !!(p.event as MouseEvent | undefined)?.shiftKey });
       }
       return;
     }
@@ -506,13 +635,67 @@ export class MapScene extends Phaser.Scene {
     this.cursor.strokeRect((x - r) * T, (y - r) * T, size * T, size * T);
   }
 
-  update() {
+  update(_time: number, delta: number) {
+    // Con zoom aparece la capa de detalle, la vida de los caminos y las caravanas.
+    const z = this.cameras.main.zoom;
+    this.detail?.update(delta);
+    this.weatherFx?.update(delta);
+    this.ambientTimer -= delta;
+    if (this.ambientTimer <= 0) {
+      this.ambientTimer = 500;
+      this.updateAmbient();
+    }
+    const gmOn = !!this.ctrl.gmMode?.();
+    if (gmOn !== this.gmLines.visible) {
+      if (gmOn) drawDiplomacyLines(this.gmLines, this.world);
+      this.gmLines.setVisible(gmOn);
+    }
+    // De cerca, el color de los reinos se aclara para que se vea el detalle.
+    const oa = this.mode === 'political' && z >= DETAIL_ZOOM ? 0.55 : 1;
+    if (this.overlayImgs[0] && this.overlayImgs[0].alpha !== oa) for (const im of this.overlayImgs) im.setAlpha(oa);
+    for (const c of this.caravans) c.setVisible(z >= 1.1);
     // Los rótulos se recolocan cuando cambia el zoom.
     if (this.cameras.main.zoom !== this.layoutZoom && (this.labels.length || this.provinceLabels.length || this.seaLabels.length)) this.layoutLabels();
     for (const k of this.dirtyT) this.ttex[k].refresh();
     for (const k of this.dirtyO) this.otex[k].refresh();
     this.dirtyT.clear();
     this.dirtyO.clear();
+  }
+
+  /** Sonido ambiente según lo que se ve: mar, montaña, campo o ciudad. */
+  private updateAmbient() {
+    const cam = this.cameras.main;
+    const v = cam.worldView;
+    const w = this.world;
+    let n = 0, sea = 0, wind = 0, birds = 0;
+    for (let sy = 0; sy < 12; sy++) {
+      for (let sx = 0; sx < 16; sx++) {
+        const cx = Math.floor((v.x + ((sx + 0.5) * v.width) / 16) / T), cy = Math.floor((v.y + ((sy + 0.5) * v.height) / 12) / T);
+        if (cx < 0 || cy < 0 || cx >= MAP_W || cy >= MAP_H) continue;
+        const t = w.terrain[cy * MAP_W + cx];
+        n++;
+        if (isWater(t) && t !== Terrain.River) sea++;
+        else if (t === Terrain.Mountain || t === Terrain.Snow || t === Terrain.Hill) wind++;
+        else if (t === Terrain.Forest || t === Terrain.Plains || t === Terrain.WoodedHills || t === Terrain.River || t === Terrain.Marsh) birds++;
+      }
+    }
+    if (!n) return ambient.setMix({ sea: 0, wind: 0, birds: 0, town: 0 });
+    // Pueblos a la vista, más cuanto más grandes y más cerca.
+    let town = 0;
+    for (const [id, a] of w.areas) {
+      const p = w.provinces.get(id);
+      if (!p || a.anchor < 0) continue;
+      const x = (a.anchor % MAP_W) * T, y = Math.floor(a.anchor / MAP_W) * T;
+      if (x < v.x || y < v.y || x > v.x + v.width || y > v.y + v.height) continue;
+      town += (settlementTier(p.population) + 1) / 5;
+    }
+    const near = Math.min(1, Math.max(0, (cam.zoom - 0.5) / 1.5));
+    ambient.setMix({
+      sea: Math.min(1, (sea / n) * 1.4) * 0.9,
+      wind: Math.min(1, (wind / n) * 2) * 0.8,
+      birds: Math.min(1, (birds / n) * 1.3) * near,
+      town: Math.min(1, town / 6) * near * 0.8,
+    });
   }
 
   // --- dibujo ---
@@ -532,7 +715,6 @@ export class MapScene extends Phaser.Scene {
   private redrawOverlay() {
     for (const c of this.octx) c.clearRect(0, 0, c.canvas.width, c.canvas.height);
     for (let i = 0; i < MAP_CELLS; i++) this.drawOverlay(i, false);
-    this.drawSettlements();
     for (let k = 0; k < CW * CH; k++) this.dirtyO.add(k);
     this.scheduleLabels();
   }
@@ -551,8 +733,6 @@ export class MapScene extends Phaser.Scene {
       this.drawTerrain(c);
       this.drawOverlay(c, true);
     }
-    // Los iconos de ciudad pueden moverse si cambia la forma de una provincia.
-    this.drawSettlements();
     this.scheduleLabels();
   }
 
@@ -651,17 +831,7 @@ export class MapScene extends Phaser.Scene {
     if (hasEdge(e, EDGE_RIVER, edgeId(i, 1))) ctx.fillRect(x, y + T - 2, T, 2);
     if (nb[0] >= 0 && hasEdge(e, EDGE_RIVER, edgeId(nb[0], 0))) ctx.fillRect(x, y, 2, T);
     if (nb[2] >= 0 && hasEdge(e, EDGE_RIVER, edgeId(nb[2], 1))) ctx.fillRect(x, y, T, 2);
-    ctx.fillStyle = ROAD;
-    const road = (dx: number, dy: number, len: number, horiz: boolean) => {
-      for (let s = 0; s < len; s += 3) {
-        if (horiz) ctx.fillRect(x + dx + s, y + dy, 2, 2);
-        else ctx.fillRect(x + dx, y + dy + s, 2, 2);
-      }
-    };
-    if (hasEdge(e, EDGE_ROAD, edgeId(i, 0))) road(8, 7, 8, true);
-    if (hasEdge(e, EDGE_ROAD, edgeId(i, 1))) road(7, 8, 8, false);
-    if (nb[0] >= 0 && hasEdge(e, EDGE_ROAD, edgeId(nb[0], 0))) road(0, 7, 8, true);
-    if (nb[2] >= 0 && hasEdge(e, EDGE_ROAD, edgeId(nb[2], 1))) road(7, 0, 8, false);
+    // Los caminos los dibuja MapDetail encima (con jerarquía y siempre visibles).
   }
 
   /** Pico de montaña en pixel art: cara iluminada a la izquierda, sombra a la derecha. */
@@ -745,8 +915,12 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     const prov = w.provinces.get(pid);
-    const country = w.countryOfCell(i);
-    const highlight = this.ctrl.highlightCountry?.() ?? null;
+    // Historia: el dueño de la provincia aquel año.
+    const hist = w.history;
+    const histOwner = hist ? (hist.owners.find((o) => o[0] === pid)?.[1] ?? null) : undefined;
+    const histCountry = hist && histOwner !== null && histOwner !== undefined ? hist.countries.find((c) => c.id === histOwner) : undefined;
+    const country = hist ? (histCountry ? ({ id: histCountry.id, color: histCountry.color } as unknown as ReturnType<typeof w.countryOfCell>) : undefined) : w.countryOfCell(i);
+    const highlight = hist ? null : (this.ctrl.highlightCountry?.() ?? null);
 
     // Relleno según el modo de mapa.
     let fill: string | null = null;
@@ -770,6 +944,14 @@ export class MapScene extends Phaser.Scene {
         if (c) fill = rgba(c.color, 0.45);
         break;
       }
+      case 'goods': {
+        const g = w.goods.get(pid);
+        if (g) fill = rgba(GOODS[g].color, 0.45);
+        break;
+      }
+      case 'revolt':
+        if (prov && prov.countryId !== null) fill = heat(1 - Math.min(1, revoltRisk(prov).revolt * 2));
+        break;
     }
     if (fill) {
       ctx.fillStyle = fill;
@@ -778,6 +960,24 @@ export class MapScene extends Phaser.Scene {
     if (this.mode === 'political' && highlight !== null && country?.id !== highlight) {
       ctx.fillStyle = 'rgba(40,30,20,0.28)';
       ctx.fillRect(x, y, T, T);
+    }
+    // Clima del año en el reino: sequía, invierno crudo, lluvias o bonanza.
+    if (!hist && this.mode === 'political' && country) {
+      const wx = w.weatherOf(country.id);
+      const tint = wx === 'sequia' ? 'rgba(220,140,50,0.16)' : wx === 'invierno' ? 'rgba(235,242,250,0.28)' : wx === 'lluvias' ? 'rgba(80,100,130,0.14)' : wx === 'bonanza' ? 'rgba(240,200,80,0.12)' : null;
+      if (tint) {
+        ctx.fillStyle = tint;
+        ctx.fillRect(x, y, T, T);
+      }
+    }
+    // Niebla de guerra: lo que este rey no ve.
+    if (!hist && w.visible && !w.visible.has(pid) && !this.ctrl.gmMode?.()) {
+      ctx.fillStyle = 'rgba(46,40,36,0.45)';
+      ctx.fillRect(x, y, T, T);
+      if ((i * 7 + Math.floor(i / MAP_W)) % 5 === 0) {
+        ctx.fillStyle = 'rgba(210,205,195,0.16)';
+        ctx.fillRect(x + 2, y + 7, 10, 1);
+      }
     }
 
     // Bordes: país en línea continua, provincia en discontinua. Cada casilla

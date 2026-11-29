@@ -1,6 +1,6 @@
 // Cinemáticas: la transición de año nuevo (telón, pergamino y campanas) y las
 // decisiones del año como un pergamino que se despliega en el centro.
-import { describeEffect, EVENTS, type GameEvent, type TurnSummary } from '@risk/shared';
+import { EVENTS, type GameEvent, type TurnSummary } from '@risk/shared';
 import type { WorldModel } from './world';
 import { request, type GameSocket } from './net';
 import { music } from './music';
@@ -205,7 +205,8 @@ export async function decisionsCinematic(socket: GameSocket, world: WorldModel, 
         const t = document.createElement('b');
         t.textContent = o.label;
         const sm = document.createElement('small');
-        sm.textContent = describeEffect(o.effect);
+        // Lo que pasará no se dice hasta que pase.
+        sm.textContent = '';
         b.append(t, sm);
         b.addEventListener('click', async () => {
           try {

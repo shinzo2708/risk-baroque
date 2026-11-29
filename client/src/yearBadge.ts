@@ -4,6 +4,7 @@ import { request, type GameSocket } from './net';
 import { openTurnAction } from './turnAction';
 import { openDecisions, pendingDecisions } from './decisions';
 import { openGuide } from './guide';
+import { pendingOf } from './pending';
 
 /**
  * Año siempre visible arriba a la izquierda, con los reyes listos y el plazo.
@@ -49,21 +50,32 @@ export function mountYearBadge(world: WorldModel, socket: GameSocket, myCountry:
       html = `<b>Año de Gracia ${t.year}</b><small>${t.ready.length}/${kings} reyes listos${left}</small>`;
       const mine = myCountry();
       if (mine !== null) {
-        const nDec = pendingDecisions(world, mine);
-        const sent = sentYear === t.year;
-        const ready = t.ready.includes(mine);
-        html += `<ul class="year-todo" aria-label="Tu año">
-          <li class="${sent ? 'done' : ''}"><button data-do="action">${sent ? '✓' : '○'} Acción del turno ${sent ? 'enviada' : 'por escribir'}</button></li>
-          <li class="${nDec ? '' : 'done'}"><button data-do="dec">${nDec ? '○' : '✓'} ${nDec ? `${nDec} ${nDec === 1 ? 'suceso' : 'sucesos'} por decidir` : 'Sucesos decididos'}</button></li>
-          <li class="${ready ? 'done' : ''}">${ready ? '✓ Listo para pasar el año' : '○ Pasar el año cuando acabes'}</li>
-        </ul><button class="yb-help" data-do="guide">❓ Guía</button>`;
+        // "Tu año" en pasos numerados, con el siguiente bien visible.
+        const p = pendingOf(world, mine);
+        const step = (n: number, done: boolean, now: boolean, label: string, act: string) =>
+          `<li class="${done ? 'done' : ''}${now ? ' now' : ''}"><button data-do="${act}"><span class="yt-n">${done ? '✓' : n}</span> ${label}</button></li>`;
+        const nextLabel = p.next === 'action' ? '✍ Escribe tu acción del año' : p.next === 'decisions' ? `⚖ Decide ${p.decisions === 1 ? 'el suceso' : `los ${p.decisions} sucesos`}` : p.next === 'ready' ? '⏳ Pasa el año' : '';
+        html += `<div class="yt-title">Tu año</div><ol class="year-todo" aria-label="Tu año">
+          ${step(1, !p.action, p.next === 'action', 'Acción', 'action')}
+          ${step(2, !p.decisions, p.next === 'decisions', p.decisions ? `Sucesos (${p.decisions})` : 'Sucesos', 'dec')}
+          ${step(3, p.ready, p.next === 'ready', p.ready ? 'Listo' : 'Pasar el año', 'ready')}
+        </ol>${p.next ? `<button class="yt-now" data-do="${p.next === 'decisions' ? 'dec' : p.next}">Ahora: ${nextLabel}</button>` : ''}<button class="yb-help" data-do="guide">❓ Guía</button>`;
       }
     }
+    // El panel del reino se coloca justo debajo de este recuadro.
+    requestAnimationFrame(() => document.documentElement.style.setProperty('--yb-bottom', `${Math.round(el.getBoundingClientRect().bottom)}px`));
     if (html === lastHtml) return;
     lastHtml = html;
     el.innerHTML = html;
-    el.querySelector('[data-do="action"]')?.addEventListener('click', () => void openTurnAction(socket, world));
-    el.querySelector('[data-do="dec"]')?.addEventListener('click', () => openDecisions(socket, world, myCountry()));
+    el.querySelectorAll('[data-do="action"]').forEach((b) => b.addEventListener('click', () => void openTurnAction(socket, world)));
+    el.querySelectorAll('[data-do="dec"]').forEach((b) => b.addEventListener('click', () => openDecisions(socket, world, myCountry())));
+    el.querySelectorAll('[data-do="ready"]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const mine = myCountry();
+        if (mine === null) return;
+        void request(socket, 'turn:ready', { ready: !world.turn.ready.includes(mine) });
+      }),
+    );
     el.querySelector('[data-do="guide"]')?.addEventListener('click', () => {
       const c = myCountry();
       if (c !== null) void openGuide(world, c);
@@ -75,6 +87,7 @@ export function mountYearBadge(world: WorldModel, socket: GameSocket, myCountry:
       void checkAction();
     }
   });
+  window.addEventListener('rb-pending', render);
   window.setInterval(render, 1000);
   render();
 }

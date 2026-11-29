@@ -428,3 +428,157 @@ ul.dp-list small.bad { color: #ff8a7a; }
 @media (max-width: 760px) { .hud-left { top: 124px !important; max-height: calc(100% - 300px) !important; } }
 .hud-right { top: 66px !important; max-height: calc(100% - 130px) !important; }
 @media (max-width: 760px) { .hud-right { top: auto !important; bottom: 150px !important; width: calc(100% - 24px) !important; max-height: 45% !important; } }
+
+.ms-armies { display: flex; flex-wrap: wrap; gap: 4px; }
+.ms-armies button { font-size: 11px; }
+.bld-build .row { display: flex; gap: 4px; }
+.bld-build select { flex: 1; min-width: 0; }
+
+/* Pre-tutorial: fundar el reino */
+.founding { width: min(720px, 100%) !important; }
+.founding .fd-lead { font-family: Georgia, 'Times New Roman', serif; background: #e9dcb8; color: #2a1a0e; padding: 8px 12px; border: 3px solid #6d4c41; line-height: 1.45; margin: 0; }
+.fd-ruler { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
+.fd-ruler canvas, .fd-done canvas { width: 160px; height: 160px; image-rendering: pixelated; border: 3px solid #000; background: #2a1d12; display: block; margin-bottom: 6px; }
+.fd-fields { display: flex; flex-direction: column; gap: 8px; }
+.fd-fields label, .fd-big { display: flex; flex-direction: column; gap: 3px; }
+.fd-big input { font-size: 16px; padding: 6px; }
+.founding .flag-designer .save { display: none; }
+.fd-forms { display: flex; flex-wrap: wrap; gap: 4px; }
+.fd-forms button { font-size: 11px; }
+.fd-preview { display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--gold); }
+.fd-caps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.fd-caps button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; }
+.fd-caps button small { opacity: .8; }
+.fd-done { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; }
+.fd-proclaim { font-family: Georgia, 'Times New Roman', serif; font-size: 16px; line-height: 1.5; }
+.fd-flagbox canvas { image-rendering: pixelated; border: 3px solid #000; }
+.founding .fd-msg { flex: 1; color: #ff8a7a; }
+@media (max-width: 560px) {
+  .fd-ruler, .fd-done { grid-template-columns: 1fr; justify-items: center; }
+  .fd-caps { grid-template-columns: 1fr 1fr; }
+}
+
+/* Ojo del Máster */
+.gm-panel { right: 12px; top: 66px !important; width: 360px; max-height: calc(100% - 140px) !important; display: flex; flex-direction: column; gap: 6px; font-size: 12px; z-index: 5; }
+.gm-kingdoms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.gm-kingdoms li { border: 2px solid #000; background: #2a1c11; padding: 5px; display: flex; flex-direction: column; gap: 3px; }
+.gm-k-head { display: flex; align-items: center; gap: 6px; }
+.gm-k-head small { opacity: .75; }
+.gm-flag canvas { width: 24px; height: 16px; image-rendering: pixelated; border: 1px solid #000; display: block; }
+.gm-k-stats { display: flex; flex-wrap: wrap; gap: 8px; }
+.gm-k-stats .ok { color: #9fd27a; }
+.gm-k-stats .bad { color: #ff8a7a; }
+.gm-k-btns { display: flex; gap: 4px; align-items: center; }
+.gm-k-btns button { padding: 2px 6px !important; font-size: 11px; }
+.gm-k-btns input { width: 70px !important; padding: 2px 4px !important; }
+.gm-tools { display: flex; flex-direction: column; gap: 4px; }
+.gm-tools label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.gm-tools input[type=radio] { width: auto !important; }
+.gm-tools .row { display: flex; gap: 4px; }
+.gm-army { border: 2px solid #000; background: #2a1c11; padding: 5px; }
+.gm-spotted { margin: 0; padding-left: 16px; }
+.gm-legend span { white-space: nowrap; margin-right: 6px; }
+@media (max-width: 760px) { .gm-panel { top: auto !important; bottom: 150px; left: 12px; right: 12px; width: auto; max-height: 50% !important; } }
+
+/* Historia del mapa */
+.history-bar { left: 50% !important; transform: translateX(-50%); top: auto !important; bottom: 70px; width: min(520px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 6px; z-index: 6; }
+.history-bar .row { display: flex; gap: 8px; align-items: center; }
+.history-bar input[type=range] { flex: 1; }
+.history-bar .h-year { min-width: 80px; color: var(--gold); }
+
+/* Árbol genealógico y bienes */
+.ft { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 8px 0; }
+.ft-anc { display: flex; flex-direction: column; align-items: center; }
+.ft-card { background: #2a1c11; border: 2px solid #000; box-shadow: 3px 3px 0 #000; padding: 6px 10px; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 120px; text-align: center; }
+.ft-card small { opacity: .8; font-size: 11px; }
+.ft-old { opacity: .8; }
+.ft-king { border-color: var(--gold); }
+.ft-heir { border-color: #9fd27a; }
+.ft-wed { color: #e07ab0; opacity: 1 !important; }
+.ft-portrait { width: 64px; height: 64px; image-rendering: pixelated; border: 2px solid #000; background: #1b120b; }
+.ft-line { width: 3px; height: 16px; background: var(--edge); }
+.ft-couple { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.ft-ring { color: var(--gold); font-size: 20px; }
+.ft-ring.muted { font-size: 12px; opacity: .6; }
+.ft-kids { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; border-top: 3px solid var(--edge); padding-top: 10px; }
+.goods { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
+.good-chip { background: #2a1c11; border: 1px solid #000; padding: 2px 6px; font-size: 12px; }
+.goods.traded .good-chip { opacity: .8; border-style: dashed; }
+
+.notify-row { display: flex !important; align-items: center; gap: 6px; margin-top: 6px; }
+.notify-row input { width: auto !important; }
+.gm-tools label { flex-direction: row !important; justify-content: flex-start !important; align-items: center !important; text-align: left; }
+
+/* Gaceta con grabados y secciones por reino */
+.gz-issue { display: flex; flex-direction: column; gap: 14px; padding-top: 10px; }
+.gz-engraving { width: 100%; height: auto; image-rendering: pixelated; display: block; margin: 4px 0 8px; border: 1px solid #2a1f16; box-shadow: 3px 3px 0 rgba(42,31,22,.25); }
+.gz-front { border-bottom: 3px double #2a1f16; padding-bottom: 12px; }
+.gz-lead h2 { font-family: 'IM Fell English SC', Georgia, serif; font-size: clamp(26px, 4.5vw, 40px); line-height: 1.05; margin: 4px 0 8px; text-align: center; }
+.gz-lead .gz-kind { text-align: center; }
+.gz-lead p { font-size: 15px; }
+.gz-lead .gz-engraving { max-width: 720px; margin: 4px auto 10px; }
+.gz-dropcap::first-letter { float: left; font-family: 'IM Fell English SC', Georgia, serif; font-size: 52px; line-height: .85; padding: 4px 6px 0 0; color: #7a1f2b; }
+.gz-sec-title { display: flex; align-items: center; justify-content: center; gap: 10px; border-top: 1px solid #2a1f16; border-bottom: 1px solid #2a1f16; padding: 4px 0; margin-bottom: 8px; font-family: 'IM Fell English SC', Georgia, serif; font-size: 20px; letter-spacing: 2px; }
+.gz-nation { justify-content: flex-start; background: rgba(42,31,22,.06); padding: 6px 8px; }
+.gz-nation canvas { width: 48px; height: 32px; image-rendering: pixelated; border: 2px solid #2a1f16; }
+.gz-nation span { display: flex; flex-direction: column; }
+.gz-nation small { font-family: Georgia, serif; font-size: 12px; letter-spacing: 0; font-style: italic; opacity: .8; }
+.gz-tags { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; opacity: .85; }
+.gz-tags span { display: inline-flex; align-items: center; gap: 3px; }
+.gz-tags canvas { width: 18px; height: 12px; image-rendering: pixelated; border: 1px solid #2a1f16; }
+
+/* Burbujas de pendientes y el siguiente paso del año */
+#hud button { position: relative; }
+i.bubble { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #c8102e; color: #fff; border: 2px solid #000; font: bold 11px/14px 'Courier New', monospace; font-style: normal; text-align: center; box-shadow: 0 0 0 2px rgba(255,255,255,.15); animation: bubble-pop .3s ease-out; pointer-events: none; z-index: 2; }
+@keyframes bubble-pop { from { transform: scale(0); } to { transform: scale(1); } }
+#hud button.next-step { border-color: var(--gold) !important; box-shadow: 0 0 0 2px #000, 0 0 12px 3px rgba(224,176,64,.75) !important; animation: next-glow 1.6s ease-in-out infinite; }
+@keyframes next-glow { 0%,100% { box-shadow: 0 0 0 2px #000, 0 0 6px 1px rgba(224,176,64,.5); } 50% { box-shadow: 0 0 0 2px #000, 0 0 16px 5px rgba(224,176,64,.9); } }
+.turn-bar { padding-top: 11px !important; padding-right: 12px !important; }
+
+/* Tu año en pasos */
+.year-badge .yt-title { margin-top: 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: var(--gold); }
+.year-badge ol.year-todo { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.year-badge ol.year-todo li button { display: flex; align-items: center; gap: 6px; }
+.year-badge .yt-n { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; border: 2px solid currentColor; border-radius: 50%; font-size: 10px; }
+.year-badge li.done { opacity: .6; }
+.year-badge li.done .yt-n { background: #5d8a3a; border-color: #5d8a3a; color: #fff; }
+.year-badge li.now button { color: var(--gold); font-weight: bold; }
+.year-badge .yt-now { margin-top: 6px; width: 100%; background: #6b4a12 !important; border: 2px solid var(--gold) !important; color: #fff1a8 !important; padding: 6px 8px; cursor: pointer; animation: next-glow 1.6s ease-in-out infinite; font: inherit; }
+.nudge { width: min(420px, 100%) !important; text-align: center; align-items: center; }
+.nudge-ic { font-size: 42px; }
+.nudge p { font-family: Georgia, serif; line-height: 1.5; }
+.year-badge { max-width: 250px; }
+.year-badge ol.year-todo { flex-direction: row !important; flex-wrap: wrap; gap: 4px !important; }
+.year-badge ol.year-todo li button { font-size: 11px; padding: 1px 4px; }
+.year-badge .yt-title { display: none; }
+.year-badge .yt-now { font-size: 12px; padding: 4px 6px; }
+
+/* El panel del reino siempre bajo el recuadro del año (su alto cambia). */
+.hud-left { top: calc(var(--yb-bottom, 116px) + 10px) !important; max-height: calc(100% - var(--yb-bottom, 116px) - 70px) !important; }
+@media (max-width: 760px) { .hud-left { max-height: calc(100% - var(--yb-bottom, 116px) - 190px) !important; } }
+
+/* Inventario */
+.inventory { width: min(760px, 100%) !important; }
+.inv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
+.inv-card { display: flex; gap: 10px; background: #2a1c11; border: 2px solid #000; box-shadow: 3px 3px 0 #000; padding: 8px; }
+.inv-card.kind-reliquia { border-color: #c9921e; }
+.inv-card.kind-arma { border-color: #b9c4cc; }
+.inv-card.kind-joya { border-color: #3f9a5a; }
+.inv-icon { width: 48px; height: 48px; image-rendering: pixelated; flex: 0 0 48px; background: #1b120b; border: 2px solid #000; }
+.inv-info { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.inv-info p { margin: 0; font-size: 12px; line-height: 1.35; }
+.inv-kind { color: var(--gold); font-size: 11px; }
+.inv-from { opacity: .6; font-size: 10px; font-style: italic; }
+.inv-info .row { display: flex; gap: 4px; flex-wrap: wrap; }
+.inv-info select { flex: 1; min-width: 0; width: auto !important; }
+.inv-gold { margin-left: auto; color: var(--gold); }
+.inv-msg { color: var(--gold); min-height: 1em; margin: 0; }
+.spy-report ul { margin: 0 0 8px; }
+/* Desgloses */
+.army-detail summary { cursor: pointer; font-size: 11px; opacity: .9; }
+.army-detail { display: flex; flex-direction: column; gap: 2px; }
+table.breakdown { border-collapse: collapse; font-size: 11px; margin: 4px 0; width: 100%; }
+table.breakdown th, table.breakdown td { border: 1px solid #000; padding: 1px 4px; text-align: center; }
+table.breakdown th { background: #3a2818; color: var(--gold); font-weight: normal; }
+/* Explicaciones al pasar el ratón */
+.rb-tip { position: fixed; z-index: 9999; max-width: 280px; background: #efe4c8; color: #2a1f16; border: 2px solid #2a1f16; box-shadow: 3px 3px 0 #000; padding: 5px 8px; font: 12px/1.35 Georgia, serif; pointer-events: none; }

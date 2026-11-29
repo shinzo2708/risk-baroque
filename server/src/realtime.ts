@@ -11,6 +11,11 @@ import * as diplo from './diplomacy.js';
 import * as naval from './naval.js';
 import * as court from './court.js';
 import * as lore from './lore.js';
+import * as vis from './visibility.js';
+import * as roads from './roads.js';
+import * as gm from './gm.js';
+import * as notify from './discord.js';
+import * as items from './items.js';
 
 interface SocketData {
   user: PublicUser;
@@ -27,7 +32,7 @@ export function onlineUsers(): PublicUser[] {
 }
 
 /** Qué hay que retransmitir a todos tras una acción del editor. */
-type Broadcast = 'snapshot' | 'provinces' | 'countries' | 'both' | 'meta' | 'all' | 'none' | 'events' | 'diplomacy';
+type Broadcast = 'snapshot' | 'provinces' | 'countries' | 'both' | 'meta' | 'all' | 'none' | 'events' | 'diplomacy' | 'armies';
 
 export function createRealtime(httpServer: HttpServer) {
   const io: IO = new Server(httpServer, { maxHttpBufferSize: 2e6 });
@@ -48,12 +53,13 @@ export function createRealtime(httpServer: HttpServer) {
     const summary = turns.resolveYear();
     io.emit('world:provinces', world.provinceList());
     io.emit('world:countries', world.countryList());
-    io.emit('world:armies', world.worldState().data.armies!);
+    emitArmies();
     io.emit('turn:state', world.worldState().data.turn!);
     io.emit('world:events', events.currentEvents());
     io.emit('world:diplomacy', diplo.diplomacyState());
     io.emit('world:naval', naval.navalState());
     io.emit('turn:resolved', summary);
+    notify.yearResolved(summary);
     console.log(`[turnos] Año ${summary.year} resuelto: ${summary.battles.length} batallas, ${summary.conquests.length} cambios de dueño.`);
   }
 
@@ -71,8 +77,21 @@ export function createRealtime(httpServer: HttpServer) {
     }
   }, 10_000);
 
+  /** Cada jugador recibe los ejércitos tal como los ve su reino. */
+  const snapshotFor = (u: PublicUser) => {
+    const fog = vis.visibleProvinces(u);
+    return { ...world.snapshot(), armies: vis.armiesFor(u), tradeRoutes: roads.tradeRoutes(), ...(fog ? { visible: [...fog] } : {}) };
+  };
+  const emitArmies = () => {
+    for (const sk of io.sockets.sockets.values()) {
+      sk.emit('world:armies', vis.armiesFor(sk.data.user));
+      const fog = vis.visibleProvinces(sk.data.user);
+      sk.emit('world:visible', { visible: fog ? [...fog] : null, weather: (world.worldState().data as { weather?: import('@risk/shared').WeatherState }).weather ?? null });
+    }
+  };
   const broadcast = (what: Broadcast) => {
-    if (what === 'snapshot') io.emit('world:snapshot', world.snapshot());
+    if (what === 'snapshot') for (const sk of io.sockets.sockets.values()) sk.emit('world:snapshot', snapshotFor(sk.data.user));
+    if (what === 'armies') emitArmies();
     if (what === 'provinces' || what === 'both') io.emit('world:provinces', world.provinceList());
     if (what === 'countries' || what === 'both') io.emit('world:countries', world.countryList());
     if (what === 'all') {
@@ -129,7 +148,7 @@ export function createRealtime(httpServer: HttpServer) {
 
     // Todos pueden ver el mundo (los líderes en solo lectura).
     socket.on('world:get', (ack) => {
-      if (typeof ack === 'function') ack({ ok: true, data: world.snapshot() });
+      if (typeof ack === 'function') ack({ ok: true, data: snapshotFor(user) });
     });
 
     // Pintado: se retransmite solo lo pintado, no el mundo entero.
@@ -145,8 +164,8 @@ export function createRealtime(httpServer: HttpServer) {
       }
     });
 
-    adminAction(socket, 'world:generateTerrain', (o: { seed: number; count: number; countries: number }) => world.regenerateTerrain(o?.seed, o?.count, o?.countries), 'snapshot');
-    adminAction(socket, 'world:generateProvinces', (o: { count: number; seed: number }) => world.regenerateProvinces(o?.count, o?.seed), 'snapshot');
+    adminAction(socket, 'world:generateTerrain', (o: { seed: number; count: number; countries: number }) => { world.regenerateTerrain(o?.seed, o?.count, o?.countries); roads.ensureRoads(); }, 'snapshot');
+    adminAction(socket, 'world:generateProvinces', (o: { count: number; seed: number }) => { const r = world.regenerateProvinces(o?.count, o?.seed); roads.ensureRoads(); return r; }, 'snapshot');
     adminAction(socket, 'province:create', () => world.createProvince(), 'provinces');
     adminAction(socket, 'province:update', (p: Parameters<typeof world.updateProvince>[0]) => world.updateProvince(p), 'both');
     adminAction(socket, 'province:assign', (p: { ids: unknown; countryId: unknown }) => world.assignProvinces(p?.ids, p?.countryId), 'both');
@@ -198,7 +217,11 @@ export function createRealtime(httpServer: HttpServer) {
     socket.on('gazette:get', (p, ack) => typeof ack === 'function' && ack({ ok: true, data: turns.getGazette(typeof p?.year === 'number' ? p.year : undefined) }));
     playerAction('events:choose', (p: { uid: unknown; option: unknown }) => events.chooseOption(user.id, p?.uid, p?.option), 'events');
     const countryName = (id: number) => world.countryList().find((c) => c.id === id)?.name ?? '';
-    playerAction('diplo:propose', (p: Parameters<typeof diplo.propose>[1]) => diplo.propose(user.id, p), 'diplomacy');
+    playerAction('diplo:propose', (p: Parameters<typeof diplo.propose>[1]) => {
+      diplo.propose(user.id, p);
+      const mine = world.countryList().find((c) => c.ownerId === user.id);
+      if (mine && typeof p?.to === 'number' && typeof p?.kind === 'string') notify.proposalReceived(mine.id, p.to, p.kind as import('@risk/shared').TreatyKind);
+    }, 'diplomacy');
     playerAction('diplo:answer', (p: { id: unknown; accept: unknown }) => {
       const line = diplo.answer(user.id, p?.id, p?.accept === true);
       if (line) diplo.addNews('Se firma un pacto', line, []);
@@ -222,6 +245,7 @@ export function createRealtime(httpServer: HttpServer) {
         // Solo les llega a los dos reyes.
         const owners = new Set([world.countryList().find((c) => c.id === m.from)?.ownerId, world.countryList().find((c) => c.id === m.to)?.ownerId]);
         for (const s of io.sockets.sockets.values()) if (owners.has(s.data.user?.id)) s.emit('chat:message', m);
+        notify.chatReceived(m);
         reply({ ok: true });
       } catch (err) {
         reply({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' });
@@ -241,6 +265,38 @@ export function createRealtime(httpServer: HttpServer) {
       }
     });
     // Leyes e imprenta ya no las toca el rey: las pide en su acción del turno y las resuelve el Máster.
+    playerAction('province:buildRoad', (p: { from: unknown; to: unknown }) => roads.buildRoad(user.id, p?.from, p?.to), 'snapshot');
+    // Ojo del Máster.
+    adminAction(socket, 'gm:overview', () => gm.gmOverview(), null);
+    adminAction(socket, 'gm:moveArmy', (p: { id: unknown; province: unknown }) => gm.gmMoveArmy(p?.id, p?.province), 'armies');
+    adminAction(socket, 'gm:createArmy', (p: { country: unknown; province: unknown; men: unknown }) => gm.gmCreateArmy(p?.country, p?.province, p?.men), 'armies');
+    adminAction(socket, 'gm:deleteArmy', (p: { id: unknown }) => gm.gmDeleteArmy(p?.id), 'armies');
+    adminAction(socket, 'gm:setOwner', (p: { province: unknown; country: unknown }) => gm.gmSetOwner(p?.province, p?.country), 'both');
+    adminAction(socket, 'gm:gold', (p: { country: unknown; delta: unknown }) => gm.gmGold(p?.country, p?.delta), 'countries');
+    adminAction(socket, 'gm:event', (p: { province: unknown; def: unknown }) => gm.gmEvent(p?.province, p?.def), 'events');
+    query('history:years', () => gm.historyYears());
+    query('history:owners', (p: { year?: unknown }) => gm.historyOwners(p?.year));
+    query('notify:get', () => ({ enabled: notify.isEnabled(user.id), botReady: notify.botReady() }));
+    query('notify:set', (p: { enabled?: unknown }) => notify.setEnabled(user.id, p?.enabled === true));
+    // Inventario de los reyes.
+    query('items:merchant', () => items.merchantStock());
+    playerAction('items:buy', (p: { id: unknown }) => items.buyItem(user.id, p?.id), 'countries');
+    playerAction('items:sell', (p: { uid: unknown }) => items.sellItem(user.id, p?.uid), 'countries');
+    playerAction('items:gift', (p: { uid: unknown; to: unknown }) => items.giftItem(user.id, p?.uid, p?.to), 'countries');
+    playerAction('items:equip', (p: { uid: unknown; army: unknown }) => {
+      items.equipItem(user.id, p?.uid, p?.army ?? null);
+      emitArmies();
+    }, 'countries');
+    query('items:use', (p: { uid?: unknown; target?: unknown }) => {
+      const r = items.useItem(user.id, p?.uid, p?.target);
+      broadcast('countries');
+      emitArmies();
+      io.emit('world:naval', naval.navalState());
+      return r;
+    });
+    adminAction(socket, 'gm:giveItem', (p: { country: unknown; id: unknown }) => items.gmGiveItem(p?.country, p?.id), 'countries');
+    adminAction(socket, 'gm:takeItem', (p: { country: unknown; uid: unknown }) => items.gmTakeItem(p?.country, p?.uid), 'countries');
+    adminAction(socket, 'army:setHidden', (p: { id: unknown; hidden: unknown }) => vis.setArmyHidden(p?.id, p?.hidden), 'armies');
     playerAction('province:build', (p: { id: unknown; building: unknown }) => {
       if (p?.building === 'port' && !(typeof p.id === 'number' && naval.isCoastal(p.id))) throw new world.WorldError('Un puerto solo se puede construir en la costa.');
       world.buildBuilding(user.id, p?.id, p?.building);
@@ -313,6 +369,13 @@ export function createRealtime(httpServer: HttpServer) {
       world.updateRuler(p?.countryId, p?.ruler, actor());
       if (oldName && c?.ruler?.name) lore.renameInLore(oldName, c.ruler.name);
     }, 'countries');
+    playerAction('country:found', (p: Parameters<typeof world.foundCountry>[0]) => {
+      const c = typeof p?.countryId === 'number' ? world.worldState().countries.get(p.countryId) : undefined;
+      const oldName = c?.name, oldKing = c?.ruler?.name;
+      world.foundCountry(p, actor());
+      if (oldName && c && oldName !== c.name) lore.renameInLore(oldName, c.name);
+      if (oldKing && c?.ruler && oldKing !== c.ruler.name) lore.renameInLore(oldKing, c.ruler.name);
+    }, 'all');
     playerAction('province:rename', (p: { id: unknown; name?: unknown; city?: unknown }) => world.renameProvince(p, actor()), 'all');
     socket.on('raffle:draw', (ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};

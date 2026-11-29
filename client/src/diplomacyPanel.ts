@@ -1,3 +1,4 @@
+import { setDiplomacyOpen } from './pending';
 import { FESTIVAL_COST, MAX_FESTIVAL_GUESTS, relationKey, TREATY_KINDS, type ChatMessage, type TreatyKind } from '@risk/shared';
 import type { WorldModel } from './world';
 import { esc, request, type GameSocket } from './net';
@@ -21,7 +22,9 @@ export function openDiplomacy(socket: GameSocket, world: WorldModel, countryId: 
   const box = overlay.querySelector<HTMLElement>('.diplomacy')!;
   let selected: number | null = null;
   let chat: ChatMessage[] = [];
+  setDiplomacyOpen(true);
   const close = () => {
+    setDiplomacyOpen(false);
     unsub();
     socket.off('chat:message', onChat);
     overlay.remove();

@@ -49,10 +49,10 @@ export function openDecisions(socket: GameSocket, world: WorldModel, countryId: 
         <div class="ev-kind">${def.scope === 'country' ? 'Tu reino' : def.scope === 'global' ? 'Todos los reinos' : 'Votación de los reyes'}</div>
         <h3>${esc(fill(def.title, e))}</h3>
         <p>${esc(fill(def.text, e))}</p>
-        ${def.scope === 'global' ? `<p class="hint">Efecto al acabar el año: ${esc(describeEffect(def.options[0].effect))}</p>` : `
+        ${def.scope === 'global' ? `<p class="hint">Se sabrá qué trae al acabar el año.</p>` : `
         <div class="ev-options">${def.options.map((o) => `
           <button data-uid="${e.uid}" data-opt="${o.id}" class="${chosen === o.id ? 'on' : ''}" ${countryId === null ? 'disabled' : ''}>
-            <b>${esc(o.label)}</b><small>${esc(describeEffect(o.effect))}${def.scope === 'vote' ? ` · ${votes.filter((v) => v === o.id).length} votos` : ''}</small>
+            <b>${esc(o.label)}</b><small>${def.scope === 'vote' ? `${votes.filter((v) => v === o.id).length} votos` : ''}</small>
           </button>`).join('')}</div>
         <p class="hint">${def.scope === 'vote' ? 'Gana la opción más votada y se aplica a todos los reinos al acabar el año.' : chosen ? 'Puedes cambiar de idea hasta que acabe el año.' : 'Si no eliges, la corte elegirá la primera opción.'}</p>`}
       </article>`;

@@ -1,7 +1,13 @@
+import { pendingOf, type Pending } from './pending';
+import { openInventory } from './inventory';
+import { armyStrength, itemDef as itemDefOf } from '@risk/shared';
 import {
   armySize,
   armyUpkeep,
   emptyOrders,
+  findPath,
+  hiddenMarchCost,
+  routeYears,
   GENERAL_TRAITS,
   provinceIncome,
   recruitCost,
@@ -40,6 +46,10 @@ const fmt = (n: number) => Math.round(n).toLocaleString('es-ES');
 export class TurnPanel {
   orders: Orders = emptyOrders();
   selectedArmy: number | null = null;
+  /** Ojo del Máster e historia del mapa (los pone la vista). */
+  onGm?: () => void;
+  gmOn?: () => boolean;
+  onHistory?: () => void;
   /** Ejército esperando a que se haga clic en la provincia de destino. */
   moveArmy: number | null = null;
   selectedFleet: number | null = null;
@@ -60,6 +70,7 @@ export class TurnPanel {
   set isAdmin(v: boolean) {
     this.admin = v;
     this.renderBar();
+    window.addEventListener('rb-pending', () => this.renderBar());
   }
   private timer: number;
   private unsub: () => void;
@@ -192,9 +203,75 @@ export class TurnPanel {
     if (this.moveArmy === null) return false;
     const armyId = this.moveArmy;
     this.moveArmy = null;
-    const next: Orders = { ...this.orders, moves: [...this.orders.moves.filter((m) => m.armyId !== armyId), { armyId, to: pid }], disband: this.orders.disband.filter((d) => d !== armyId) };
-    await this.save(next);
+    await this.marchTo(armyId, pid, false);
     return true;
+  }
+
+  /** Ruta que lleva un ejército: la de la orden de este año o la que traía de antes. */
+  planOf(armyId: number): { path: number[]; hidden: boolean } {
+    const a = this.world.armies.find((x) => x.id === armyId);
+    const m = this.orders.moves.find((x) => x.armyId === armyId);
+    if (m) return { path: m.path ?? [m.to], hidden: !!m.hidden };
+    return { path: a?.route ?? [], hidden: !!a?.hidden };
+  }
+
+  /** Marcha hasta una provincia por la ruta más corta (con "añadir" sigue desde el final de la ruta actual). */
+  async marchTo(armyId: number, pid: number, append: boolean) {
+    const a = this.world.armies.find((x) => x.id === armyId);
+    if (!a || a.countryId !== this.myCountryId()) return;
+    const plan = this.planOf(armyId);
+    const start = append && plan.path.length ? plan.path[plan.path.length - 1] : a.province;
+    if (pid === start) return;
+    const leg = findPath(this.world.graph, start, pid, plan.hidden);
+    if (!leg) {
+      this.notify('No hay camino por tierra hasta allí. Para cruzar el mar, embarca el ejército en una flota.', true);
+      this.renderPanel();
+      return;
+    }
+    const path = append ? [...plan.path, ...leg] : leg;
+    const next: Orders = {
+      ...this.orders,
+      moves: [...this.orders.moves.filter((m) => m.armyId !== armyId), { armyId, to: path[path.length - 1], path, hidden: plan.hidden }],
+      disband: this.orders.disband.filter((d) => d !== armyId),
+    };
+    await this.save(next);
+    const years = routeYears(this.world.graph, a.province, path, plan.hidden);
+    this.notify(`${a.name} marchará a ${this.world.provinces.get(pid)?.name ?? 'su destino'}: ${years <= 1 ? 'llega este año' : `tarda ${years} años`}. Mayús + clic añade otra parada.`);
+  }
+
+  /** Arrastrar el estandarte: ruta hasta la provincia donde se suelta. */
+  async armyDropped(armyId: number, cell: number) {
+    const pid = this.world.provinceMap[cell];
+    if (!pid) return;
+    this.selectedArmy = armyId;
+    this.moveArmy = null;
+    await this.marchTo(armyId, pid, false);
+  }
+
+  /** Mayús + clic con un ejército seleccionado: añade una parada al final de su ruta. */
+  async addWaypoint(pid: number): Promise<boolean> {
+    const id = this.selectedArmy;
+    const a = id !== null ? this.world.armies.find((x) => x.id === id) : undefined;
+    if (!a || a.countryId !== this.myCountryId()) return false;
+    await this.marchTo(a.id, pid, true);
+    return true;
+  }
+
+  canDrag(armyId: number): boolean {
+    const a = this.world.armies.find((x) => x.id === armyId);
+    return !!a && this.world.meta.started && a.countryId === this.myCountryId();
+  }
+
+  /** Rutas propias para dibujar: punteadas, con los años de marcha. */
+  pendingRoutes() {
+    const mine = this.myCountryId();
+    return this.world.armies
+      .filter((a) => a.countryId === mine)
+      .map((a) => {
+        const p = this.planOf(a.id);
+        return { from: a.province, path: p.path, hidden: p.hidden, years: routeYears(this.world.graph, a.province, p.path, p.hidden) };
+      })
+      .filter((r) => r.path.length);
   }
 
   selectArmy(id: number) {
@@ -202,6 +279,16 @@ export class TurnPanel {
     if (!a) return;
     this.selectedArmy = id;
     if (a.countryId === this.myCountryId()) this.toggle(true);
+    else {
+      // Ejército ajeno: de lejos solo se sabe más o menos cuántos son.
+      const where = this.world.provinces.get(a.province)?.name ?? '?';
+      const men = new Intl.NumberFormat('es-ES').format(armySize(a.units));
+      this.notify(
+        a.approx
+          ? `${a.name} en ${where}: unos ${men} hombres. Con un buen maestro espía o junto a tu frontera sabrías más.`
+          : `${a.name} (${this.world.countries.get(a.countryId)?.name ?? '?'}) en ${where}: ${men} hombres, ${UNIT_TYPES.filter((u) => a.units[u.id]).map((u) => `${new Intl.NumberFormat('es-ES').format(a.units[u.id])} ${u.name.toLowerCase()}`).join(', ')}; al mando de ${a.general.name}, moral ${a.morale}.`,
+      );
+    }
     this.onOrdersChanged();
     this.renderPanel();
   }
@@ -231,20 +318,32 @@ export class TurnPanel {
     void kings;
     void left;
     const nOrders = this.orders.recruit.length + this.orders.moves.length + this.orders.disband.length + (this.orders.fleetMoves?.length ?? 0) + (this.orders.ships?.length ?? 0) + (this.orders.embark?.length ?? 0) + (this.orders.land?.length ?? 0);
-    const nDec = pendingDecisions(w, mine);
-    const nProp = pendingProposals(w, mine);
+    const pend = pendingOf(w, mine);
+    const nDec = pend.decisions;
+    const nProp = pend.diplomacy;
+    const bubble = (n: number | boolean) => (n ? `<i class="bubble">${n === true ? '!' : n}</i>` : '');
+    const glow = (k: Pending['next']) => (pend.next === k ? ' next-step' : '');
     const started = w.meta.started;
     const admin = this.admin;
     this.bar.innerHTML = `
-      ${mine !== null && started ? `<button class="tb-action" title="Cuenta en texto libre qué hace tu reino este año: leyes, impuestos, obras, intrigas… El Máster lo resuelve">✍ Acción del turno</button>` : ''}
-      ${admin ? `<button class="tb-master" title="Resolver las acciones de los reyes">⚖ Mesa del Máster</button>` : ''}
+      ${mine !== null && started ? `<button class="tb-action${glow('action')}" title="Cuenta en texto libre qué hace tu reino este año: leyes, impuestos, obras, intrigas… El Máster lo resuelve">✍ Acción del año${bubble(pend.action)}</button>` : ''}
+      ${admin ? `<button class="tb-master" title="Resolver las acciones de los reyes">⚖ Mesa del Máster</button>
+      <button class="tb-gm ${this.gmOn?.() ? 'on' : ''}" title="Verlo todo y tocar el mapa: ejércitos, dueños, sucesos y oro">👁 Ojo del Máster</button>` : ''}
       ${mine !== null && started ? `<button class="tb-orders ${this.open ? 'on' : ''}" title="Tus ejércitos y flotas: reclutar, marchar, navegar">⚔ Ejércitos${nOrders ? ` (${nOrders})` : ''}</button>
-      <button class="tb-diplo ${nProp ? 'armed' : ''}" title="Cartas privadas, pactos, bodas y festivales con otros reyes">✉ Diplomacia${nProp ? ` (${nProp})` : ''}</button>` : ''}
+      <button class="tb-diplo" title="Cartas privadas, pactos, bodas y festivales con otros reyes">✉ Diplomacia${bubble(nProp)}</button>` : ''}
       <button class="tb-square" title="La plaza pública: discursos, proclamas y retos ante todos los reinos">🗣 Plaza</button>
-      <button class="tb-gazette" title="El periódico de todos los reinos">📰 Gaceta</button>
-      ${mine !== null && started ? `<button class="tb-dec ${nDec ? 'armed' : ''}" title="Los sucesos del año que esperan tu decisión">⚖ Sucesos${nDec ? ` (${nDec})` : ''}</button>
-      <button class="tb-ready ${ready ? 'on' : ''}" title="Cuando todos los reyes estén listos, pasa el año">${ready ? 'Listo ✓' : 'Pasar el año ⏳'}</button>` : ''}`;
+      <button class="tb-gazette" title="El periódico de todos los reinos">📰 Gaceta${bubble(pend.gazette)}</button>
+      ${mine !== null ? `<button class="tb-inv" title="Tu tesoro real: reliquias, joyas, mapas, cartas secretas y armas legendarias; y el mercader del año">🎒 Inventario</button>` : ''}
+      <button class="tb-history" title="Cómo ha cambiado el mapa año a año">📜 Historia</button>
+      ${mine !== null && started ? `<button class="tb-dec${glow('decisions')}" title="Los sucesos del año que esperan tu decisión">⚖ Sucesos${bubble(nDec)}</button>
+      <button class="tb-ready ${ready ? 'on' : ''}${glow('ready')}" title="Cuando todos los reyes estén listos, pasa el año">${ready ? 'Listo ✓' : 'Pasar el año ⏳'}</button>` : ''}`;
     this.bar.querySelector('.tb-gazette')!.addEventListener('click', () => openGazette(this.socket));
+    this.bar.querySelector('.tb-history')!.addEventListener('click', () => this.onHistory?.());
+    this.bar.querySelector('.tb-inv')?.addEventListener('click', () => mine !== null && openInventory(this.socket, this.world, mine));
+    this.bar.querySelector('.tb-gm')?.addEventListener('click', () => {
+      this.onGm?.();
+      this.renderBar();
+    });
     this.bar.querySelector('.tb-action')?.addEventListener('click', () => void openTurnAction(this.socket, this.world));
     this.bar.querySelector('.tb-sheet')?.addEventListener('click', () => mine !== null && void openNationSheet(this.socket, mine, admin));
     this.bar.querySelector('.tb-reports')?.addEventListener('click', () => void openReports(this.socket, this.world, mine, admin));
@@ -318,12 +417,25 @@ export class TurnPanel {
         const t = trait(a.general.trait);
         return `<li class="${a.id === this.selectedArmy ? 'on' : ''}" data-army="${a.id}">
           <div><b>${esc(a.name)}</b> · ${fmt(armySize(a.units))} hombres · moral ${a.morale}</div>
-          <small>${UNIT_TYPES.filter((u) => a.units[u.id]).map((u) => `${fmt(a.units[u.id])} ${u.name.toLowerCase()}`).join(', ')}</small>
+          <details class="army-detail"><summary title="Qué tropas lleva, cuánto rinden y cuánto cuestan">${UNIT_TYPES.filter((u) => a.units[u.id]).map((u) => `${fmt(a.units[u.id])} ${u.name.toLowerCase()}`).join(', ')} · ver desglose</summary>
+            <table class="breakdown"><tr><th>Tropa</th><th title="Hombres">Hombres</th><th title="Fuerza al atacar por cada hombre">Ataque</th><th title="Fuerza al defender por cada hombre">Defensa</th><th title="Oro al año">Mant.</th></tr>
+            ${UNIT_TYPES.filter((u) => a.units[u.id]).map((u) => `<tr><td>${u.name}</td><td>${fmt(a.units[u.id])}</td><td>×${u.attack}</td><td>×${u.defense}</td><td>${fmt(Math.round((a.units[u.id] / 100) * u.upkeep))}</td></tr>`).join('')}</table>
+            <small title="Fuerza en llanura, sin murallas ni ríos: sirve para comparar ejércitos">Fuerza en campo abierto: ⚔ ${fmt(Math.round(armyStrength(a, 'attack', { terrain: 1, walls: 0, riverCrossing: false })))} al atacar · 🛡 ${fmt(Math.round(armyStrength(a, 'defense', { terrain: 1, walls: 0, riverCrossing: false })))} al defender</small>
+            <small title="La moral multiplica la fuerza: con 100 rinde un 100 %, con 50 un 75 %">Moral ${a.morale}: rinde al ${Math.round((0.5 + a.morale / 200) * 100)} %</small>
+            ${a.weapon && itemDefOf(a.weapon) ? `<small title="Arma legendaria del general">🗡 ${esc(itemDefOf(a.weapon)!.name)}: ${esc(itemDefOf(a.weapon)!.desc)}</small>` : ''}
+            <small>Mantenimiento total: ${fmt(Math.round(armyUpkeep(a)))} oro al año</small>
+          </details>
           <small>En ${pname(a.province)} · ${esc(a.general.name)}${t ? ` (${t.name}: ${t.desc})` : ''}</small>
-          ${move ? `<small class="order">→ Marcha a ${pname(move.to)}</small>` : ''}${dis ? '<small class="order">→ Se licencia</small>' : ''}
+          ${(() => {
+            const plan = this.planOf(a.id);
+            if (!plan.path.length) return '';
+            const yrs = routeYears(w.graph, a.province, plan.path, plan.hidden);
+            return `<small class="order">→ ${plan.hidden ? 'Marcha oculta' : 'Marcha'} a ${pname(plan.path[plan.path.length - 1])} · ${yrs <= 1 ? 'llega este año' : `${yrs} años`}${plan.path.length > 1 ? ` (pasa por ${plan.path.slice(0, -1).slice(0, 3).map(pname).join(', ')}${plan.path.length > 4 ? '…' : ''})` : ''}</small>`;
+          })()}${dis ? '<small class="order">→ Se licencia</small>' : ''}
           <div class="row">
             <button data-move="${a.id}" class="${this.moveArmy === a.id ? 'armed' : ''}">${this.moveArmy === a.id ? 'Elige destino en el mapa…' : 'Marchar'}</button>
-            ${move ? `<button data-stay="${a.id}">Quedarse</button>` : ''}
+            ${this.planOf(a.id).path.length ? `<button data-halt="${a.id}">Detenerse</button>` : ''}
+            <button data-hide="${a.id}" class="${this.planOf(a.id).hidden ? 'on' : ''}" title="Marcha oculta: cuesta ${hiddenMarchCost(armySize(a.units))} oro al año, no usa los caminos y los espías pueden descubrirla">${this.planOf(a.id).hidden ? '🌫 Oculta' : '🌫 Ocultar'}</button>
             <button data-disband="${a.id}" class="${dis ? 'on' : ''}">${dis ? 'No licenciar' : 'Licenciar'}</button>
             ${fleetFor(a.province) && !(this.orders.embark ?? []).some((e) => e.armyId === a.id) ? `<button data-embark="${a.id}" data-efleet="${fleetFor(a.province)!.id}">Embarcar</button>` : ''}
           </div>
@@ -339,6 +451,11 @@ export class TurnPanel {
           <div><b>⚓ ${esc(f.name)}</b> · ${SHIP_TYPES.filter((t) => f.ships[t.id]).map((t) => `${f.ships[t.id]} ${t.name.toLowerCase()}${f.ships[t.id] > 1 ? 's' : ''}`).join(', ')}</div>
           <small>En ${esc(w.zones.get(f.zone)?.name ?? '?')} · ${esc(f.admiral.name)}${tr ? ` (${tr.name}: ${tr.desc})` : ''} · moral ${f.morale}</small>
           <small>A bordo ${fmt(cargo)}/${fmt(fleetCapacity(f))} soldados · mantenimiento ${fmt(fleetUpkeep(f))} oro/año</small>
+          <details class="army-detail"><summary title="Barcos, su fuerza y su carga">Ver desglose de la flota</summary>
+            <table class="breakdown"><tr><th>Barco</th><th>Nº</th><th title="Fuerza al atacar por barco">Ataque</th><th title="Fuerza al defender por barco">Defensa</th><th title="Soldados que lleva cada barco">Carga</th><th title="Oro al año">Mant.</th></tr>
+            ${SHIP_TYPES.filter((t) => f.ships[t.id]).map((t) => `<tr title="${t.desc}"><td>${t.name}</td><td>${f.ships[t.id]}</td><td>${t.attack}</td><td>${t.defense}</td><td>${t.capacity}</td><td>${t.upkeep * f.ships[t.id]}</td></tr>`).join('')}</table>
+            <small title="Suma de ataque y defensa de todos sus barcos">Fuerza: ⚔ ${SHIP_TYPES.reduce((s, t) => s + f.ships[t.id] * t.attack, 0)} · 🛡 ${SHIP_TYPES.reduce((s, t) => s + f.ships[t.id] * t.defense, 0)}</small>
+          </details>
           ${mv ? `<small class="order">→ Navega a ${esc(w.zones.get(mv.to)?.name ?? '?')}</small>` : ''}${ld ? `<small class="order">→ Desembarca en ${pname(ld.province)}</small>` : ''}
           <div class="row">
             <button data-fmove="${f.id}" class="${this.moveFleet === f.id ? 'armed' : ''}">${this.moveFleet === f.id ? 'Elige zona de mar…' : 'Navegar'}</button>
@@ -390,7 +507,23 @@ export class TurnPanel {
         if (a && this.moveArmy !== null) this.onFocus?.(a.province);
         this.onOrdersChanged();
         this.renderPanel();
-        if (this.moveArmy !== null) this.notify('Haz clic en una provincia vecina para marchar allí.');
+        if (this.moveArmy !== null) this.notify('Haz clic en la provincia de destino (o arrastra el estandarte). El camino lo traza el juego.');
+      }),
+    );
+    P.querySelectorAll<HTMLButtonElement>('[data-halt]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const id = Number(b.dataset.halt);
+        const a = this.world.armies.find((x) => x.id === id);
+        if (a) void this.save({ ...this.orders, moves: [...this.orders.moves.filter((m) => m.armyId !== id), { armyId: id, to: a.province, path: [], hidden: !!a.hidden }] });
+      }),
+    );
+    P.querySelectorAll<HTMLButtonElement>('[data-hide]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const id = Number(b.dataset.hide);
+        const a = this.world.armies.find((x) => x.id === id);
+        if (!a) return;
+        const plan = this.planOf(id);
+        void this.save({ ...this.orders, moves: [...this.orders.moves.filter((m) => m.armyId !== id), { armyId: id, to: plan.path[plan.path.length - 1] ?? a.province, path: plan.path, hidden: !plan.hidden }] });
       }),
     );
     P.querySelectorAll<HTMLButtonElement>('[data-stay]').forEach((b) =>

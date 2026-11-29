@@ -200,6 +200,15 @@ export interface Country {
   laws?: Laws;
   /** Consejo real, prestigio y apodo del rey. */
   court?: import('./court').Court;
+  /** El rey ya ha fundado su reino (pre-tutorial: rey, bandera, nombre y capital). */
+  founded?: boolean;
+  /** Inventario del rey: reliquias, joyas, mapas, cartas y armas. */
+  inventory?: import('./items').InventoryItem[];
+  /** Efectos de mapas usados: hasta qué año duran. */
+  spyAllUntil?: number;
+  freeHiddenUntil?: number;
+  /** Lote de inicio que le tocó según su historia (para la ficha). */
+  startKit?: string;
 }
 
 export interface WorldMeta {
@@ -237,6 +246,12 @@ export interface WorldSnapshot {
   events: GameEvent[];
   diplomacy: DiplomacyState;
   naval: NavalState;
+  /** Caminos (listas de provincias) de las rutas comerciales por tierra, para las caravanas. */
+  tradeRoutes?: number[][];
+  /** Clima del año en cada reino. */
+  weather?: import('./weather').WeatherState;
+  /** Niebla de guerra: provincias que ve este rey (sin campo = lo ve todo). */
+  visible?: number[];
 }
 
 export interface NavalState {

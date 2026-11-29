@@ -307,6 +307,7 @@ export function resolveDiplomacy(rand: () => number): { title: string; lines: st
       if (heir) {
         c.ruler = {
           ...r,
+          ancestors: [...(r.ancestors ?? []), { name: r.name, title: r.title, age: r.age, died: year() }].slice(-12),
           name: heir.name,
           age: heir.age,
           heirs: r.heirs.filter((h) => h !== heir),
@@ -319,7 +320,7 @@ export function resolveDiplomacy(rand: () => number): { title: string; lines: st
       } else {
         const regent = defaultRuler('Regente', rand);
         regent.title = 'Regente';
-        c.ruler = { ...regent, king: { location: c.capital ?? k.location, travelTo: null, captiveOf: null } };
+        c.ruler = { ...regent, ancestors: [...(r.ancestors ?? []), { name: r.name, title: r.title, age: r.age, died: year() }].slice(-12), king: { location: c.capital ?? k.location, travelTo: null, captiveOf: null } };
         for (const p of s.provinces.values()) if (p.countryId === c.id) p.happiness = Math.max(0, p.happiness - 10);
         out.push({ title: `Muere ${old} sin herederos`, lines: [`${old} ha muerto a los ${r.age} años sin dejar heredero. Un regente gobierna ${c.name} y los nobles ya se disputan el trono.`], countries: [c.id] });
       }

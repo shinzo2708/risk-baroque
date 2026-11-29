@@ -32,7 +32,7 @@ export function flagCanvas(flag: string, scale: number, className = 'flag'): HTM
  * Diseñador de banderas: plantilla + colores + emblema, y después retoque píxel
  * a píxel. `onSave` recibe la bandera final (384 caracteres hex).
  */
-export function flagDesigner(initial: string, onSave: (flag: string) => Promise<boolean>): HTMLElement {
+export function flagDesigner(initial: string, onSave: (flag: string) => Promise<boolean>, onChange?: (flag: string) => void): HTMLElement {
   const box = document.createElement('div');
   box.className = 'flag-designer';
   const design: FlagDesign = { template: 'h3', colors: [2, 4, 2], emblem: 'none', emblemColor: 0 };
@@ -86,6 +86,7 @@ export function flagDesigner(initial: string, onSave: (flag: string) => Promise<
 
   const saveBtn = box.querySelector<HTMLButtonElement>('.save')!;
   const markDirty = () => {
+    onChange?.(flag.join(''));
     dirty = true;
     saveBtn.classList.add('armed');
   };

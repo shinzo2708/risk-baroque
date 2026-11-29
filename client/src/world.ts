@@ -6,6 +6,13 @@ import {
   MAP_CELLS,
   MAP_W,
   provinceAreas,
+  provinceGraph,
+  provinceGoods,
+  type GoodId,
+  type HistoryFrame,
+  type WeatherId,
+  type WeatherState,
+  type ProvinceGraph,
   setEdge,
   type Country,
   type PaintOp,
@@ -35,7 +42,9 @@ export type WorldEvent =
   | { type: 'resolved'; summary: TurnSummary }
   | { type: 'events' }
   | { type: 'diplomacy' }
-  | { type: 'naval' };
+  | { type: 'naval' }
+  | { type: 'visible' }
+  | { type: 'history' };
 
 /** Copia local del mundo. El servidor manda; aquí solo se refleja y se pinta. */
 export class WorldModel {
@@ -46,6 +55,16 @@ export class WorldModel {
   countries = new Map<number, Country>();
   meta: WorldMeta = { started: false, turn: 0, raffle: [] };
   armies: Army[] = [];
+  /** Caminos de las rutas comerciales por tierra (para las caravanas). */
+  tradeRoutes: number[][] = [];
+  /** Clima del año en cada reino. */
+  weather: WeatherState | null = null;
+  /** Niebla de guerra: provincias que ve este rey (null = todo). */
+  visible: Set<number> | null = null;
+  /** Historia: dueños de las provincias en un año pasado (null = el presente). */
+  history: HistoryFrame | null = null;
+  private goodsCache: Map<number, GoodId> | null = null;
+  private graphCache: ProvinceGraph | null = null;
   events: GameEvent[] = [];
   diplomacy: DiplomacyState = { treaties: [], proposals: [], relations: {} };
   /** Zona marítima de cada casilla (0 = tierra). */
@@ -67,6 +86,12 @@ export class WorldModel {
   }
 
   /** Tamaño, capacidad, oro del terreno y casilla del icono de cada provincia (se recalcula al cambiar casillas). */
+  /** Vecindad entre provincias con ríos y caminos (para trazar marchas). */
+  get graph(): ProvinceGraph {
+    if (!this.graphCache) this.graphCache = provinceGraph(this.terrain, this.provinceMap, this.edges);
+    return this.graphCache;
+  }
+
   get areas(): Map<number, ProvinceArea> {
     if (!this.areaCache) this.areaCache = provinceAreas(this.terrain, this.provinceMap);
     return this.areaCache;
@@ -78,6 +103,11 @@ export class WorldModel {
     this.edges.set(base64ToBytes(s.edges));
     this.meta = s.meta;
     this.armies = s.armies ?? [];
+    this.tradeRoutes = s.tradeRoutes ?? [];
+    this.weather = s.weather ?? null;
+    this.visible = s.visible ? new Set(s.visible) : null;
+    this.graphCache = null;
+    this.goodsCache = null;
     this.events = s.events ?? [];
     this.diplomacy = s.diplomacy ?? this.diplomacy;
     if (s.naval) this.applyNaval(s.naval);
@@ -89,6 +119,8 @@ export class WorldModel {
   }
 
   applyPaint(op: PaintOp) {
+    this.graphCache = null;
+    this.goodsCache = null;
     let cells = op.cells;
     if (op.layer === 'terrain' || op.layer === 'province') {
       const arr = op.layer === 'terrain' ? this.terrain : this.provinceMap;
@@ -127,6 +159,29 @@ export class WorldModel {
     this.zones = new Map(n.zones.map((z) => [z.id, z]));
     this.fleets = n.fleets;
     this.explored = n.explored;
+  }
+
+  setVisible(v: { visible: number[] | null; weather: WeatherState | null }) {
+    this.visible = v.visible ? new Set(v.visible) : null;
+    this.weather = v.weather;
+    this.emit({ type: 'visible' });
+  }
+
+  setHistory(h: HistoryFrame | null) {
+    this.history = h;
+    this.emit({ type: 'history' });
+  }
+
+  /** Bien que produce cada provincia. */
+  get goods(): Map<number, GoodId> {
+    if (!this.goodsCache) this.goodsCache = provinceGoods(this.terrain, this.provinceMap);
+    return this.goodsCache;
+  }
+
+  /** Clima de un reino este año. */
+  weatherOf(countryId: number | null | undefined): WeatherId {
+    if (countryId === null || countryId === undefined || !this.weather || this.weather.year !== this.turn.year) return 'normal';
+    return this.weather.byCountry[countryId] ?? 'normal';
   }
 
   setNaval(n: NavalState) {

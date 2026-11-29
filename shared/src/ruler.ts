@@ -81,6 +81,8 @@ export interface Ruler {
   avatar: AvatarData;
   consort: FamilyMember | null;
   heirs: FamilyMember[];
+  /** Reyes anteriores de la casa, del más antiguo al último. */
+  ancestors?: { name: string; title: string; age: number; died: number }[];
 }
 
 export const MAX_HEIRS = 6;

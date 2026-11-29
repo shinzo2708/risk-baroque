@@ -7,7 +7,7 @@ export const TREATY_KINDS = {
   peace: { name: 'Paz', desc: 'Fin de la guerra: no podéis atacaros durante 5 años.' },
   tribute: { name: 'Tributo', desc: 'Uno paga oro al otro cada año.' },
   marriage: { name: 'Boda real', desc: 'Un heredero de cada casa se casa: une a las familias y da derechos de herencia.' },
-  trade: { name: 'Ruta comercial', desc: 'Barcos mercantes entre vuestros puertos: oro para los dos cada año (si no la asaltan).' },
+  trade: { name: 'Ruta comercial', desc: 'Comercio entre los dos reinos: barcos entre vuestros puertos y caravanas por los caminos que unen vuestras capitales. Oro para los dos cada año, salvo que el enemigo asalte la ruta.' },
 } as const;
 export type TreatyKind = keyof typeof TREATY_KINDS;
 

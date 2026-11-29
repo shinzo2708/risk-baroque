@@ -143,7 +143,7 @@ export interface MasterRow {
   name: string;
   king: string;
   action: MasterAction | null;
-  armies: { id: number; name: string; men: number }[];
+  armies: { id: number; name: string; men: number; hidden: boolean }[];
   mercenaries: { id: number; name: string; captain: string; men: number }[];
   warEconomy: boolean;
 }

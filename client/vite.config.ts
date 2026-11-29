@@ -12,5 +12,6 @@ export default defineConfig({
       '/socket.io': { target, ws: true },
     },
   },
-  build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 1600 }, // Phaser pesa ~1.2 MB
+  // Sin vaciar dist: la web no se queda sin página mientras se compila (clean-dist.mjs limpia lo viejo).
+  build: { outDir: 'dist', emptyOutDir: false, chunkSizeWarningLimit: 1600 }, // Phaser pesa ~1.2 MB
 });

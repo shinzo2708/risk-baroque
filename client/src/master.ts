@@ -82,6 +82,8 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
             <label>hombres <input type="number" class="fx-amen" step="100" value="${e.newArmy?.amount ?? ''}"></label>
             <label>Disolver unidad <select class="fx-adis"><option value="">—</option>${r.armies.map((a) => `<option value="${a.id}" ${e.removeArmy === a.id ? 'selected' : ''}>${esc(a.name)} (${a.men})</option>`).join('')}</select></label>
           </div>
+          ${r.armies.length ? `<div class="hud-label">Ejércitos (ocultos o a la vista de los demás reyes)</div>
+          <div class="ms-armies">${r.armies.map((a) => `<button data-hidearmy="${a.id}" data-h="${a.hidden ? 0 : 1}" class="${a.hidden ? 'on' : ''}" title="${a.hidden ? 'Oculto: pulsa para revelarlo' : 'A la vista: pulsa para ocultarlo'}">${a.hidden ? '🌫' : '👁'} ${esc(a.name)} (${a.men})</button>`).join('')}</div>` : ''}
           <div class="le-actions"><button class="ms-draft">✍ Redactar borrador con estos efectos</button></div>
           <div class="hud-label">Resultado narrado</div>
           <label>Localización <input class="ms-loc" maxlength="120" value="${esc(res?.location ?? '')}"></label>
@@ -124,6 +126,16 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
       if (q<HTMLSelectElement>('.fx-adis').value) out.removeArmy = Number(q<HTMLSelectElement>('.fx-adis').value);
       return out;
     };
+    box.querySelectorAll<HTMLButtonElement>('[data-hidearmy]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        try {
+          await request(socket, 'army:setHidden', { id: Number(b.dataset.hidearmy), hidden: b.dataset.h === '1' });
+          await load();
+        } catch (err) {
+          msg.textContent = (err as Error).message;
+        }
+      }),
+    );
     q('.ms-sheet').addEventListener('click', () => void openNationSheet(socket, r.country, true));
     q('.ms-lore').addEventListener('click', () => void openLoreEditor(socket, r.country, r.name));
     q('.ms-rep').addEventListener('click', () => void openReports(socket, world, r.country, true));

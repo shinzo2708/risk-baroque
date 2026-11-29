@@ -1,3 +1,4 @@
+import { itemDef } from './items';
 // Turnos: 1 turno = 1 año. Ejércitos, órdenes, combate y la Gaceta.
 import { TERRAINS } from './world';
 
@@ -41,6 +42,14 @@ export interface Army {
   units: Units;
   /** Moral 0..100: multiplica la fuerza. */
   morale: number;
+  /** Provincias que le quedan por recorrer (sigue marchando los años siguientes). */
+  route?: number[];
+  /** Marcha oculta: los demás reyes no la ven salvo que sus espías la descubran. */
+  hidden?: boolean;
+  /** Para quien lo mira de lejos: solo se sabe más o menos cuántos son (`units.infantry`). */
+  approx?: boolean;
+  /** Arma legendaria que lleva su general (id de objeto). */
+  weapon?: string;
 }
 
 export function emptyUnits(): Units {
@@ -69,7 +78,7 @@ export function recruitCost(type: UnitType, amount: number): number {
  * favor. Atacante: penalización si cruza un río.
  */
 export function armyStrength(
-  a: Pick<Army, 'units' | 'general' | 'morale'>,
+  a: Pick<Army, 'units' | 'general' | 'morale'> & { weapon?: string },
   role: 'attack' | 'defense',
   ctx: { terrain: number; walls: number; riverCrossing: boolean; defenseMult?: number },
 ): number {
@@ -87,6 +96,9 @@ export function armyStrength(
   if (g === 'prudente') s *= role === 'defense' ? 1.2 : 0.95;
   if (g === 'novato') s *= 0.9;
   s *= 0.5 + a.morale / 200;
+  // Arma legendaria del general.
+  const wpn = a.weapon ? itemDef(a.weapon) : undefined;
+  if (wpn) s *= (role === 'attack' ? wpn.attack : wpn.defense) ?? 1;
   if (role === 'defense') {
     s *= TERRAINS[ctx.terrain]?.defense ?? 1;
     // Murallas: +25 % por nivel, menos si el atacante lleva artillería (se calcula fuera).
@@ -109,6 +121,10 @@ export interface RecruitOrder {
 export interface MoveOrder {
   armyId: number;
   to: number;
+  /** Ruta completa hasta `to` (provincias vecinas una tras otra). Vacía = detenerse. */
+  path?: number[];
+  /** Marcha oculta: cuesta oro y no aprovecha los caminos. */
+  hidden?: boolean;
 }
 
 export interface Orders {

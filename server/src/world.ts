@@ -144,6 +144,11 @@ function upgradeCountry(c: Partial<Country> & { id: number; name: string; color:
     ruler: c.ruler ?? null,
     ...(c.laws ? { laws: c.laws } : {}),
     ...(c.court ? { court: c.court } : {}),
+    ...(typeof c.founded === 'boolean' ? { founded: c.founded } : {}),
+    ...(c.inventory ? { inventory: c.inventory } : {}),
+    ...(typeof c.spyAllUntil === 'number' ? { spyAllUntil: c.spyAllUntil } : {}),
+    ...(typeof c.freeHiddenUntil === 'number' ? { freeHiddenUntil: c.freeHiddenUntil } : {}),
+    ...(c.startKit ? { startKit: c.startKit } : {}),
   };
 }
 
@@ -199,6 +204,8 @@ function loadWorld() {
     data.provinces = data.provinces.map((p) => upgradeProvince(p, rand));
     // Países con jugador de antes de la fase 3: se les crea un rey por defecto.
     for (const c of data.countries) if (c.ownerId && !c.ruler) c.ruler = defaultRuler(displayName(c.ownerId), Math.random);
+    // Reinos de antes del pre-tutorial: si el rey ya retocó a su gobernante, se da por fundado.
+    for (const c of data.countries) if (c.founded === undefined) c.founded = !!c.ownerId && rulerCustomized(c);
     rebuildIndexes();
     console.log(`[world] Mundo cargado: ${provinces.size} provincias, ${countries.size} países.`);
     return;
@@ -517,9 +524,47 @@ function setOwner(c: Country, userId: string | null) {
       other.ruler = null;
     }
   }
-  if (c.ownerId !== userId) c.ruler = defaultRuler(displayName(userId), Math.random);
+  if (c.ownerId !== userId) {
+    c.ruler = defaultRuler(displayName(userId), Math.random);
+    c.founded = false;
+  }
   c.ownerId = userId;
   meta.raffle = meta.raffle.filter((u) => u !== userId);
+}
+
+/** ¿El gobernante ya no es el que se crea por defecto con el nombre del jugador? */
+function rulerCustomized(c: Country): boolean {
+  const r = c.ruler;
+  if (!r || !c.ownerId) return false;
+  return r.title !== 'Rey' || r.name !== displayName(c.ownerId) || r.traits.length > 0 || r.heirs.length > 0 || r.consort !== null;
+}
+
+/**
+ * Pre-tutorial: el rey funda su reino una sola vez y sin pagar nada: su
+ * gobernante, la bandera, el nombre del país, la capital y el nombre de su ciudad.
+ */
+export function foundCountry(p: { countryId?: unknown; ruler?: unknown; flag?: unknown; name?: unknown; capital?: unknown; city?: unknown }, actor: Actor) {
+  const country = needCountry(p?.countryId);
+  if (country.ownerId !== actor.id) throw new WorldError('Solo el rey de este país puede fundarlo.');
+  if (country.founded && country.capital !== null) throw new WorldError('Tu reino ya está fundado.');
+  if (p.ruler !== undefined) updateRuler(country.id, p.ruler, actor);
+  updateCountry(
+    {
+      id: country.id,
+      ...(typeof p.name === 'string' ? { name: p.name } : {}),
+      ...(typeof p.flag === 'string' ? { flag: p.flag } : {}),
+      ...(typeof p.capital === 'number' ? { capital: p.capital } : {}),
+    } as CountryPatch,
+    actor,
+    true,
+  );
+  if (typeof p.city === 'string' && country.capital !== null) {
+    const cap = provinces.get(country.capital);
+    if (cap) cap.city = cleanName(p.city, cap.city);
+  }
+  if (country.capital === null) throw new WorldError('Elige la capital de tu reino.');
+  country.founded = true;
+  scheduleSave();
 }
 
 /** Cobra un cambio del rey cuando la partida ya ha empezado (antes es gratis). */
@@ -561,6 +606,9 @@ export function updateRuler(countryId: unknown, ruler: unknown, actor: Actor) {
     avatar: r.avatar,
     consort: r.consort ? cleanMember(r.consort) : null,
     heirs,
+    // Lo que el rey no edita: dónde está y los reyes anteriores de la casa.
+    ...(country.ruler?.king ? { king: country.ruler.king } : {}),
+    ...(country.ruler?.ancestors ? { ancestors: country.ruler.ancestors } : {}),
   };
   scheduleSave();
 }
@@ -703,7 +751,7 @@ const KING_FIELDS = new Set(['id', 'name', 'flag', 'color', 'capital', 'culture'
  * antes de empezar la partida y, después, pagando lo que dice CHANGE_COSTS (la
  * capital, capitalMoveCost y unos turnos de descontento).
  */
-export function updateCountry(c: CountryPatch, actor: Actor) {
+export function updateCountry(c: CountryPatch, actor: Actor, free = false) {
   const country = needCountry(c?.id);
   const isKing = country.ownerId !== null && country.ownerId === actor.id;
   if (!actor.admin) {
@@ -735,7 +783,7 @@ export function updateCountry(c: CountryPatch, actor: Actor) {
     throw new WorldError('Ese jugador no existe.');
   }
   // 2) Comprobar que llega el oro para todo junto y cobrarlo.
-  if (meta.started && !actor.admin) {
+  if (meta.started && !actor.admin && !free) {
     const kinds: ChangeKind[] = [];
     if (name !== undefined && name !== country.name) kinds.push('countryName');
     if (c.flag !== undefined && c.flag !== country.flag) kinds.push('flag');

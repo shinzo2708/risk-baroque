@@ -1,6 +1,7 @@
 import type { IntelReport, Lore, NationSheet } from '@risk/shared';
 import { reportHtml } from './dispatch';
 import { request, type GameSocket } from './net';
+import { familyTreeHtml, goodsHtml, mountTreePortrait } from './familyTree';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const fmt = (n: number) => Math.round(n).toLocaleString('es-ES');
@@ -39,13 +40,14 @@ export async function openNationSheet(socket: GameSocket, countryId: number, isA
   const list = (items: string[]) => `<ul class="ns-list">${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
   box.innerHTML = `
     <div class="re-head"><div class="hud-title">FICHA DE NACIÓN · ${esc(s.name.toUpperCase())}</div><button class="close" aria-label="Cerrar">✕</button></div>
-    <div class="ns-tabs"><button class="on" data-tab="sheet">📜 Ficha</button><button data-tab="history">📖 Historia</button>${full ? '<button data-tab="reports">🕵 Informes</button>' : ''}${isAdmin ? '<button class="ns-edit">✎ Editar historia</button>' : ''}</div>
+    <div class="ns-tabs"><button class="on" data-tab="sheet">📜 Ficha</button><button data-tab="history">📖 Historia</button><button data-tab="tree">🌳 Árbol</button>${full ? '<button data-tab="reports">🕵 Informes</button>' : ''}${isAdmin ? '<button class="ns-edit">✎ Editar historia</button>' : ''}</div>
     <div class="ns-body ns-sheet">
       ${row('Gobernante', esc(s.ruler))}
       ${row('Dinastía', esc(s.dynasty))}
       ${row('Capital', esc(s.capital))}
       ${row('Cultura/Religión', `${esc(s.cultureReligion)}${s.focus ? ` <i>(enfoque: ${esc(s.focus)})</i>` : ''}`)}
       ${row('Población', `${fmt(s.population)} habitantes`)}
+      ${goodsHtml(countryId)}
       ${full ? `
       ${row('Tesoro', `${fmt(s.treasury)} de oro`)}
       ${list(s.treasuryBreakdown)}
@@ -64,14 +66,17 @@ export async function openNationSheet(socket: GameSocket, countryId: number, isA
       ${s.notables.length ? `${row('Personajes notables', '')}<ul class="ns-list">${s.notables.map((n) => `<li><b>${esc(n.name)}</b>, ${esc(n.role)}. ${esc(n.text)}</li>`).join('')}</ul>` : ''}
     </div>
     <div class="ns-body ns-history" hidden>${paras(s.history)}</div>
+    <div class="ns-body ns-tree" hidden>${familyTreeHtml(countryId)}</div>
     <div class="ns-body ns-reports" hidden><p class="hint">Cargando…</p></div>`;
   box.querySelector('.close')!.addEventListener('click', close);
+  mountTreePortrait(box, countryId);
   box.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) =>
     b.addEventListener('click', () => {
       box.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === b));
       box.querySelector<HTMLElement>('.ns-sheet')!.hidden = b.dataset.tab !== 'sheet';
       box.querySelector<HTMLElement>('.ns-history')!.hidden = b.dataset.tab !== 'history';
       box.querySelector<HTMLElement>('.ns-reports')!.hidden = b.dataset.tab !== 'reports';
+      box.querySelector<HTMLElement>('.ns-tree')!.hidden = b.dataset.tab !== 'tree';
       if (b.dataset.tab === 'reports') void loadReports();
     }),
   );

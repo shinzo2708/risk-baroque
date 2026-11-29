@@ -484,7 +484,7 @@ export function nationSheet(countryId: unknown, full: boolean): NationSheet {
 // Acción del turno y Mesa del Máster
 // ---------------------------------------------------------------------------
 
-function readAction(country: number, y: number): StoredAction | null {
+export function readAction(country: number, y: number): StoredAction | null {
   const row = db.prepare('SELECT data FROM turn_actions WHERE country = ? AND year = ?').get(country, y) as { data: string } | undefined;
   return row ? (JSON.parse(row.data) as StoredAction) : null;
 }
@@ -536,7 +536,7 @@ export function masterList(): MasterRow[] {
         name: c.name,
         king: c.ruler ? `${c.ruler.title} ${c.ruler.name}` : '—',
         action: readAction(c.id, y),
-        armies: s.data.armies!.filter((a) => a.countryId === c.id).map((a) => ({ id: a.id, name: a.name, men: armySize(a.units) })),
+        armies: s.data.armies!.filter((a) => a.countryId === c.id).map((a) => ({ id: a.id, name: a.name, men: armySize(a.units), hidden: !!a.hidden })),
         mercenaries: l.mercenaries.map((m) => ({ id: m.id, name: m.name, captain: m.captain, men: m.men })),
         warEconomy: l.warEconomy,
       };
@@ -864,6 +864,10 @@ export function generateReports(log: YearLog, adj: Map<number, Map<number, boole
       const where = [...v.where].map(pname).slice(0, 2).join(' y ');
       facts.push(`Movimientos de tropas de ${cname(cid)} cerca de nuestra frontera: ${round(v.men)} hombres en ${where}${rand() < 0.5 ? `, al mando de ${v.general}` : ''}.${friendly ? ' Son aliados, pero conviene saberlo.' : hostile ? ' No vienen de visita.' : ''}`);
     }
+    // Marchas ocultas descubiertas por nuestros espías, o las nuestras descubiertas.
+    const spotted = (s.data as { spotted?: { viewer: number; owner: number; army: string; province: number; men: number }[] }).spotted ?? [];
+    for (const x of spotted.filter((x) => x.viewer === c.id)) facts.push(`Nuestros espías han descubierto una marcha oculta: «${x.army}», de ${cname(x.owner)}, con ${round(x.men)} hombres, en ${pname(x.province)}.`);
+    for (const x of spotted.filter((x) => x.owner === c.id)) facts.push(`Malas noticias: los espías de ${cname(x.viewer)} han descubierto a «${x.army}» en ${pname(x.province)}. Ya no marcha en secreto.`);
     // Velas en nuestras costas.
     const coastZones = new Set<number>();
     for (const f of fleets) if (f.countryId === c.id) coastZones.add(f.zone);

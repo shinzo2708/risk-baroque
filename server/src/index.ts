@@ -2,10 +2,12 @@ import express from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { GAME_VERSION } from '@risk/shared';
+import { GAME_VERSION, START_YEAR } from '@risk/shared';
 import { authRouter } from './auth.js';
 import { config } from './config.js';
 import { createRealtime, onlineUsers } from './realtime.js';
+import { ensureRoads } from './roads.js';
+import { catchUpStartKits } from './startKit.js';
 import { applyAzgaar, flushWorld, snapshot } from './world.js';
 import { AzgaarError, importAzgaar } from './azgaar.js';
 import { getUser } from './db.js';
@@ -26,6 +28,7 @@ app.use(authRouter);
 // Importar un mapa de Azgaar (Full JSON). Solo el admin. El archivo puede pesar
 // decenas de MB, por eso va por HTTP y no por Socket.IO.
 let io: ReturnType<typeof createRealtime> | null = null;
+ensureRoads();
 app.post('/api/admin/import-azgaar', express.json({ limit: '200mb' }), (req, res) => {
   const uid = sessionUserId(req);
   if (!uid || !getUser(uid) || roleOf(uid) !== 'admin') {
@@ -35,7 +38,9 @@ app.post('/api/admin/import-azgaar', express.json({ limit: '200mb' }), (req, res
   try {
     const result = importAzgaar(req.body, Date.now() & 0x7fffffff);
     const created = applyAzgaar(result, req.query.countries !== '0');
-    io?.emit('world:snapshot', snapshot());
+    ensureRoads();
+catchUpStartKits(START_YEAR);
+    io?.emit('world:snapshot', { ...snapshot(), armies: [] });
     console.log('[world] Mapa de Azgaar importado:', result.summary);
     res.json({ ok: true, summary: result.summary, countries: created });
   } catch (err) {
@@ -51,7 +56,10 @@ app.post('/api/admin/import-azgaar', express.json({ limit: '200mb' }), (req, res
 if (fs.existsSync(path.join(config.clientDist, 'index.html'))) {
   app.use(express.static(config.clientDist));
   app.get(/^\/(?!api\/|auth\/|socket\.io\/).*/, (_req, res) => {
-    res.sendFile(path.join(config.clientDist, 'index.html'));
+    // Si justo se está actualizando la web, una página que se recarga sola en vez de un error.
+    res.sendFile(path.join(config.clientDist, 'index.html'), (err) => {
+      if (err && !res.headersSent) res.status(503).type('html').send('<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=3><body style="background:#140d09;color:#e0b040;font-family:monospace;display:flex;align-items:center;justify-content:center;height:100vh">Risk Baroque se está actualizando… vuelve en unos segundos.</body>');
+    });
   });
 } else {
   app.get('/', (_req, res) => {

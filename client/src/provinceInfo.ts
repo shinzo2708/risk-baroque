@@ -1,4 +1,6 @@
 import {
+  GOODS,
+  WEATHERS,
   BUILDING_COST,
   BUILDING_DESC,
   BUILDING_ICONS,
@@ -9,6 +11,7 @@ import {
   populationCapacity,
   populationGrowth,
   provinceIncome,
+  ROAD_BUILD_COST,
   recruitLimit,
   RELIGIONS,
   revoltRisk,
@@ -63,7 +66,11 @@ export function provinceInfoHtml(world: WorldModel, p: Province, own = false, st
   return `
     <div class="pinfo">
       <div class="pinfo-head"><strong>${esc(p.name)}</strong>${capital ? ' <span class="tag">Capital</span>' : ''}</div>
-      <div class="pinfo-sub">${country ? esc(country.name) : 'Tierra libre'}</div>
+      <div class="pinfo-sub">${country ? esc(country.name) : 'Tierra libre'}${(() => {
+        const g = world.goods.get(p.id);
+        const wx = WEATHERS[world.weatherOf(country?.id)];
+        return `${g ? ` · produce ${GOODS[g].icon} ${GOODS[g].name.toLowerCase()}` : ''}${country && world.weatherOf(country.id) !== 'normal' ? ` · ${wx.icon} ${wx.name.toLowerCase()}` : ''}`;
+      })()}</div>
       <p class="pinfo-story">${story}</p>
       <div class="pinfo-nums">
         <span title="Oro que rinde al año">💰 <b>${Math.round(income)}</b> oro</span>
@@ -77,6 +84,15 @@ export function provinceInfoHtml(world: WorldModel, p: Province, own = false, st
         <ul class="bld-list">${missing.map((b) => `<li><span class="bld-ic">${BUILDING_ICONS[b]}</span><b>${BUILDING_NAMES[b]}</b><small>${BUILDING_DESC[b]}</small>
           <button data-build="${b}" ${treasury < BUILDING_COST[b] || !started ? 'disabled' : ''} title="${!started ? 'Se construye cuando empiece la partida' : treasury < BUILDING_COST[b] ? 'No tienes oro suficiente' : ''}">${BUILDING_COST[b]} oro</button></li>`).join('')}</ul>
       </details>` : ''}
+      ${own && started ? (() => {
+        const g = world.graph;
+        const opts = [...(g.adj.get(p.id)?.keys() ?? [])].filter((q) => !g.road.get(p.id)?.has(q));
+        const roads = [...(g.road.get(p.id) ?? [])].map((q) => world.provinces.get(q)?.name).filter(Boolean);
+        return `<details class="bld-build"><summary>🛣 Caminos</summary>
+          <p class="hint">${roads.length ? `Camino hacia ${roads.map((n) => esc(n!)).join(', ')}.` : 'Ningún camino sale de aquí.'} Por camino los ejércitos marchan el doble de rápido y las caravanas comercian.</p>
+          ${opts.length ? `<div class="row"><select class="road-to">${opts.map((q) => `<option value="${q}">${esc(world.provinces.get(q)?.name ?? '?')}</option>`).join('')}</select><button class="road-build" ${treasury < ROAD_BUILD_COST ? 'disabled' : ''}>Construir (${ROAD_BUILD_COST} oro)</button></div>` : ''}
+        </details>`;
+      })() : ''}
       <details><summary>Ver detalles</summary>
         <dl>
           <dt>Población</dt><dd>${fmt.format(p.population)} <small>(máx. ${fmt.format(populationCapacity(p, area))}, ${growth >= 0 ? '+' : ''}${fmt.format(growth)}/año)</small></dd>
