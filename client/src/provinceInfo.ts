@@ -1,4 +1,7 @@
 import {
+  BUILDING_COST,
+  BUILDING_DESC,
+  BUILDING_ICONS,
   BUILDING_NAMES,
   BUILDINGS,
   CULTURES,
@@ -18,6 +21,8 @@ import { esc } from './net';
 
 const fmt = new Intl.NumberFormat('es-ES');
 
+const isCoastal = (world: WorldModel, pid: number) => [...world.zones.values()].some((z) => z.coast.includes(pid));
+
 export function cultureName(id: string) {
   return CULTURES.find((c) => c.id === id)?.name ?? id;
 }
@@ -25,8 +30,23 @@ export function religionName(id: string) {
   return RELIGIONS.find((c) => c.id === id)?.name ?? id;
 }
 
-/** Ficha de solo lectura de una provincia, con lo que calculan las reglas. */
-export function provinceInfoHtml(world: WorldModel, p: Province): string {
+/** "unas 80.000 almas" */
+function souls(n: number): string {
+  if (n < 1000) return `apenas ${fmt.format(Math.round(n / 50) * 50)} almas`;
+  if (n < 20000) return `unas ${fmt.format(Math.round(n / 500) * 500)} almas`;
+  return `unas ${fmt.format(Math.round(n / 5000) * 5000)} almas`;
+}
+
+function mood(h: number): string {
+  return h >= 75 ? 'leal y contenta con la Corona' : h >= 55 ? 'tranquila' : h >= 35 ? 'descontenta; se murmura en las tabernas' : h >= 20 ? 'al borde del motín' : 'en abierta rebeldía';
+}
+
+/**
+ * Ficha de una provincia: unas líneas narradas, solo tres cifras a la vista
+ * (oro, reclutas y contento), los edificios con lo que hacen y, plegados, los
+ * números de detalle. Si `own`, botones para construir con un clic.
+ */
+export function provinceInfoHtml(world: WorldModel, p: Province, own = false, started = true): string {
   const area = world.areas.get(p.id);
   const country = world.countryOfProvince(p);
   const { target, factors } = happinessTarget(p, country);
@@ -35,23 +55,38 @@ export function provinceInfoHtml(world: WorldModel, p: Province): string {
   const risk = revoltRisk(p);
   const capital = country?.capital === p.id;
   const bar = (v: number) => `<span class="bar"><i style="width:${Math.max(0, Math.min(100, v))}%;background:${v < 20 ? '#b3402e' : v < 50 ? '#c9921e' : '#5d8a3a'}"></i></span>`;
+  const tier = SETTLEMENT_NAMES[settlementTier(p.population)];
+  const built = BUILDINGS.filter((b) => p.buildings[b]);
+  const missing = BUILDINGS.filter((b) => !p.buildings[b] && (b !== 'port' || isCoastal(world, p.id)));
+  const treasury = country?.treasury ?? 0;
+  const story = `${tier} de ${esc(p.city)}${capital ? ', capital del reino' : ''}, con ${souls(p.population)} de cultura ${cultureName(p.culture).toLowerCase()} y fe ${religionName(p.religion).toLowerCase()}. Su gente está ${mood(p.happiness)}${growth > 0 ? ' y el lugar crece' : growth < 0 ? ' y se va despoblando' : ''}.`;
   return `
     <div class="pinfo">
       <div class="pinfo-head"><strong>${esc(p.name)}</strong>${capital ? ' <span class="tag">Capital</span>' : ''}</div>
-      <div class="pinfo-sub">${country ? esc(country.name) : 'Tierra libre'} · ${SETTLEMENT_NAMES[settlementTier(p.population)]} de ${esc(p.city)} · ${area?.cells ?? 0} casillas</div>
-      <dl>
-        <dt>Población</dt><dd>${fmt.format(p.population)} <small>(máx. ${fmt.format(populationCapacity(p, area))}, ${growth >= 0 ? '+' : ''}${fmt.format(growth)}/turno)</small></dd>
-        <dt>Contento</dt><dd>${bar(p.happiness)} ${p.happiness} % <small>→ tiende a ${target} %</small></dd>
-        <dt>Desarrollo</dt><dd>${p.development} / 10</dd>
-        <dt>Oro por turno</dt><dd>${income}</dd>
-        <dt>Reclutas</dt><dd>${fmt.format(recruitLimit(p))} por turno</dd>
-        <dt>Cultura</dt><dd>${cultureName(p.culture)}</dd>
-        <dt>Religión</dt><dd>${religionName(p.religion)}</dd>
-        <dt>Edificios</dt><dd>${BUILDINGS.filter((b) => p.buildings[b]).map((b) => `${BUILDING_NAMES[b]} ${p.buildings[b]}`).join(', ') || 'Ninguno'}</dd>
-      </dl>
-      <details><summary>Por qué tiene este contento</summary>
+      <div class="pinfo-sub">${country ? esc(country.name) : 'Tierra libre'}</div>
+      <p class="pinfo-story">${story}</p>
+      <div class="pinfo-nums">
+        <span title="Oro que rinde al año">💰 <b>${Math.round(income)}</b> oro</span>
+        <span title="Hombres que puede dar cada año">⚔ <b>${fmt.format(recruitLimit(p, country))}</b> reclutas</span>
+        <span title="Contento de la gente">${bar(p.happiness)} <b>${p.happiness} %</b></span>
+      </div>
+      ${risk.revolt > 0 ? `<p class="warn">Peligro de revuelta${risk.independence > 0 ? ' e incluso de independencia' : ''}.</p>` : ''}
+      <div class="hud-label">Edificios</div>
+      <ul class="bld-list">${built.map((b) => `<li><span class="bld-ic">${BUILDING_ICONS[b]}</span><b>${BUILDING_NAMES[b]}</b><small>${BUILDING_DESC[b]}</small></li>`).join('') || '<li class="hint">Ninguno todavía.</li>'}</ul>
+      ${own && missing.length ? `<details class="bld-build" ${built.length ? '' : 'open'}><summary>🔨 Construir</summary>
+        <ul class="bld-list">${missing.map((b) => `<li><span class="bld-ic">${BUILDING_ICONS[b]}</span><b>${BUILDING_NAMES[b]}</b><small>${BUILDING_DESC[b]}</small>
+          <button data-build="${b}" ${treasury < BUILDING_COST[b] || !started ? 'disabled' : ''} title="${!started ? 'Se construye cuando empiece la partida' : treasury < BUILDING_COST[b] ? 'No tienes oro suficiente' : ''}">${BUILDING_COST[b]} oro</button></li>`).join('')}</ul>
+      </details>` : ''}
+      <details><summary>Ver detalles</summary>
+        <dl>
+          <dt>Población</dt><dd>${fmt.format(p.population)} <small>(máx. ${fmt.format(populationCapacity(p, area))}, ${growth >= 0 ? '+' : ''}${fmt.format(growth)}/año)</small></dd>
+          <dt>Contento</dt><dd>${p.happiness} % <small>→ tiende a ${target} %</small></dd>
+          <dt>Desarrollo</dt><dd>${p.development} / 10</dd>
+          <dt>Casillas</dt><dd>${area?.cells ?? 0}</dd>
+        </dl>
+        <div class="hud-label">Por qué tiene este contento</div>
         <ul class="factors">${factors.map((f) => `<li><span>${esc(f.label)}</span><b>${f.value > 0 && f.label !== 'Base' ? '+' : ''}${f.value}</b></li>`).join('')}</ul>
+        ${risk.revolt > 0 ? `<p class="warn">Riesgo de revuelta: ${Math.round(risk.revolt * 100)} % al año${risk.independence > 0 ? ` · de independencia: ${Math.round(risk.independence * 100)} %` : ''}</p>` : ''}
       </details>
-      ${risk.revolt > 0 ? `<p class="warn">Riesgo de revuelta: ${Math.round(risk.revolt * 100)} % por turno${risk.independence > 0 ? ` · de independencia: ${Math.round(risk.independence * 100)} %` : ''}</p>` : ''}
     </div>`;
 }

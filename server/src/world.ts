@@ -2,6 +2,10 @@ import {
   bytesToBase64,
   capitalMoveCost,
   clampBuildings,
+  BUILDINGS,
+  BUILDING_COST,
+  BUILDING_NAMES,
+  type BuildingId,
   CULTURES,
   defaultFlag,
   EDGE_RIVER,
@@ -145,7 +149,31 @@ function upgradeCountry(c: Partial<Country> & { id: number; name: string; color:
 
 /** Completa provincias guardadas con versiones anteriores (sin ciudad). */
 function upgradeProvince(p: Province, rand: () => number): Province {
-  return { ...p, city: typeof p.city === 'string' && p.city ? p.city : cityName(rand), buildings: { ...p.buildings, port: p.buildings?.port ?? 0 } };
+  // Edificios de antes: las granjas pasan a desarrollo y los niveles 2-3 se quedan en 1.
+  const old = (p.buildings ?? {}) as Record<string, number | undefined>;
+  const farm = old.farm ?? 0;
+  return {
+    ...p,
+    development: Math.min(10, (p.development ?? 1) + (farm > 0 ? 1 : 0)),
+    city: typeof p.city === 'string' && p.city ? p.city : cityName(rand),
+    buildings: clampBuildings(old),
+  };
+}
+
+/** El rey construye un edificio en una provincia suya con un clic. */
+export function buildBuilding(userId: string, id: unknown, building: unknown) {
+  const p = typeof id === 'number' ? provinces.get(id) : undefined;
+  if (!p) throw new WorldError('Esa provincia no existe.');
+  const c = p.countryId !== null ? countries.get(p.countryId) : undefined;
+  if (!c || c.ownerId !== userId) throw new WorldError('Solo puedes construir en tus provincias.');
+  if (!BUILDINGS.includes(building as BuildingId)) throw new WorldError('Ese edificio no existe.');
+  const b = building as BuildingId;
+  if (p.buildings[b]) throw new WorldError(`${p.name} ya tiene ${BUILDING_NAMES[b].toLowerCase()}.`);
+  const cost = BUILDING_COST[b];
+  if (c.treasury < cost) throw new WorldError(`${BUILDING_NAMES[b]} cuesta ${cost} de oro y tienes ${Math.floor(c.treasury)}.`);
+  c.treasury = Math.round((c.treasury - cost) * 10) / 10;
+  p.buildings[b] = 1;
+  scheduleSave();
 }
 
 function upgradeMeta(m: Partial<WorldMeta> | undefined): WorldMeta {
@@ -563,7 +591,7 @@ export function createProvince(): number {
     population: 1000,
     happiness: 60,
     development: 1,
-    buildings: { farm: 0, market: 0, barracks: 0, walls: 0, port: 0 },
+    buildings: { market: 0, barracks: 0, church: 0, walls: 0, port: 0 },
     culture: CULTURES[0].id,
     religion: RELIGIONS[0].id,
     city: `Ciudad ${id}`,

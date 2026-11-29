@@ -387,3 +387,44 @@ ul.dp-list small.bad { color: #ff8a7a; }
   .turn-bar { top: auto !important; bottom: 108px !important; left: 8px !important; right: 8px !important; max-width: none !important; transform: none !important; }
   #hud .turn-bar button { font-size: 11px; padding: 4px 6px; }
 }
+
+/* --- Simplificación: ficha de provincia narrada, edificios, panel compacto, guía --- */
+.pinfo-story { margin: 2px 0; font-size: 12px; line-height: 1.45; font-style: italic; }
+.pinfo-nums { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; align-items: center; }
+.pinfo-nums b { color: var(--gold); }
+.bld-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.bld-list li { display: grid; grid-template-columns: 22px 1fr auto; grid-template-rows: auto auto; column-gap: 6px; align-items: center; font-size: 12px; }
+.bld-list .bld-ic { grid-row: span 2; font-size: 16px; text-align: center; }
+.bld-list small { grid-column: 2; opacity: .8; font-size: 11px; }
+.bld-list button { grid-row: 1 / span 2; grid-column: 3; font-size: 11px; padding: 3px 6px; }
+.bld-build summary { cursor: pointer; color: var(--gold); font-size: 12px; margin: 4px 0; }
+.kn-nums { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; margin-top: 2px; }
+.laws-ro { font-size: 12px; }
+.ns-reports .letter { margin-top: 6px; }
+.year-todo { list-style: none; margin: 3px 0 0; padding: 3px 0 0; border-top: 1px dashed var(--edge); display: flex; flex-direction: column; gap: 1px; font-size: 11px; }
+.year-todo button { all: unset; cursor: pointer; display: block; }
+.year-todo button:hover { color: var(--gold); }
+.year-todo .done { opacity: .6; }
+.year-badge .yb-help { all: unset; cursor: pointer; font-size: 11px; color: var(--gold); margin-top: 2px; }
+.guide { width: min(620px, 100%) !important; }
+.guide-scene { display: grid; grid-template-columns: 112px 1fr; gap: 14px; align-items: start; }
+.guide-scene canvas { width: 112px; height: 112px; image-rendering: pixelated; border: 3px solid #000; background: #2a1d12; }
+.guide-who { color: var(--gold); font-size: 12px; margin-bottom: 4px; }
+.guide-text { background: #e9dcb8; color: #2a1a0e; padding: 10px 14px; border: 3px solid #6d4c41; font-family: Georgia, 'Times New Roman', serif; line-height: 1.5; min-height: 110px; }
+.guide-dots { display: flex; gap: 6px; justify-content: center; }
+.guide-dots i { width: 8px; height: 8px; background: #5a3d22; display: block; }
+.guide-dots i.on { background: var(--gold); }
+.hud-left .kl-toggle { display: none; }
+@media (max-width: 760px) {
+  .hud-left.collapsed > *:not(.kl-toggle) { display: none !important; }
+  .hud-left .kl-toggle { display: block; width: 100%; }
+  .hud-left.collapsed { width: auto !important; padding: 4px !important; }
+  .hud-modes { bottom: 50px !important; left: 12px !important; right: 12px !important; overflow-x: auto; flex-wrap: nowrap !important; }
+  .hud-left { width: calc(100% - 24px) !important; }
+  .guide-scene { grid-template-columns: 1fr; justify-items: center; }
+}
+/* El año con "Tu año" debajo ocupa más: el panel del reino baja. */
+.hud-left { top: 124px !important; max-height: calc(100% - 180px) !important; }
+@media (max-width: 760px) { .hud-left { top: 124px !important; max-height: calc(100% - 300px) !important; } }
+.hud-right { top: 66px !important; max-height: calc(100% - 130px) !important; }
+@media (max-width: 760px) { .hud-right { top: auto !important; bottom: 150px !important; width: calc(100% - 24px) !important; max-height: 45% !important; } }

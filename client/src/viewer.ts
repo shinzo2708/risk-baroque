@@ -27,6 +27,7 @@ export class WorldViewer implements MapController {
   private lastCountryId: number | null = null;
   private stopAvatar: (() => void) | null = null;
   private editorOpen = false;
+  private leftCollapsed = window.innerWidth < 760;
   private turn: TurnPanel;
 
   constructor(
@@ -179,7 +180,7 @@ export class WorldViewer implements MapController {
     const mine = this.myCountry();
     const own = mine && p.countryId === mine.id;
     const cost = (k: 'provinceName' | 'cityName') => (this.world.meta.started ? ` (${CHANGE_COSTS[k].gold} oro)` : '');
-    this.right.innerHTML = `${provinceInfoHtml(this.world, p)}
+    this.right.innerHTML = `${provinceInfoHtml(this.world, p, !!own, this.world.meta.started)}
       ${own ? `<details class="edit"><summary>Renombrar</summary>
         <label>Provincia${cost('provinceName')} <input id="pr-name" maxlength="40" value="${esc(p.name)}"></label>
         <label>Ciudad${cost('cityName')} <input id="pr-city" maxlength="40" value="${esc(p.city)}"></label>
@@ -187,6 +188,18 @@ export class WorldViewer implements MapController {
       ${mine?.ruler && this.world.meta.started ? `<button class="travel">${mine.ruler.king?.travelTo === p.id ? 'El rey ya va hacia aquí' : `Que ${esc(mine.ruler.title.toLowerCase())} ${esc(mine.ruler.name)} viaje aquí`}</button>` : ''}
       ${p.countryId !== null ? `<button class="sheet">📜 Historia de ${esc(this.world.countries.get(p.countryId)?.name ?? '')}</button>` : ''}
       <button class="close">Cerrar</button>`;
+    this.right.querySelectorAll<HTMLButtonElement>('[data-build]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        try {
+          await request(this.socket, 'province:build', { id: p.id, building: b.dataset.build as 'market' });
+          this.notify('Las obras han terminado. ¡Edificio construido!');
+          b.blur();
+          this.renderRight();
+        } catch (err) {
+          this.notify((err as Error).message, true);
+        }
+      }),
+    );
     this.right.querySelector('.sheet')?.addEventListener('click', () => p.countryId !== null && void openNationSheet(this.socket, p.countryId, this.me.role === 'admin'));
     this.right.querySelector('.travel')?.addEventListener('click', async () => {
       try {
@@ -222,21 +235,34 @@ export class WorldViewer implements MapController {
     this.stopAvatar?.();
     this.stopAvatar = null;
     L.innerHTML = '';
+    L.classList.toggle('collapsed', this.leftCollapsed);
+    const tog = document.createElement('button');
+    tog.className = 'kl-toggle';
+    tog.textContent = this.leftCollapsed ? `▸ ${c?.name ?? 'Tu reino'}` : '▾ Plegar';
+    tog.addEventListener('click', () => {
+      this.leftCollapsed = !this.leftCollapsed;
+      this.renderLeft();
+    });
+    L.append(tog);
     if (!c) {
       L.insertAdjacentHTML('beforeend', '<p class="hint">Todavía no tienes país. El admin te lo asignará.</p>');
     } else {
       const own = [...w.provinces.values()].filter((p) => p.countryId === c.id).sort((a, b) => a.name.localeCompare(b.name));
       const pop = own.reduce((s, p) => s + p.population, 0);
-      const gold = own.reduce((s, p) => s + provinceIncome(p, w.areas.get(p.id), c), 0);
+      const men = w.armies.filter((a) => a.countryId === c.id).reduce((t, a) => t + a.units.levies + a.units.infantry + a.units.cavalry + a.units.artillery, 0);
+      const stab = own.length ? Math.round(own.reduce((t, p) => t + p.happiness, 0) / own.length) : 0;
+      void provinceIncome;
       const head = document.createElement('div');
       head.className = 'my-country';
       head.append(flagCanvas(c.flag, 3, 'flag'));
       const txt = document.createElement('div');
-      txt.innerHTML = `Tu reino<br><strong></strong><br><small>${own.length} provincias · ${pop.toLocaleString('es-ES')} hab.<br>${Math.round(gold * 10) / 10} oro/turno · tesoro ${c.treasury}</small>`;
+      void pop;
+      txt.innerHTML = `<strong></strong><div class="kn-nums"><span title="Tesoro">💰 ${Math.floor(c.treasury).toLocaleString('es-ES')}</span><span title="Soldados en pie">⚔ ${men.toLocaleString('es-ES')}</span><span title="Estabilidad">⚖ ${stab} %</span></div>`;
       txt.querySelector('strong')!.textContent = c.name;
       const sheetBtn = document.createElement('button');
       sheetBtn.className = 'sheet-btn';
-      sheetBtn.textContent = '📜 Ficha e historia';
+      sheetBtn.textContent = '📜 Mi reino';
+      sheetBtn.title = 'Ficha de nación, historia e informes del espía';
       sheetBtn.addEventListener('click', () => void openNationSheet(this.socket, c.id, this.me.role === 'admin'));
       txt.append(document.createElement('br'), sheetBtn);
       head.append(txt);

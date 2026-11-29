@@ -240,8 +240,11 @@ export function createRealtime(httpServer: HttpServer) {
         reply({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' });
       }
     });
-    playerAction('press:publish', (p: { kind: unknown; text: unknown }) => events.publishPress(user.id, p?.kind, p?.text), 'countries');
-    playerAction('laws:set', (p: unknown) => events.setLaws(user.id, p), 'both');
+    // Leyes e imprenta ya no las toca el rey: las pide en su acción del turno y las resuelve el Máster.
+    playerAction('province:build', (p: { id: unknown; building: unknown }) => {
+      if (p?.building === 'port' && !(typeof p.id === 'number' && naval.isCoastal(p.id))) throw new world.WorldError('Un puerto solo se puede construir en la costa.');
+      world.buildBuilding(user.id, p?.id, p?.building);
+    }, 'both');
     // --- Rol de foro: historia, acción del turno, Mesa del Máster e informes ---
     const isAdmin = () => user.role === 'admin';
     const myCountryId = () => world.countryList().find((c) => c.ownerId === user.id)?.id ?? null;

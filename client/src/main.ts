@@ -142,7 +142,7 @@ function renderLobby(me: PublicUser) {
   };
   world.on((e) => (e.type === 'countries' || e.type === 'snapshot') && renderUsers());
   mountMusicDirector(world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
-  mountYearBadge(world);
+  mountYearBadge(world, socket, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   mountTurnFlow(socket, world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   const kingdom = mountKingdomPanel(document.getElementById('kingdom')!, socket, me, world, () => onlineList);
   socket.on('lobby:users', (users) => {

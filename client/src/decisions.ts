@@ -61,14 +61,8 @@ export function openDecisions(socket: GameSocket, world: WorldModel, countryId: 
       <div class="re-head"><div class="hud-title">DECISIONES · AÑO ${world.turn.year}</div><button class="close" aria-label="Cerrar">✕</button></div>
       <div class="ev-grid">${[...mine, ...shared].map(card).join('') || '<p class="hint">Este año no hay sucesos que decidir.</p>'}</div>
       ${country ? `<div class="hud-label">Leyes de ${esc(country.name)}</div>
-      <div class="laws">${(Object.keys(LAWS) as LawId[]).map((k) => `
-        <div class="law"><b>${LAWS[k].name}</b>${(LAWS[k].options as readonly { id: string; name: string; desc: string }[]).map((o) => `
-          <button data-law="${k}" data-val="${o.id}" class="${laws[k] === o.id ? 'on' : ''}"><b>${o.name}</b><small>${esc(o.desc)}</small></button>`).join('')}</div>`).join('')}
-      </div>
-      <div class="hud-label">La imprenta</div>
-      <p class="hint">Paga para que la próxima Gaceta publique tu comunicado (100 oro) o un rumor sin firma (150 oro), cierto o no. Como mucho 3 textos por año.</p>
-      <textarea class="press-text" maxlength="280" rows="3" placeholder="Por ejemplo: «El reino vecino esconde un ejército en las montañas…»"></textarea>
-      <div class="row"><button class="press" data-kind="propaganda">Publicar comunicado (100 oro)</button><button class="press" data-kind="rumor">Difundir rumor (150 oro)</button></div>` : ''}
+      <p class="laws-ro">${(Object.keys(LAWS) as LawId[]).map((k) => `${LAWS[k].name}: <b>${(LAWS[k].options as readonly { id: string; name: string }[]).find((o) => o.id === laws[k])?.name ?? laws[k]}</b>`).join(' · ')}</p>
+      <p class="hint">Para cambiar una ley, subir impuestos o publicar en la Gaceta, pídelo en tu <b>✍ Acción del turno</b>: el Máster lo resuelve.</p>` : ''}
       <p class="ev-msg hint"></p>`;
     box.querySelector('.close')!.addEventListener('click', close);
     const msg = box.querySelector<HTMLElement>('.ev-msg')!;

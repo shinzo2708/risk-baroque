@@ -822,7 +822,7 @@ export class MapScene extends Phaser.Scene {
       this.dirtyO.add(k);
       const country = w.countryOfProvince(p);
       const capital = country?.capital === id;
-      this.settlement(ctx, x, y, settlementTier(p.population), capital, p.buildings.walls >= 2, country?.color ?? '#7a1f2b');
+      this.settlement(ctx, x, y, settlementTier(p.population), capital, p.buildings.walls >= 1, country?.color ?? '#7a1f2b');
     }
   }
 

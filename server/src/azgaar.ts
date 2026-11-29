@@ -312,7 +312,7 @@ export function importAzgaar(json: unknown, seed: number): AzgaarResult {
       population: Math.min(2_000_000, Math.round(pop)),
       happiness: 50 + Math.floor(rand() * 25),
       development: Math.max(1, Math.min(10, Math.round(Math.log10(Math.max(10, pop)) * 2 - 5))),
-      buildings: { farm: rand() < 0.3 ? 1 : 0, market: pop > 30000 ? 1 : 0, barracks: 0, walls: pop > 60000 ? 1 : 0, port: 0 },
+      buildings: { market: pop > 30000 ? 1 : 0, barracks: 0, church: rand() < 0.3 ? 1 : 0, walls: pop > 60000 ? 1 : 0, port: 0 },
       culture: mapCulture(top(s.culture)),
       religion: mapReligion(top(s.religion)),
       // Ciudad: el burgo principal de la provincia en Azgaar, si lo tiene.

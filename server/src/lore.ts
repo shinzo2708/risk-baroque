@@ -6,6 +6,8 @@ import {
   armySize,
   armyUpkeep,
   CULTURES,
+  DEFAULT_LAWS,
+  LAWS,
   emptyUnits,
   fleetUpkeep,
   provinceAreas,
@@ -456,7 +458,7 @@ export function nationSheet(countryId: unknown, full: boolean): NationSheet {
     note: l.infrastructureNote || (dev >= 7 ? 'Calzadas empedradas, puertos activos y correos regulares entre las villas.' : dev >= 4 ? `Caminos reales transitables; ${roads} mercados y puertos sostienen el comercio, pero el interior sigue aislado en invierno.` : 'Sendas de barro, puentes de madera y aldeas que no ven a un recaudador en años.'),
   };
   // Producción mensual (toneladas): granjas, cuarteles y desarrollo.
-  const tons = own.reduce((t, p) => t + (p.population / 1000) * (1 + 0.5 * p.buildings.farm + 0.3 * p.buildings.barracks) * (0.5 + p.development / 10), 0) / 12;
+  const tons = own.reduce((t, p) => t + (p.population / 1000) * (1 + 0.3 * p.buildings.market + 0.3 * p.buildings.barracks) * (0.5 + p.development / 10), 0) / 12;
   sheet.production = {
     tons: Math.round(tons),
     use: l.warEconomy ? 'Economía de guerra: 70 % a pólvora, armas y víveres para el ejército; 30 % al consumo civil.' : 'Economía de paz: 75 % a víveres y comercio civil; 25 % a los arsenales y la flota.',
@@ -560,6 +562,14 @@ function sanitizeEffects(raw: unknown): MasterEffects {
     out.newArmy = { name: clean(e.newArmy.name, 40), type: e.newArmy.type, amount: Math.round(int(e.newArmy.amount, 100, 50000) / UNIT_BLOCK) * UNIT_BLOCK };
   }
   if (typeof e.removeArmy === 'number') out.removeArmy = e.removeArmy;
+  if (e.laws && typeof e.laws === 'object') {
+    const l: MasterEffects['laws'] = {};
+    for (const [k, v] of Object.entries(e.laws)) {
+      const law = LAWS[k as keyof typeof LAWS];
+      if (law && (law.options as readonly { id: string }[]).some((o) => o.id === v)) (l as Record<string, string>)[k] = v as string;
+    }
+    if (Object.keys(l).length) out.laws = l;
+  }
   if (typeof e.declareWar === 'number' && worldState().countries.has(e.declareWar)) out.declareWar = e.declareWar;
   if (typeof e.makePeace === 'number' && worldState().countries.has(e.makePeace)) out.makePeace = e.makePeace;
   return out;
@@ -587,6 +597,11 @@ function effectLines(c: Country, e: MasterEffects): string[] {
   if (e.infrastructure) lines.push(`Infraestructura ${e.infrastructure > 0 ? '+' : '−'}${Math.abs(e.infrastructure)} en todas las provincias.`);
   if (e.warEconomy === true && !l.warEconomy) lines.push('El reino pasa a economía de guerra: la producción se vuelca en el ejército.');
   if (e.warEconomy === false && l.warEconomy) lines.push('Se levanta la economía de guerra: vuelven los mercados.');
+  for (const [k, v] of Object.entries(e.laws ?? {})) {
+    const law = LAWS[k as keyof typeof LAWS];
+    const opt = (law?.options as readonly { id: string; name: string }[] | undefined)?.find((o) => o.id === v);
+    if (law && opt) lines.push(`Nueva ley: ${law.name.toLowerCase()}, ${opt.name.toLowerCase()}.`);
+  }
   if (e.declareWar !== undefined) lines.push(`Estado de guerra con ${s.countries.get(e.declareWar)?.name}.`);
   if (e.makePeace !== undefined) lines.push(`Paz firmada con ${s.countries.get(e.makePeace)?.name} por cinco años.`);
   return lines;
@@ -631,6 +646,7 @@ export function draftResult(countryId: unknown, rawEffects: unknown) {
   if (e.stability && e.stability > 0) parts.push('En las calles se cantó el nombre del rey y las tabernas brindaron a su salud hasta bien entrada la noche.');
   if (e.stability && e.stability < 0) parts.push('En las tabernas se murmura, y alguien ha pintado en la muralla una corona cabeza abajo.');
   if (e.infrastructure && e.infrastructure > 0) parts.push('Cuadrillas de canteros y carpinteros salieron hacia las provincias: caminos, puentes y graneros nuevos.');
+  if (e.laws && Object.keys(e.laws).length) parts.push('El escribano leyó en voz alta las nuevas leyes del reino, y los pregoneros las repitieron en cada plaza.');
   if (e.warEconomy === true) parts.push('Las fraguas no se apagan ni de noche: todo el hierro del reino es ahora para el ejército.');
   if (e.declareWar !== undefined) parts.push(`Se ha roto el último hilo de la diplomacia: los heraldos parten hacia ${s.countries.get(e.declareWar)?.name} con la declaración de guerra cosida en el jubón.`);
   if (e.makePeace !== undefined) parts.push(`Los embajadores se dieron la mano sobre la mesa de roble, y por primera vez en años nadie llevaba un puñal escondido. Paz con ${s.countries.get(e.makePeace)?.name}.`);
@@ -731,6 +747,7 @@ function applyEffects(c: Country, e: MasterEffects) {
   if (e.stability) for (const p of own) p.happiness = Math.max(0, Math.min(100, p.happiness + e.stability));
   if (e.infrastructure) for (const p of own) p.development = Math.max(1, Math.min(10, p.development + e.infrastructure));
   if (typeof e.warEconomy === 'boolean') l.warEconomy = e.warEconomy;
+  if (e.laws && Object.keys(e.laws).length) c.laws = { ...DEFAULT_LAWS, ...(c.laws ?? {}), ...e.laws };
   if (e.declareWar !== undefined && e.declareWar !== c.id) masterWarState(c.id, e.declareWar, true);
   if (e.makePeace !== undefined && e.makePeace !== c.id) masterWarState(c.id, e.makePeace, false);
   for (let i = armies.length - 1; i >= 0; i--) if (armies[i].countryId === c.id && armySize(armies[i].units) <= 0) armies.splice(i, 1);

@@ -169,6 +169,8 @@ export interface ClientToServerEvents {
   'report:save': (r: import('./lore').IntelReport, ack: Ack<import('./lore').IntelReport>) => void;
   /** El despacho del año para el rey: el resultado de su acción y su informe. */
   'dispatch:get': (p: { year: number }, ack: Ack<{ action: import('./lore').TurnAction | null; report: import('./lore').IntelReport | null }>) => void;
+  /** El rey construye un edificio en una provincia suya (paga en oro). */
+  'province:build': (p: { id: number; building: import('./world').BuildingId }, ack: Ack) => void;
   /** El rey cambia una ley de su reino. */
   'laws:set': (p: Partial<Laws>, ack: Ack) => void;
   /** El rey paga por un comunicado (propaganda, 100 oro) o un rumor (150 oro) en la próxima Gaceta. */

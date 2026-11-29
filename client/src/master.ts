@@ -1,4 +1,4 @@
-import type { MasterDraft, MasterEffects, MasterRow } from '@risk/shared';
+import { LAWS, type LawId, type MasterDraft, type MasterEffects, type MasterRow } from '@risk/shared';
 import { request, type GameSocket } from './net';
 import type { WorldModel } from './world';
 import { openLoreEditor, openNationSheet } from './nation';
@@ -67,6 +67,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
             <label>Estabilidad ± % <input type="number" class="fx-stab" min="-50" max="50" value="${e.stability ?? ''}"></label>
             <label>Infraestructura ± <input type="number" class="fx-infra" min="-5" max="5" value="${e.infrastructure ?? ''}"></label>
             <label>Producción <select class="fx-war"><option value="">sin cambios</option><option value="on" ${e.warEconomy === true ? 'selected' : ''}>economía de guerra</option><option value="off" ${e.warEconomy === false ? 'selected' : ''}>economía de paz</option></select></label>
+            ${(Object.keys(LAWS) as LawId[]).map((k) => `<label>${LAWS[k].name} <select class="fx-law" data-law="${k}"><option value="">sin cambios</option>${(LAWS[k].options as readonly { id: string; name: string }[]).map((o) => `<option value="${o.id}" ${e.laws?.[k] === o.id ? 'selected' : ''}>${o.name}</option>`).join('')}</select></label>`).join('')}
             <label>Diplomacia <select class="fx-diplo"><option value="">sin cambios</option>${others.map((c) => `<option value="war:${c.id}" ${e.declareWar === c.id ? 'selected' : ''}>Guerra con ${esc(c.name)}</option><option value="peace:${c.id}" ${e.makePeace === c.id ? 'selected' : ''}>Paz con ${esc(c.name)}</option>`).join('')}</select></label>
           </div>
           <div class="ms-fx">
@@ -111,6 +112,9 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
       if (num('.fx-infra')) out.infrastructure = num('.fx-infra');
       const war = q<HTMLSelectElement>('.fx-war').value;
       if (war) out.warEconomy = war === 'on';
+      const laws: Record<string, string> = {};
+      box.querySelectorAll<HTMLSelectElement>('.fx-law').forEach((sl) => sl.value && (laws[sl.dataset.law!] = sl.value));
+      if (Object.keys(laws).length) out.laws = laws as MasterEffects['laws'];
       const [k, id] = q<HTMLSelectElement>('.fx-diplo').value.split(':');
       if (k === 'war') out.declareWar = Number(id);
       if (k === 'peace') out.makePeace = Number(id);

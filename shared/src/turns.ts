@@ -90,7 +90,7 @@ export function armyStrength(
   if (role === 'defense') {
     s *= TERRAINS[ctx.terrain]?.defense ?? 1;
     // Murallas: +25 % por nivel, menos si el atacante lleva artillería (se calcula fuera).
-    s *= 1 + 0.25 * ctx.walls;
+    s *= 1 + 0.5 * ctx.walls;
     s *= ctx.defenseMult ?? 1;
   } else if (ctx.riverCrossing) s *= 0.75;
   return s;

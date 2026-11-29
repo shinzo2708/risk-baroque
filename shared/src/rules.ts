@@ -10,8 +10,9 @@ export const RULES = {
   cultureMismatch: -15,
   religionMismatch: -20,
   capitalBonus: 10,
-  marketBonus: 2, // por nivel
-  wallsBonus: 2, // por nivel (seguridad)
+  marketBonus: 2,
+  wallsBonus: 2, // seguridad
+  churchBonus: 10,
   /** Castigo mientras dura el traslado de capital. */
   capitalMovePenalty: -15,
   capitalMovePenaltyTurns: 5,
@@ -34,10 +35,10 @@ export function capitalMoveCost(target: Province): number {
   return 200 + 50 * target.development;
 }
 
-/** Capacidad de población: terreno × desarrollo × granjas. */
+/** Capacidad de población: terreno × desarrollo. */
 export function populationCapacity(p: Province, area: ProvinceArea | undefined): number {
   const base = area?.popCapacity ?? 0;
-  return Math.round(base * (1 + 0.15 * (p.development - 1)) * (1 + 0.25 * p.buildings.farm));
+  return Math.round(base * (1 + 0.15 * (p.development - 1)));
 }
 
 export interface HappinessFactor {
@@ -67,7 +68,8 @@ export function happinessTarget(p: Province, country: Country | undefined): { ta
     }
   }
   if (p.buildings.market) factors.push({ label: 'Mercado', value: RULES.marketBonus * p.buildings.market });
-  if (p.buildings.walls) factors.push({ label: 'Murallas', value: RULES.wallsBonus * p.buildings.walls });
+  if (p.buildings.walls) factors.push({ label: 'Fortaleza', value: RULES.wallsBonus });
+  if (p.buildings.church) factors.push({ label: 'Iglesia', value: RULES.churchBonus });
   const target = Math.max(0, Math.min(100, factors.reduce((s, f) => s + f.value, 0)));
   return { target, factors };
 }
@@ -81,7 +83,7 @@ export function provinceIncome(p: Province, area: ProvinceArea | undefined, coun
     RULES.goldPer1000 *
     (0.4 + 0.6 * (p.happiness / 100)) *
     (1 + 0.1 * (p.development - 1)) *
-    (1 + 0.3 * p.buildings.market) *
+    (1 + 0.5 * p.buildings.market) *
     terrain *
     capital *
     lawOption(country?.laws, 'tax').gold;
@@ -91,7 +93,7 @@ export function provinceIncome(p: Province, area: ProvinceArea | undefined, coun
 /** Soldados que se pueden reclutar este turno. */
 export function recruitLimit(p: Province, country?: Country): number {
   const levy = country ? lawOption(country.laws, 'levy').recruit : 1;
-  return Math.floor(p.population * RULES.recruitShare * (p.happiness / 100) * (1 + 0.5 * p.buildings.barracks) * levy);
+  return Math.floor(p.population * RULES.recruitShare * (p.happiness / 100) * (1 + p.buildings.barracks) * levy);
 }
 
 /** Probabilidad por turno de revuelta (0..1) y de independencia. */
@@ -109,7 +111,7 @@ export function populationGrowth(
   losses: { war?: number; recruited?: number } = {},
 ): number {
   const cap = Math.max(1, populationCapacity(p, area));
-  const rate = RULES.maxGrowth * ((p.happiness - 30) / 70) * (1 + 0.1 * p.buildings.farm);
+  const rate = RULES.maxGrowth * ((p.happiness - 30) / 70) * 1;
   const growth = p.population * rate * (rate > 0 ? 1 - p.population / cap : 1);
   return Math.round(growth - (losses.war ?? 0) - (losses.recruited ?? 0));
 }
@@ -144,10 +146,10 @@ export function simulateProvinceTurn(
   };
 }
 
-export function clampBuildings(b: unknown): Record<'farm' | 'market' | 'barracks' | 'walls' | 'port', number> {
+export function clampBuildings(b: unknown): Record<'market' | 'barracks' | 'church' | 'walls' | 'port', number> {
   const src = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
-  const lvl = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? Math.max(0, Math.min(BUILDING_MAX, v)) : 0);
-  return { farm: lvl(src.farm), market: lvl(src.market), barracks: lvl(src.barracks), walls: lvl(src.walls), port: lvl(src.port) };
+  const lvl = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(BUILDING_MAX, 1) : 0);
+  return { market: lvl(src.market), barracks: lvl(src.barracks), church: lvl(src.church), walls: lvl(src.walls), port: lvl(src.port) };
 }
 
 /** Tamaño de asentamiento para el icono del mapa. */

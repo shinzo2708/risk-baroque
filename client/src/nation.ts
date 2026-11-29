@@ -1,4 +1,5 @@
-import type { Lore, NationSheet } from '@risk/shared';
+import type { IntelReport, Lore, NationSheet } from '@risk/shared';
+import { reportHtml } from './dispatch';
 import { request, type GameSocket } from './net';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -38,7 +39,7 @@ export async function openNationSheet(socket: GameSocket, countryId: number, isA
   const list = (items: string[]) => `<ul class="ns-list">${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
   box.innerHTML = `
     <div class="re-head"><div class="hud-title">FICHA DE NACIÓN · ${esc(s.name.toUpperCase())}</div><button class="close" aria-label="Cerrar">✕</button></div>
-    <div class="ns-tabs"><button class="on" data-tab="sheet">📜 Ficha</button><button data-tab="history">📖 Historia</button>${isAdmin ? '<button class="ns-edit">✎ Editar historia</button>' : ''}</div>
+    <div class="ns-tabs"><button class="on" data-tab="sheet">📜 Ficha</button><button data-tab="history">📖 Historia</button>${full ? '<button data-tab="reports">🕵 Informes</button>' : ''}${isAdmin ? '<button class="ns-edit">✎ Editar historia</button>' : ''}</div>
     <div class="ns-body ns-sheet">
       ${row('Gobernante', esc(s.ruler))}
       ${row('Dinastía', esc(s.dynasty))}
@@ -62,15 +63,31 @@ export async function openNationSheet(socket: GameSocket, countryId: number, isA
       ${s.diplomacy.length ? list(s.diplomacy) : ''}
       ${s.notables.length ? `${row('Personajes notables', '')}<ul class="ns-list">${s.notables.map((n) => `<li><b>${esc(n.name)}</b>, ${esc(n.role)}. ${esc(n.text)}</li>`).join('')}</ul>` : ''}
     </div>
-    <div class="ns-body ns-history" hidden>${paras(s.history)}</div>`;
+    <div class="ns-body ns-history" hidden>${paras(s.history)}</div>
+    <div class="ns-body ns-reports" hidden><p class="hint">Cargando…</p></div>`;
   box.querySelector('.close')!.addEventListener('click', close);
   box.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) =>
     b.addEventListener('click', () => {
       box.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === b));
       box.querySelector<HTMLElement>('.ns-sheet')!.hidden = b.dataset.tab !== 'sheet';
       box.querySelector<HTMLElement>('.ns-history')!.hidden = b.dataset.tab !== 'history';
+      box.querySelector<HTMLElement>('.ns-reports')!.hidden = b.dataset.tab !== 'reports';
+      if (b.dataset.tab === 'reports') void loadReports();
     }),
   );
+  const rep = box.querySelector<HTMLElement>('.ns-reports')!;
+  const loadReports = async (y?: number) => {
+    try {
+      const years = await request<number[]>(socket, 'report:years', { country: countryId });
+      const r = await request<IntelReport | null>(socket, 'report:get', { country: countryId, year: y ?? years[0] });
+      rep.innerHTML = r
+        ? `${years.length > 1 ? `<select class="rp-year" aria-label="Año">${years.map((v) => `<option value="${v}" ${v === r.year ? 'selected' : ''}>Año ${v}</option>`).join('')}</select>` : ''}${reportHtml(r)}`
+        : '<p class="hint">Tu maestro espía te escribirá al acabar el primer año.</p>';
+      rep.querySelector<HTMLSelectElement>('.rp-year')?.addEventListener('change', (e) => void loadReports(Number((e.target as HTMLSelectElement).value)));
+    } catch (err) {
+      rep.innerHTML = `<p class="hint">${esc((err as Error).message)}</p>`;
+    }
+  };
   box.querySelector('.ns-edit')?.addEventListener('click', () => {
     close();
     void openLoreEditor(socket, countryId, s.name, () => void openNationSheet(socket, countryId, isAdmin));

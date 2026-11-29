@@ -285,7 +285,7 @@ export function generateProvinceStats(
       happiness: 45 + Math.floor(rand() * 30),
       development: Math.min(10, development),
       buildings: {
-        farm: rand() < 0.3 ? 1 : 0,
+        church: rand() < 0.3 ? 1 : 0,
         market: rand() < 0.15 ? 1 : 0,
         barracks: 0,
         walls: rand() < 0.1 ? 1 : 0,

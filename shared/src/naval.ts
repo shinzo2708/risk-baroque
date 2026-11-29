@@ -81,7 +81,7 @@ export function fleetStrength(f: Pick<Fleet, 'ships' | 'admiral' | 'morale'>, zo
 
 /** Barcos que un puerto puede botar en un año según su nivel. */
 export function portCapacity(level: number): number {
-  return level <= 0 ? 0 : level === 1 ? 3 : level === 2 ? 6 : 10;
+  return level <= 0 ? 0 : 6;
 }
 
 // --- órdenes navales del año ---

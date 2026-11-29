@@ -53,6 +53,7 @@ export async function openTurnAction(socket: GameSocket, world: WorldModel) {
     try {
       await request(socket, 'action:set', { title: box.querySelector<HTMLInputElement>('.ta-title')!.value, text: box.querySelector<HTMLTextAreaElement>('.ta-text')!.value });
       msg.textContent = 'Enviada. El Máster la resolverá antes de que pase el año.';
+      window.dispatchEvent(new Event('rb-action-sent'));
       box.querySelector('.ta-send')!.textContent = 'Guardar cambios';
     } catch (err) {
       msg.textContent = (err as Error).message;

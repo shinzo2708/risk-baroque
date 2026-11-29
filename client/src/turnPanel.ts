@@ -236,22 +236,13 @@ export class TurnPanel {
     const started = w.meta.started;
     const admin = this.admin;
     this.bar.innerHTML = `
-      ${mine !== null && started ? `<button class="tb-action" title="Cuenta en texto libre qué hace tu reino este año; el Máster lo resuelve">✍ Acción del turno</button>
-      <button class="tb-sheet" title="Tu ficha de nación y la historia de tu reino">📜 Mi reino</button>
-      <button class="tb-reports" title="Las cartas de tu maestro espía">🕵 Informes</button>` : ''}
+      ${mine !== null && started ? `<button class="tb-action" title="Cuenta en texto libre qué hace tu reino este año: leyes, impuestos, obras, intrigas… El Máster lo resuelve">✍ Acción del turno</button>` : ''}
       ${admin ? `<button class="tb-master" title="Resolver las acciones de los reyes">⚖ Mesa del Máster</button>` : ''}
       ${mine !== null && started ? `<button class="tb-orders ${this.open ? 'on' : ''}" title="Tus ejércitos y flotas: reclutar, marchar, navegar">⚔ Ejércitos${nOrders ? ` (${nOrders})` : ''}</button>
       <button class="tb-diplo ${nProp ? 'armed' : ''}" title="Cartas privadas, pactos, bodas y festivales con otros reyes">✉ Diplomacia${nProp ? ` (${nProp})` : ''}</button>` : ''}
       <button class="tb-square" title="La plaza pública: discursos, proclamas y retos ante todos los reinos">🗣 Plaza</button>
       <button class="tb-gazette" title="El periódico de todos los reinos">📰 Gaceta</button>
-      ${mine !== null && started ? `<span class="tb-menu">
-        <button class="tb-admin ${nDec ? 'armed' : ''}" title="Sucesos del año, leyes, imprenta y economía">⚙ Gobierno${nDec ? ` (${nDec})` : ''} ▾</button>
-        <span class="tb-dropdown" hidden>
-          <button class="tb-dec">Sucesos y decisiones del año</button>
-          <button class="tb-laws">Leyes, impuestos e imprenta</button>
-          <button class="tb-eco">Economía, reclutas y astilleros</button>
-        </span>
-      </span>
+      ${mine !== null && started ? `<button class="tb-dec ${nDec ? 'armed' : ''}" title="Los sucesos del año que esperan tu decisión">⚖ Sucesos${nDec ? ` (${nDec})` : ''}</button>
       <button class="tb-ready ${ready ? 'on' : ''}" title="Cuando todos los reyes estén listos, pasa el año">${ready ? 'Listo ✓' : 'Pasar el año ⏳'}</button>` : ''}`;
     this.bar.querySelector('.tb-gazette')!.addEventListener('click', () => openGazette(this.socket));
     this.bar.querySelector('.tb-action')?.addEventListener('click', () => void openTurnAction(this.socket, this.world));
@@ -358,7 +349,7 @@ export class TurnPanel {
       }).join('') || '<li class="empty">Sin flotas. Construye barcos en un puerto.</li>'}</ul>
       ${ports.length ? `<div class="hud-label">Astilleros</div>
       <div class="grid2">
-        <label>Puerto <select id="sh-prov">${ports.map((p) => `<option value="${p.id}">${esc(p.name)} (nivel ${p.buildings.port}, máx. ${portCapacity(p.buildings.port)})</option>`).join('')}</select></label>
+        <label>Puerto <select id="sh-prov">${ports.map((p) => `<option value="${p.id}">${esc(p.name)} (hasta ${portCapacity(p.buildings.port)} barcos al año)</option>`).join('')}</select></label>
         <label>Barco <select id="sh-type">${SHIP_TYPES.map((t) => `<option value="${t.id}">${t.name} · ${t.cost} oro · ${t.desc}</option>`).join('')}</select></label>
         <label>Cuántos <input id="sh-amount" type="number" min="1" max="10" value="1"></label>
         <label>&nbsp;<button id="sh-add">Encargar</button></label>

@@ -128,16 +128,31 @@ export function isReligion(v: unknown): v is string {
 
 // --- Provincias y países ---
 
-export const BUILDINGS = ['farm', 'market', 'barracks', 'walls', 'port'] as const;
+/**
+ * Cinco edificios de un solo nivel que el rey construye con un clic.
+ * (Las granjas y los niveles 2-3 de antes se convierten al cargar el mundo.)
+ */
+export const BUILDINGS = ['market', 'barracks', 'church', 'walls', 'port'] as const;
 export type BuildingId = (typeof BUILDINGS)[number];
 export const BUILDING_NAMES: Record<BuildingId, string> = {
-  farm: 'Granjas',
   market: 'Mercado',
   barracks: 'Cuartel',
-  walls: 'Murallas',
+  church: 'Iglesia',
+  walls: 'Fortaleza',
   port: 'Puerto',
 };
-export const BUILDING_MAX = 3;
+export const BUILDING_ICONS: Record<BuildingId, string> = { market: '⚖', barracks: '⚔', church: '⛪', walls: '🏰', port: '⚓' };
+/** Lo que hace cada edificio, en una línea. */
+export const BUILDING_DESC: Record<BuildingId, string> = {
+  market: '+50 % de oro en la provincia',
+  barracks: 'el doble de reclutas cada año',
+  church: '+10 de contento: la provincia es más estable',
+  walls: 'defensa mucho más dura y guarnición mayor',
+  port: 'bota 6 barcos al año y abre la provincia al mar',
+};
+/** Precio en oro de cada edificio. */
+export const BUILDING_COST: Record<BuildingId, number> = { market: 300, barracks: 250, church: 200, walls: 400, port: 300 };
+export const BUILDING_MAX = 1;
 
 export type Buildings = Record<BuildingId, number>;
 

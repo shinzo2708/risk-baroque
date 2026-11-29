@@ -68,6 +68,8 @@ export interface MasterEffects {
   newArmy?: { name: string; type: 'levies' | 'infantry' | 'cavalry' | 'artillery'; amount: number };
   /** Disolver un ejército (por id). */
   removeArmy?: number;
+  /** Cambiar leyes del reino (impuestos, levas, fe). */
+  laws?: Partial<import('./events').Laws>;
   /** Declarar la guerra a otro reino (rompe pactos y hunde la relación). */
   declareWar?: number;
   /** Firmar la paz con otro reino. */

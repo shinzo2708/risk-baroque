@@ -40,7 +40,7 @@ Hay **un solo mundo** de **300×180 casillas** (16 px), dibujado como un atlas e
   - **Terrenos:** mar, costa, llanura, bosque, colina, colinas boscosas, montaña, desierto, río, pantano y nieve. Cada uno tiene coste de movimiento, defensa, población máxima y oro (en `shared/src/world.ts`).
   - **Ríos y caminos:** se pintan sobre los bordes de las casillas arrastrando el pincel ("Poner" o "Quitar").
   - **Generar mundo:** *Mundo nuevo* (terreno + provincias a partir de una semilla) o *Solo provincias nuevas*. No se puede deshacer; los países se conservan sin provincias.
-  - **Provincias:** con *Seleccionar* + clic ves su ficha y editas nombre, población, contento, desarrollo (1–10), edificios (granjas, mercado, cuartel y murallas, niveles 0–3), cultura, religión y país. También puedes dividirla, fusionarla o borrarla.
+  - **Provincias:** con *Seleccionar* + clic ves su ficha y editas nombre, población, contento, desarrollo (1–10), edificios (mercado, cuartel, iglesia, fortaleza y puerto, de un solo nivel), cultura, religión y país. También puedes dividirla, fusionarla o borrarla.
   - **Países:** nombre, color, rey (cualquiera que haya entrado alguna vez; un rey por país), tesoro, cultura, religión y capital. La bandera la diseña el rey, pero el admin puede corregirla.
   - **Partida empezada:** casilla que separa la preparación del juego (ver capital, abajo).
 - **Rey → "Ver mapa":** su reino resaltado con borde dorado y el resto oscurecido. Desde su panel:
@@ -57,10 +57,10 @@ Hay **un solo mundo** de **300×180 casillas** (16 px), dibujado como un atlas e
 Las fórmulas están en `shared/src/rules.ts` como funciones puras, listas para el motor de turnos de la fase 4. De momento se muestran en la ficha de cada provincia:
 
 - **Oro por turno** = población/1000 × 0,5 × (0,4 + 0,6 × contento) × desarrollo × mercado × terreno (+25 % en la capital).
-- **Contento**: tiende a 60, con −15 por cultura distinta a la del rey, −20 por religión distinta, +10 en la capital, +2 por nivel de mercado y de murallas, y −15 mientras dura un traslado de capital. Cada turno se acerca un 20 % a ese valor.
+- **Contento**: tiende a 60, con −15 por cultura distinta a la del rey, −20 por religión distinta, +10 en la capital, +2 con mercado, +2 con fortaleza, +10 con iglesia, y −15 mientras dura un traslado de capital. Cada turno se acerca un 20 % a ese valor.
 - **Revueltas**: por debajo del 20 % de contento hay riesgo de revuelta; por debajo del 5 %, de independencia.
 - **Reclutas** = 3 % de la población × contento × cuartel.
-- **Población**: crece hasta la capacidad del terreno (con desarrollo y granjas). Crece más rápido con contento alto y baja por guerra y reclutamiento.
+- **Población**: crece hasta la capacidad del terreno (con desarrollo). Crece más rápido con contento alto y baja por guerra y reclutamiento.
 
 #### Importar un mapa de Azgaar's Fantasy Map Generator
 
@@ -99,11 +99,11 @@ La partida empieza en el año **1600** cuando el admin marca *Partida empezada*.
 - **Cuándo pasa el año:** cuando todos los reyes pulsan *Pasar el año*, cuando se acaba el plazo (el admin lo fija en minutos en el editor; 0 = sin plazo) o cuando el admin pulsa *Pasar el año ya*.
 - **Órdenes secretas, todas a la vez:** cada rey recluta, mueve sus ejércitos a una provincia vecina (clic en el ejército o en *Marchar* y luego en el mapa; sale una flecha) o los licencia. Nadie ve las órdenes de los demás. Al acabar el año se resuelve todo junto, en este orden: decisiones, reclutas, marchas, batallas, conquistas, economía, diplomacia, población y Gaceta.
 - **Ejércitos** (`shared/src/turns.ts`): levas, infantería, caballería y artillería, con distinto ataque, defensa, precio y mantenimiento por cada 100 hombres. Cada ejército tiene un general con un rasgo (agresivo, prudente, carismático, intendente, jinete, artillero o novato) y moral. Los reclutas salen de la población de la provincia, con un límite que depende de su contento, del cuartel y de la ley de reclutamiento.
-- **Combate:** influyen el terreno (la caballería rinde poco en bosque, montaña o pantano), cruzar un río, las murallas (la artillería les quita un nivel), el general, la moral y algo de azar. Si no hay ejército defensor, lucha la guarnición de la provincia. El vencido se retira a donde vino o a una provincia propia; si está rodeado, se rinde. La provincia ocupada cambia de dueño. Si cae la capital, la corte se traslada.
+- **Combate:** influyen el terreno (la caballería rinde poco en bosque, montaña o pantano), cruzar un río, la fortaleza (la artillería le quita parte de su fuerza), el general, la moral y algo de azar. Si no hay ejército defensor, lucha la guarnición de la provincia. El vencido se retira a donde vino o a una provincia propia; si está rodeado, se rinde. La provincia ocupada cambia de dueño. Si cae la capital, la corte se traslada.
 - **Al acabar el año, en el mapa:** las provincias conquistadas se iluminan una tras otra y aparecen espadas cruzadas en cada batalla.
 - **La Gaceta Barroca:** periódico anual con las batallas narradas por fases (despliegue, choque, desenlace, bajas), conquistas, revueltas, la economía, las decisiones de los reyes, la diplomacia y rumores, ciertos o falsos. Los reyes pueden pagar por un comunicado (100 oro) o un rumor anónimo (150 oro). Se pueden leer los números de todos los años.
 - **Eventos y decisiones** (`shared/src/events.ts`): cada año, cada reino recibe un suceso (peste, sequía, motín, catedral, mercaderes…) con 2 o 3 opciones. Si el rey no elige, la corte elige la primera. A veces hay un suceso global (el Gran Invierno, un cometa, la plata de ultramar…) o una **votación de todos los reyes** (concilio, moneda común, cruzada), en la que gana la mayoría y se aplica a todos.
-- **Leyes:** impuestos (bajos, normales o altos), reclutamiento (voluntarios o leva forzosa) y religión (ortodoxia estricta o tolerancia). Cambian el oro, el contento y los reclutas.
+- **Leyes:** impuestos (bajos, normales o altos), reclutamiento (voluntarios o leva forzosa) y religión (ortodoxia estricta o tolerancia). Cambian el oro, el contento y los reclutas. El rey ya no las cambia con botones: las pide en su *Acción del turno* y el Máster las aplica desde la Mesa. Las leyes que ya estaban en vigor se conservan.
 - **Diplomacia** (`shared/src/diplomacy.ts`):
   - pactos de alianza, no agresión, paz (5 años) y tributo anual; con pacto, no podéis entrar en las tierras del otro;
   - boda real entre herederos;
@@ -118,13 +118,13 @@ La partida empieza en el año **1600** cuando el admin marca *Partida empezada*.
 ### Corte, plaza y cinemáticas
 
 - **Arriba a la izquierda** está siempre el año ("Año de Gracia 1603"), con cuántos reyes están listos y el plazo que queda.
-- **Barra de arriba:** ⚔ Ejércitos, ✉ Diplomacia, 🗣 Plaza, 📰 Gaceta, ⚙ Gobierno (un menú con sucesos, leyes, imprenta, economía y astilleros) y *Pasar el año*. Lo administrativo va en el menú; delante quedan el rey, su consejo, el mapa y las cartas. Los *Ajustes del reino* (nombre, capital, cultura, religión, color y bandera) van plegados en el panel del rey.
+- **Barra de arriba (una sola fila; en el móvil va abajo y se desliza de lado):** ✍ Acción del turno, ⚔ Ejércitos, ✉ Diplomacia, 🗣 Plaza, 📰 Gaceta, ⚖ Sucesos y *Pasar el año*. Los *Ajustes del reino* (nombre, capital, cultura, religión, color y bandera) van plegados en el panel del rey.
 - **Consejo real:** cada rey tiene canciller, mariscal, tesorero, obispo y maestro espía. Cada uno tiene retrato, rasgos, edad, habilidad, lealtad y una ambición. Haciendo clic en uno, el rey le concede audiencia y el consejero le aconseja según cómo va el reino: el oro, los ejércitos propios y ajenos, las relaciones, la fe y el contento, y lo que se rumorea de otras cortes. El rey puede destituirlo y entra otro. Ya funciona:
   - el tesorero leal suma oro;
   - el mariscal leal da moral;
   - un consejero con la lealtad por debajo de 20 puede huir con parte del tesoro, y sale en la Gaceta.
 - **Plaza Mayor:** chat público en el que los reyes hablan firmando con su título y su bandera, con discursos, proclamas o retos. Lo leen todos los reinos.
-- **Al pasar el año**, a cada jugador conectado le sale una cinemática: un telón granate que se abre, campanas y un pergamino con "Año de Gracia N". Se salta con un clic. Después se abre sola la Gaceta y, al cerrarla, los sucesos del año aparecen uno a uno en el centro: un pergamino con su ilustración en pixel art y botones grandes. "Decidir más tarde" los deja en ⚙ Gobierno. Al entrar en la web, si hay una Gaceta sin leer, se abre sola.
+- **Al pasar el año**, a cada jugador conectado le sale una cinemática: un telón granate que se abre, campanas y un pergamino con "Año de Gracia N". Se salta con un clic. Después se abre sola la Gaceta y, al cerrarla, los sucesos del año aparecen uno a uno en el centro: un pergamino con su ilustración en pixel art y botones grandes. "Decidir más tarde" los deja en ⚖ Sucesos. Al entrar en la web, si hay una Gaceta sin leer, se abre sola.
 - **Sorteo sin que estén conectados:** en la sala, el admin ve a todos los jugadores registrados con su avatar, su nombre de Discord y su @usuario. Puede apuntarlos o quitarlos del sorteo, sortear y asignar o quitar reinos aunque nadie esté en la web. Cada jugador ve su reino al entrar.
 
 ### Rol de foro: historia, acción del turno, Mesa del Máster e informes
@@ -179,10 +179,26 @@ Todo vive en `server/src/lore.ts` (tipos en `shared/src/lore.ts`).
   El admin puede reescribir cualquier informe (el rey ve la versión retocada).
 - **Al pasar el año**, después de la Gaceta, a cada rey le sale su **despacho**: el resultado narrado de su acción y la carta del espía. Si entra más tarde, se le abre al entrar.
 
+### Más simple: el rol antes que la administración
+
+- **Edificios:** hay cinco, de un solo nivel. El rey los construye con un clic desde la ficha de una provincia suya (🔨 *Construir*) y cuestan oro. Cada uno tiene su efecto explicado en una línea:
+  - ⚖ Mercado (300): +50 % de oro;
+  - ⚔ Cuartel (250): el doble de reclutas;
+  - ⛪ Iglesia (200): +10 de contento;
+  - 🏰 Fortaleza (400): defensa mucho más dura y guarnición mayor;
+  - ⚓ Puerto (300, solo en la costa): 6 barcos al año.
+
+  En los mundos que ya existían, las granjas se convierten en +1 de desarrollo y los niveles 2 y 3 se quedan en uno.
+- **Ficha de provincia:** unas líneas narradas ("Villa de Burgo Brava, con unas 45.000 almas… Su gente está tranquila y el lugar crece") y solo tres cifras: oro, reclutas y contento. Los demás números van en *Ver detalles*.
+- **Panel del reino:** bandera, nombre, rey y consejo, con solo el tesoro, los soldados y la estabilidad. *📜 Mi reino* abre la ficha de nación, la historia y los informes del espía. En el móvil se pliega en un botón.
+- **Tu año:** debajo del año hay una lista con lo que le falta al rey (acción del turno, sucesos por decidir y pasar el año). Se puede pulsar cada línea.
+- **Guía del canciller:** la primera vez que entra un rey, su canciller le recibe en audiencia y le explica el juego en cuatro pasos: escribir la acción del turno, hablar con el consejo, leer la Gaceta y pasar el año. Se salta con un clic y se repite con *❓ Guía*.
+- **Leyes e imprenta:** el rey las pide en la *Acción del turno*. En la Mesa del Máster hay efectos rápidos para impuestos, reclutamiento y fe.
+
 ### Lo naval
 
 - **Zonas marítimas:** el agua se divide sola en zonas con nombre (Golfo de…, Mar de las Sirenas, Océano Tenebroso…), con bordes discontinuos en el mapa. Las flotas saltan de una zona a otra vecina cada año. Las zonas sin costa son alta mar: allí hay más tormentas y las galeras rinden menos.
-- **Puertos:** edificio nuevo en las provincias de costa, de nivel 1 a 3. Cada año un puerto bota 3, 6 o 10 barcos según su nivel. Al empezar la partida se pone un puerto de nivel 1 en las provincias de costa más pobladas (un 35 %). El admin puede poner o quitar puertos en la ficha de cada provincia.
+- **Puertos:** edificio de las provincias de costa. Cada año un puerto bota hasta 6 barcos. Al empezar la partida se pone un puerto en las provincias de costa más pobladas (un 35 %). El admin puede poner o quitar puertos en la ficha de cada provincia.
 - **Barcos** (`shared/src/naval.ts`):
   - galeón: fuerte en alta mar;
   - galera: rápida y fuerte cerca de la costa, floja en alta mar;
@@ -191,8 +207,8 @@ Todo vive en `server/src/lore.ts` (tipos en `shared/src/lore.ts`).
   Cada flota tiene un almirante con un rasgo (corsario, cauteloso, navegante, mercante o novato), moral y mantenimiento.
 - **Órdenes (panel *Órdenes*):** encargar barcos en un puerto; *Navegar* (clic en una zona de mar vecina, flecha azul); *Embarcar* un ejército que esté en la costa de la zona de una flota propia; *Desembarcar* en una provincia de costa (clic en ella, flecha roja). Desembarcar en tierra ajena tiene la misma penalización que cruzar un río.
 - **Batallas navales:** flotas de reinos sin pacto en la misma zona combaten. El perdedor huye a la zona de donde venía. Si se hunden transportes, se ahogan los soldados que llevaban. Al acabar el año hay cañonazos en el mapa y la Gaceta trae el parte con un botón **Ver la batalla**: una escena en pixel art con los barcos disparando.
-- **Bloqueo:** una flota de guerra enemiga junto a un puerto le quita la mitad de su oro del año, y en un asedio sus murallas cuentan un nivel menos.
-- **Rutas comerciales:** pacto nuevo en *Diplomacia*. Da a cada reino `40 + 10 × (niveles de puerto de los dos)` de oro al año, salvo que una flota enemiga o los piratas asalten la ruta. Un almirante mercante la protege.
+- **Bloqueo:** una flota de guerra enemiga junto a un puerto le quita la mitad de su oro del año, y en un asedio su fortaleza pierde parte de su fuerza.
+- **Rutas comerciales:** pacto nuevo en *Diplomacia*. Da a cada reino `40 + 10 × (puertos de los dos reinos)` de oro al año, salvo que una flota enemiga o los piratas asalten la ruta. Un almirante mercante la protege.
 - **Peligros:**
   - tormentas: 12 % al año en alta mar, 3 % en la costa;
   - piratas: atacan a las flotas sin barcos de guerra y a las rutas comerciales.

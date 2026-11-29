@@ -304,11 +304,11 @@ export function resolveYear(): TurnSummary {
       if (!att.length) continue;
       const def = defenderId !== null ? (sides.get(defenderId) ?? []).filter((a) => armies.includes(a)) : [];
       // Sin ejército defensor: lucha la guarnición de la provincia (más fuerte con murallas).
-      const garrisonMen = def.length || defenderId !== owner ? 0 : Math.round(prov.population * 0.004 * (1 + prov.buildings.walls));
+      const garrisonMen = def.length || defenderId !== owner ? 0 : Math.round(prov.population * 0.004 * (1 + 2 * prov.buildings.walls));
       // Cruzar un río o desembarcar desde el mar penaliza al atacante.
       const fromRiver = att.some((a) => (origin.has(a.id) && adj.get(origin.get(a.id)!)?.get(pid)) || nav.amphibious.has(a.id));
       const hasArtillery = att.some((a) => a.units.artillery > 0);
-      const walls = Math.max(0, prov.buildings.walls - (hasArtillery ? 1 : 0) - (nav.blockaded.has(pid) ? 1 : 0));
+      const walls = Math.max(0, 2 * prov.buildings.walls - (hasArtillery ? 1 : 0) - (nav.blockaded.has(pid) ? 1 : 0));
       const ctx = { terrain, walls: defenderId === owner ? walls : 0, riverCrossing: !!fromRiver };
       const aS = att.reduce((s, a) => s + armyStrength(a, 'attack', ctx), 0) * (0.85 + rand() * 0.3);
       const garrison = { units: { ...emptyUnits(), levies: garrisonMen }, general: { name: 'la guarnición', trait: 'prudente' as const }, morale: 60 };
