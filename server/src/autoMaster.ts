@@ -7,6 +7,7 @@ import { armySize, provinceAreas, provinceIncome, recruitCost, type Country, typ
 import { worldState } from './world.js';
 import { rng } from './worldgen.js';
 import { atWarWith } from './diplomacy.js';
+import { buildRealmContext, type RealmContext } from './realmContext.js';
 
 export interface DetectedIntent {
   id: string;
@@ -21,6 +22,8 @@ export interface AutoAnalysis {
   notes: string[];
   /** No se ha entendido bien: conviene que el Máster lo mire. */
   review: boolean;
+  /** Frases para la narración que citan a la gente y los hechos del reino. */
+  flavor: string[];
 }
 
 /** Minúsculas y sin tildes, para comparar. */
@@ -98,8 +101,10 @@ function askedMen(text: string): number | null {
 
 const round100 = (n: number) => Math.max(100, Math.round(n / 100) * 100);
 
-export function analyzeAction(c: Country, title: string, body: string, seed = Date.now()): AutoAnalysis {
+export function analyzeAction(c: Country, title: string, body: string, seed = Date.now(), context?: RealmContext): AutoAnalysis {
   const s = worldState();
+  const ctx = context ?? buildRealmContext(c);
+  const flavor: string[] = [];
   const rand = rng((seed ^ (c.id * 7919)) >>> 0);
   const jitter = () => 0.85 + rand() * 0.3;
   const text = ` ${norm(`${title}. ${body}`)} `;
@@ -255,7 +260,10 @@ export function analyzeAction(c: Country, title: string, body: string, seed = Da
   }
   if (has('spy')) {
     addGold(-Math.round(200 * jitter()));
-    const caught = rand() < 0.35;
+    const spy = ctx.council.spymaster;
+    const risk = Math.max(0.08, 0.5 - (spy ? spy.skill * 0.04 : 0) + (spy && spy.loyalty < 30 ? 0.15 : 0));
+    const caught = rand() < risk;
+    if (spy) flavor.push(caught ? `Los hombres de ${spy.name} fueron vistos donde no debían; el maestro espía jura que no volverá a pasar.` : `${spy.name} sonrió al leer el último mensaje cifrado: todo había salido según lo previsto.`);
     if (target) addRel(target.id, caught ? -30 : -5);
     if (caught) {
       addPrestige(-3);
@@ -316,6 +324,113 @@ export function analyzeAction(c: Country, title: string, body: string, seed = Da
     addPrestige(1);
   }
 
+  // --- El reino y su gente modulan el resultado ---
+  const scaleTroops = (k: number) => e.troops?.forEach((t) => t.amount > 0 && (t.amount = round100(t.amount * k)));
+  const scaleGoldGain = (k: number) => {
+    if ((e.gold ?? 0) > 0) e.gold = Math.round(e.gold! * k);
+  };
+  const scaleRel = (k: number, only?: number) => e.relations?.forEach((r) => (only === undefined || r.country === only) && r.delta > 0 && (r.delta = Math.round(r.delta * k)));
+  const up = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  const traits = ctx.ruler?.traits ?? [];
+  const military = has('war') || has('recruit');
+  const marshal = ctx.council.marshal, treasurer = ctx.council.treasurer, bishop = ctx.council.bishop, chancellor = ctx.council.chancellor;
+  if (military && marshal) {
+    if (marshal.skill <= 4) {
+      scaleTroops(0.85);
+      addStab(-1);
+      notes.push(`El mariscal ${marshal.name} es poco hábil (${marshal.skill}/10): la leva rinde menos.`);
+      flavor.push(`${marshal.name} se enredó con las listas de revista, y no pocos reclutas se perdieron por el camino.`);
+    } else if (marshal.skill >= 7) {
+      scaleTroops(1.15);
+      flavor.push(`${up(marshal.name)} pasó revista en persona; dicen que sabía el nombre de cada sargento.`);
+    } else flavor.push(`${up(marshal.name)} se encargó de que cada compañía tuviera sus picas y su pan.`);
+    if (marshal.traits.includes('cobarde' as never)) {
+      scaleTroops(0.9);
+      notes.push(`${up(marshal.name)} es cobarde: los reclutas lo notan.`);
+    }
+    if (marshal.loyalty < 30) notes.push(`Ojo: ${marshal.name} es poco leal (${marshal.loyalty}).`);
+  }
+  if (military && traits.includes('guerrero')) {
+    scaleTroops(1.15);
+    flavor.push(`El propio ${ctx.ruler!.title.toLowerCase()} ${ctx.ruler!.name}, hombre de armas, arengó a los soldados desde su caballo.`);
+  }
+  if (military && e.troops?.some((t) => t.amount > 0) && ctx.regiments[0]) flavor.push(`Los nuevos hombres engrosaron las filas de «${ctx.regiments[0].name}», a las órdenes de ${ctx.regiments[0].general}.`);
+  if ((has('taxUp') || has('trade') || has('econ')) && treasurer) {
+    scaleGoldGain(0.8 + treasurer.skill * 0.04);
+    if (treasurer.loyalty < 30 && (e.gold ?? 0) > 0) {
+      const lost = Math.round(e.gold! * 0.2);
+      e.gold = e.gold! - lost;
+      notes.push(`El tesorero ${treasurer.name} (lealtad ${treasurer.loyalty}) se queda con ${lost} de oro.`);
+      flavor.push(`Las cuentas de ${treasurer.name} no cuadran del todo; en la corte ya se murmura.`);
+    } else flavor.push(`${up(treasurer.name)} lo anotó todo en su libro de cuentas, moneda a moneda.`);
+  }
+  if ((has('taxUp') || has('trade')) && traits.includes('mercader')) scaleGoldGain(1.1);
+  if (has('faith')) {
+    if (bishop) {
+      addStab(Math.floor(bishop.skill / 3));
+      flavor.push(`${bishop.name} ofició la misa mayor en ${ctx.capital}; la catedral se quedó pequeña.`);
+    }
+    if (traits.includes('piadoso')) addStab(2);
+  }
+  if (has('fest') && traits.includes('carismatico')) addStab(2);
+  if (has('repress') && traits.includes('cruel')) addStab(2);
+  if (has('build')) {
+    if (traits.includes('constructor') && (e.gold ?? 0) < 0) e.gold = Math.round(e.gold! * 0.8);
+    const builder = ctx.notables.find((n) => /obras|arquitect|ingenier/i.test(n.role));
+    if (builder) flavor.push(`${builder.name}, ${builder.role}, dirigió las obras con su habitual cabezonería.`);
+  }
+  if ((has('taxUp') || has('trade')) && !has('build')) {
+    const banker = ctx.notables.find((n) => /banquer|contrabandista|mercader/i.test(n.role));
+    if (banker) flavor.push(`Dicen que ${banker.name} (${banker.role}) sacó buena tajada del asunto.`);
+  }
+  if (has('diplo') || has('peace')) {
+    if (chancellor) {
+      scaleRel(0.8 + chancellor.skill * 0.05);
+      flavor.push(`${up(chancellor.name)}, canciller del reino, llevó las conversaciones con paciencia de monje.`);
+    }
+    if (traits.includes('diplomatico')) scaleRel(1.2);
+  }
+  // Rivales y viejos amigos de la historia del reino.
+  const war0 = ctx.namedWars[0];
+  for (const r of ctx.rivals) {
+    const rel = e.relations?.find((x) => x.country === r.id);
+    if (rel && rel.delta > 0) {
+      scaleRel(0.5, r.id);
+      notes.push(`${r.name} es rival histórico: la reconciliación cuesta el doble.`);
+      flavor.push(`En ${r.name} nadie ha olvidado ${war0 ?? 'las viejas guerras'}; los embajadores fueron recibidos con frialdad.`);
+    }
+    if (e.declareWar === r.id) {
+      addPrestige(2);
+      addStab(2);
+      flavor.push(`En las tabernas de ${ctx.capital} se canta otra vez la copla de ${war0 ?? 'la última guerra'}: el pueblo quiere revancha contra ${r.name}.`);
+    }
+  }
+  for (const fr of ctx.friends) {
+    if (e.relations?.some((x) => x.country === fr.id && x.delta > 0)) {
+      scaleRel(1.5, fr.id);
+      if (has('trade')) scaleGoldGain(1.2);
+      flavor.push(`La vieja amistad con ${fr.name} facilitó las cosas.`);
+    }
+  }
+  // Lo que ya se hizo los años anteriores rinde menos.
+  const repeats = intents.filter((i) => ctx.past.slice(0, 2).some((p) => p.intents.includes(i.id))).map((i) => i.label);
+  if (repeats.length && repeats.length === intents.length) {
+    scaleGoldGain(0.75);
+    scaleTroops(0.75);
+    if ((e.stability ?? 0) > 0) e.stability = Math.round(e.stability! * 0.75);
+    notes.push(`Repite lo de años anteriores (${repeats.join(', ')}): rinde menos.`);
+  }
+  // Sucesos del año.
+  const plague = ctx.troubles.some((t) => t.id === 'peste'), drought = ctx.troubles.some((t) => t.id === 'sequia');
+  if ((plague || drought) && (has('relief') || has('faith') || has('build'))) {
+    addStab(3);
+    notes.push(`Llega en buen momento: el reino sufre ${plague ? 'la peste' : 'la sequía'}.`);
+  }
+  if ((plague || drought) && has('taxUp')) {
+    addStab(-3);
+    notes.push(`Cobrar impuestos en plena ${plague ? 'peste' : 'sequía'} enfada mucho al pueblo.`);
+  }
+
   // Un contratiempo de vez en cuando: nada sale perfecto.
   if (intents.length && rand() < 0.15) {
     const bad = rand() < 0.5;
@@ -339,7 +454,7 @@ export function analyzeAction(c: Country, title: string, body: string, seed = Da
   }
   for (const k of Object.keys(e) as (keyof MasterEffects)[]) if (e[k] === 0) delete e[k];
   if (e.stability) e.stability = Math.max(-25, Math.min(25, e.stability));
-  return { intents, effects: e, notes, review };
+  return { intents, effects: e, notes, review, flavor: flavor.slice(0, 5) };
 }
 
 const CAPTAINS = ['Haldor el Tuerto', 'Ulrico Mediodedo', 'Bartolomé el Manco', 'Gerda la Loba', 'Corvino el Rojo', 'Sven Barbanegra', 'Ottón el Sordo', 'Lázaro Cien Cicatrices'];

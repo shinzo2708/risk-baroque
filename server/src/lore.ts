@@ -33,6 +33,7 @@ import { addSnapshotHook, WorldError, worldState } from './world.js';
 import { rng } from './worldgen.js';
 import { atWarWith, diplomacyState, masterRelation, masterWarState, relation, treatiesBetween } from './diplomacy.js';
 import { analyzeAction } from './autoMaster.js';
+import { activeProvider, analysisInput, analyzeWithFallback, rulesProvider, type AnalysisOutput } from './analysisProvider.js';
 import { courtOf } from './court.js';
 import type { YearLog } from './gazette.js';
 
@@ -702,13 +703,28 @@ export function saveResolution(raw: unknown) {
 
 /** Resolución automática: intenciones, efectos y borrador narrado. */
 function autoResolve(c: Country, a: StoredAction, seed = Date.now()) {
-  const an = analyzeAction(c, a.title, a.text, seed);
+  const inp = analysisInput(c, a.title, a.text, seed);
+  applyAnalysis(c, a, analyzeAction(c, a.title, a.text, seed, inp.context), 'reglas');
+  // Si hay un proveedor de IA enchufado, afina después sin hacer esperar al rey.
+  if (activeProvider() !== rulesProvider) {
+    const y = a.year, text = a.text;
+    void analyzeWithFallback(inp).then(({ output, provider }) => {
+      const cur = readAction(c.id, y);
+      if (!cur || cur.manual || cur.annulled || cur.published || cur.text !== text) return;
+      applyAnalysis(c, cur, output, provider);
+      writeAction(cur);
+    });
+  }
+}
+
+function applyAnalysis(c: Country, a: StoredAction, an: AnalysisOutput, provider: string) {
   const d = draftResult(c.id, an.effects, { title: a.title, text: a.text });
   a.effects = sanitizeEffects(an.effects);
-  a.auto = { intents: an.intents, notes: an.notes, review: an.review };
+  a.auto = { intents: an.intents, notes: provider === 'reglas' ? an.notes : [`Analizado por: ${provider}.`, ...an.notes], review: an.review };
   a.manual = false;
   a.public = a.public ?? true;
-  a.result = { location: d.location, narrative: d.narrative, effectsText: d.effectsText, communique: d.communique, appliedAt: 0 };
+  const narrative = an.narrative ?? [d.narrative, ...an.flavor].join(' ');
+  a.result = { location: an.location ?? d.location, narrative, effectsText: effectLines(c, a.effects), communique: an.communique ?? d.communique, appliedAt: 0 };
 }
 
 export function masterRecalc(countryId: unknown) {
