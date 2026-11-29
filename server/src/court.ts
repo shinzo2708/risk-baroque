@@ -66,11 +66,36 @@ function newCouncillor(role: CouncilRole): Councillor {
   };
 }
 
+/**
+ * Consejeros de partidas viejas: el tratamiento se eligió sin mirar si el
+ * nombre es de hombre o de mujer ("el llamado Ximena"). Se corrige al vuelo.
+ */
+function fixTitleGender(x: Councillor) {
+  const [male, female] = TITLES[x.role];
+  if (x.name.split(' ').some((w) => FIRST_F.includes(w))) x.avatar.parts.beard = 0;
+  for (const [i, t] of male.entries()) {
+    const rest = x.name.startsWith(t + ' ') ? x.name.slice(t.length + 1) : null;
+    if (rest && FIRST_F.includes(rest.split(' ')[0])) {
+      x.name = `${female[Math.min(i, female.length - 1)]} ${rest}`;
+      x.avatar.parts.beard = 0;
+      return;
+    }
+  }
+  for (const [i, t] of female.entries()) {
+    const rest = x.name.startsWith(t + ' ') ? x.name.slice(t.length + 1) : null;
+    if (rest && FIRST_M.includes(rest.split(' ')[0])) {
+      x.name = `${male[Math.min(i, male.length - 1)]} ${rest}`;
+      return;
+    }
+  }
+}
+
 /** El consejo de un reino (se crea la primera vez que se pide). */
 export function courtOf(c: Country): Court {
   const w = c as WithCourt;
   w.court ??= emptyCourt();
   for (const r of COUNCIL_ROLES) if (!w.court.council.some((x) => x.role === r.id)) w.court.council.push(newCouncillor(r.id));
+  for (const x of w.court.council) fixTitleGender(x);
   return w.court;
 }
 

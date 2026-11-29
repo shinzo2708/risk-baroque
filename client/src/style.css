@@ -377,3 +377,13 @@ ul.dp-list small.bad { color: #ff8a7a; }
 .sheet-btn { margin-top: 4px; font-size: 11px; }
 .gz-art.kind-communique { border: 2px solid #c8102e; padding: 6px; }
 @media (max-width: 760px) { .ms-wrap { grid-template-columns: 1fr; } .ms-fx, .le-grid { grid-template-columns: 1fr 1fr; } }
+
+/* --- Barra de arriba en una sola fila (en móvil se desliza de lado) --- */
+.turn-bar { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: thin; max-width: calc(100% - 560px) !important; justify-content: flex-start !important; gap: 5px !important; padding: 5px 8px !important; }
+#hud .turn-bar button { white-space: nowrap; flex: 0 0 auto; padding: 4px 7px; font-size: 12px; }
+.tb-dropdown { position: fixed !important; z-index: 60 !important; top: auto; right: auto; }
+@media (max-width: 1100px) { .turn-bar { max-width: calc(100% - 330px) !important; left: auto !important; right: 12px; transform: none !important; } }
+@media (max-width: 900px) {
+  .turn-bar { top: auto !important; bottom: 108px !important; left: 8px !important; right: 8px !important; max-width: none !important; transform: none !important; }
+  #hud .turn-bar button { font-size: 11px; padding: 4px 6px; }
+}

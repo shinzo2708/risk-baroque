@@ -261,7 +261,17 @@ export class TurnPanel {
     this.bar.querySelector('.tb-diplo')?.addEventListener('click', () => mine !== null && openDiplomacy(this.socket, this.world, mine));
     this.bar.querySelector('.tb-square')!.addEventListener('click', () => openSquare(this.socket, mine !== null));
     const dd = this.bar.querySelector<HTMLElement>('.tb-dropdown');
-    this.bar.querySelector('.tb-admin')?.addEventListener('click', () => dd && (dd.hidden = !dd.hidden));
+    this.bar.querySelector('.tb-admin')?.addEventListener('click', (e) => {
+      if (!dd) return;
+      dd.hidden = !dd.hidden;
+      // La barra se desliza de lado: el menú se coloca fijo bajo (o sobre) su botón.
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const below = r.bottom + 4 + 140 < window.innerHeight;
+      dd.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 250))}px`;
+      dd.style.top = below ? `${r.bottom + 4}px` : '';
+      dd.style.bottom = below ? '' : `${window.innerHeight - r.top + 4}px`;
+      dd.style.right = 'auto';
+    });
     this.bar.querySelector('.tb-dec')?.addEventListener('click', () => openDecisions(this.socket, this.world, this.myCountryId()));
     this.bar.querySelector('.tb-laws')?.addEventListener('click', () => openDecisions(this.socket, this.world, this.myCountryId()));
     this.bar.querySelector('.tb-eco')?.addEventListener('click', () => {
