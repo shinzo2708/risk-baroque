@@ -529,6 +529,14 @@ export function setAction(userId: string, title: unknown, text: unknown): TurnAc
 export function masterList(): MasterRow[] {
   const s = st();
   const y = year();
+  // Acciones enviadas antes de la Mesa automática (o sin resolver): se calculan solas al abrir la Mesa.
+  for (const row of db.prepare('SELECT data FROM turn_actions WHERE year = ?').all(y) as { data: string }[]) {
+    const act = JSON.parse(row.data) as StoredAction;
+    const c = s.countries.get(act.country);
+    if (!c || act.result || act.manual || act.annulled || act.published) continue;
+    autoResolve(c, act);
+    writeAction(act);
+  }
   return [...s.countries.values()]
     .filter((c) => c.ownerId || readAction(c.id, y))
     .map((c) => {

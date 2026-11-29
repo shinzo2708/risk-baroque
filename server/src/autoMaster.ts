@@ -25,7 +25,7 @@ export interface AutoAnalysis {
 
 /** Minúsculas y sin tildes, para comparar. */
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-const NEG = ['no', 'sin', 'nunca', 'jamas', 'evitar', 'evitando', 'ni', 'rechaza', 'rechazar', 'renuncia', 'renunciar', 'prohibe', 'prohibir'];
+const NEG = ['no', 'sin', 'nunca', 'jamas', 'evitar', 'evitando', 'ni', 'rechaza', 'rechazar', 'renuncia', 'renunciar', 'prohibe', 'prohibir', 'caso', 'temor', 'miedo', 'prevenir'];
 
 type UnitId = 'levies' | 'infantry' | 'cavalry' | 'artillery';
 
@@ -38,11 +38,11 @@ interface Rule {
 
 const RULES: Rule[] = [
   { id: 'war', label: 'Guerra o movilización', keys: ['guerra', 'invadir', 'invasion', 'atacar', 'ataque', 'conquist', 'moviliz', 'asedi', 'campana militar', 'marchar contra', 'ofensiva', 'hostilidades', 'estado de guerra', 'declarar la guerra', 'declaramos la guerra'] },
-  { id: 'recruit', label: 'Reclutar tropas', keys: ['reclut', 'alist', 'leva', 'levar', 'enganche', 'nuevo ejercito', 'nuevas tropas', 'formar un ejercito', 'regimiento', 'tercio', 'soldados', 'milicia', 'caballeria', 'artilleria', 'canones', 'jinetes', 'arcabuc', 'piquer'] },
+  { id: 'recruit', label: 'Reclutar tropas', keys: ['reclut', 'alist', 'leva', 'levar', 'enganche', 'nuevo ejercito', 'nuevas tropas', 'formar un ejercito', 'regimiento', 'tercio', 'soldados', 'milicia', 'caballeria', 'artilleria', 'canones', 'jinetes', 'arcabuc', 'piquer', 'reforzar el ejercito', 'reforzar las tropas', 'reforzarse', 'reforzar nuestras fuerzas', 'fuerzas del ejercito'] },
   { id: 'mercs', label: 'Mercenarios', keys: ['mercenari', 'condotier', 'compania libre', 'soldados de fortuna', 'a sueldo', 'contratar tropas', 'contratamos a'] },
   { id: 'build', label: 'Obras e infraestructura', keys: ['constru', 'edific', 'levantar', 'obras', 'infraestructura', 'camino', 'calzada', 'puente', 'muralla', 'fortale', 'fortific', 'canal', 'acueducto', 'puerto', 'astillero', 'granero', 'urbaniz'] },
   { id: 'trade', label: 'Comercio', keys: ['comerci', 'mercader', 'feria', 'mercado', 'ruta comercial', 'export', 'import', 'gremio', 'banco', 'banquero', 'compania de indias', 'tratado comercial', 'aduana'] },
-  { id: 'taxUp', label: 'Subir impuestos', keys: ['subir impuesto', 'subir los impuesto', 'aumentar impuesto', 'aumentar los impuesto', 'elevar impuesto', 'nuevo impuesto', 'impuesto extraordinario', 'tributo extraordinario', 'gravar', 'recaudar', 'recaudacion', 'diezmo', 'alcabala', 'confiscar', 'requisar'] },
+  { id: 'taxUp', label: 'Subir impuestos', keys: ['subir impuesto', 'subir los impuesto', 'aumentar impuesto', 'aumentar los impuesto', 'elevar impuesto', 'nuevo impuesto', 'impuesto extraordinario', 'tributo extraordinario', 'un impuesto', 'impuesto del', 'impuesto de un', 'nuevo tributo', 'un tributo', 'gravar', 'recaudar', 'recaudacion', 'diezmo', 'alcabala', 'confiscar', 'requisar'] },
   { id: 'taxDown', label: 'Bajar impuestos', keys: ['bajar impuesto', 'bajar los impuesto', 'reducir impuesto', 'reducir los impuesto', 'rebaj', 'condon', 'perdonar deudas', 'exim', 'exencion', 'reducir los tributo', 'bajar los tributo', 'eliminar impuesto', 'suprimir impuesto'] },
   { id: 'fest', label: 'Fiestas y propaganda', keys: ['fiesta', 'festival', 'torneo', 'justa', 'banquete', 'celebra', 'desfile', 'propaganda', 'pregon', 'proclama', 'discurso', 'coronacion', 'teatro', 'corrida'] },
   { id: 'faith', label: 'Fe y religión', keys: ['iglesia', 'catedral', 'misa', ' fe ', 'obispo', 'clero', 'peregrin', 'santo', 'monasterio', 'convento', 'cruzada', 'conversion', 'inquisicion', 'reliquia', 'templo', 'mezquita', 'rezar', 'oracion'] },
@@ -51,6 +51,7 @@ const RULES: Rule[] = [
   { id: 'peace', label: 'Paz', keys: ['paz', 'armisticio', 'tregua', 'rendicion', 'cese de hostilidades', 'reconcili'] },
   { id: 'reform', label: 'Reformas y leyes', keys: ['reforma', ' ley ', 'leyes', 'codigo', 'decreto', 'edicto', 'administracion', 'burocracia', 'universidad', 'academia', 'censo', 'cortes', 'parlamento', 'leva forzosa', 'servicio obligatorio', 'tolerancia', 'libertad de culto', 'religion oficial', 'ortodoxia'] },
   { id: 'explore', label: 'Exploración', keys: ['explor', 'expedicion', 'descubri', 'cartograf', 'colonia', 'coloniz', 'ultramar', 'nuevas tierras'] },
+  { id: 'econ', label: 'Impulsar la economía', keys: ['alzar la economia', 'mejorar la economia', 'impulsar la economia', 'reactivar la economia', 'economia del reino', 'prosperidad', 'agricultur', 'cosecha', 'industria', 'manufactur', 'artesan', 'riqueza', 'campos de cultivo', 'regadio'] },
   { id: 'warEco', label: 'Economía de guerra', keys: ['economia de guerra', 'forja', 'fundicion', 'fabricar armas', 'produccion de armas', 'polvora', 'arsenal'] },
   { id: 'demob', label: 'Desmovilizar', keys: ['desmoviliz', 'licenciar', 'economia de paz', 'volver a casa', 'reducir el ejercito'] },
   { id: 'repress', label: 'Mano dura', keys: ['reprim', 'aplastar', 'ahorcar', 'castig', 'purga', 'ley marcial', 'mano dura', 'ejecutar', 'encarcel'] },
@@ -118,6 +119,12 @@ export function analyzeAction(c: Country, title: string, body: string, seed = Da
   // "Guerra" a secas no basta (p. ej. "para pagar la guerra").
   const war = intents.find((i) => i.id === 'war');
   if (war && war.words.every((w) => w === 'guerra') && !/contra|declar|invad|atac/.test(text)) intents.splice(intents.indexOf(war), 1);
+  // "Campaña militar" sin enemigo ni palabras de ataque = reforzar el ejército, no guerra.
+  const war2 = intents.find((i) => i.id === 'war');
+  if (war2 && !/declar|invad|atac|conquist|contra |estado de guerra|moviliz/.test(text)) {
+    intents.splice(intents.indexOf(war2), 1);
+    if (!intents.some((i) => i.id === 'recruit')) intents.push({ id: 'recruit', label: 'Reclutar tropas', words: war2.words });
+  }
   // Con mercenarios, "soldados" no es una leva aparte.
   if (intents.some((i) => i.id === 'mercs')) {
     const r = intents.findIndex((i) => i.id === 'recruit');
@@ -140,6 +147,17 @@ export function analyzeAction(c: Country, title: string, body: string, seed = Da
   const happy = own.length ? own.reduce((t, p) => t + p.happiness, 0) / own.length : 50;
   const targets = mentionedCountries(text, c);
   const target = targets[0];
+  const warTarget = targets.find((t) => {
+    const full = norm(t.name);
+    const short = full.replace(/^\S+(\s+\S+)?\s+(de|del)\s+/, '');
+    for (const n of [full, short]) {
+      const i = text.indexOf(n);
+      if (i < 0) continue;
+      const near = text.slice(Math.max(0, i - 60), i);
+      if (/(contra|invadir|invasion de|atacar|ataque a|conquistar|guerra a|guerra con|declar\w* la guerra|marchar sobre|asediar)/.test(near)) return true;
+    }
+    return false;
+  });
   const wars = atWarWith(c.id);
 
   const e: MasterEffects = {};
@@ -162,18 +180,18 @@ export function analyzeAction(c: Country, title: string, body: string, seed = Da
   const unitFromText = (): UnitId => (/caballeri|jinete|lancer|coracer|dragon/.test(text) ? 'cavalry' : /artilleri|canon|bombard|culebrin/.test(text) ? 'artillery' : /milicia|campesin|levas|leva /.test(text) ? 'levies' : 'infantry');
 
   if (has('war')) {
-    if (target && !wars.includes(target.id)) {
-      e.declareWar = target.id;
-      notes.push(`Guerra contra ${target.name}.`);
-    } else if (!target && !wars.length) notes.push('Habla de guerra pero no nombra a ningún reino: solo se moviliza.');
+    if (warTarget && !wars.includes(warTarget.id)) {
+      e.declareWar = warTarget.id;
+      notes.push(`Guerra contra ${warTarget.name}.`);
+    } else if (!warTarget && !wars.length) notes.push('Habla de guerra pero no nombra a ningún enemigo: solo se moviliza.');
     // Movilización: levas, oro y cansancio; más prestigio si es una guerra declarada.
     const levy = round100(Math.min(pop * 0.003 * intensity * jitter(), 15000));
     addTroops('levies', levy);
     addGold(-recruitCost('levies', levy));
     addStab(-3 * intensity);
-    addPrestige(target ? 4 : 1);
+    addPrestige(warTarget ? 4 : 1);
     if (intensity > 1.2 || /estado de guerra|movilizacion general/.test(text)) e.warEconomy = true;
-    if (target) addRel(target.id, -40);
+    if (warTarget) addRel(warTarget.id, -40);
   }
   if (has('recruit') && !has('mercs')) {
     const type = unitFromText();
@@ -272,6 +290,11 @@ export function analyzeAction(c: Country, title: string, body: string, seed = Da
       addGold(Math.round(income * 0.3));
       notes.push('¡La expedición vuelve con riquezas!');
     } else notes.push('La expedición vuelve con mapas, pero sin oro.');
+  }
+  if (has('econ')) {
+    addGold(Math.round(income * 0.12 * intensity * jitter()) - 150);
+    e.infrastructure = Math.max(e.infrastructure ?? 0, 1);
+    addStab(1);
   }
   if (has('warEco')) {
     e.warEconomy = true;
