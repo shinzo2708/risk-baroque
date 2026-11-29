@@ -86,6 +86,27 @@ class Music {
     this.ensure();
     void this.ctx!.resume();
     if (this.timer === null) this.start();
+    // Si el juego está abierto en otra pestaña, esa se calla: solo suena una.
+    this.channel?.postMessage({ playing: this.id });
+  }
+
+  private id = Math.random().toString(36).slice(2);
+  private channel: BroadcastChannel | null = (() => {
+    try {
+      const ch = new BroadcastChannel('rb-music');
+      ch.onmessage = (e: MessageEvent<{ playing?: string }>) => {
+        if (e.data?.playing && e.data.playing !== this.id) this.stop();
+      };
+      return ch;
+    } catch {
+      return null;
+    }
+  })();
+
+  /** Pestaña oculta: silencio; al volver, sigue sonando (y calla a las demás). */
+  visibility(hidden: boolean) {
+    if (hidden) this.stop();
+    else if (this.enabled && this.ctx) this.unlock();
   }
 
   setEnabled(on: boolean) {
@@ -108,7 +129,6 @@ class Music {
       /* */
     }
     if (this.ctx) this.master.gain.setTargetAtTime(this.volume * 0.5, this.ctx.currentTime, 0.1);
-    this.changed();
   }
 
   private base: Mood = 'corte';
@@ -175,6 +195,7 @@ class Music {
   }
 
   private start() {
+    if (this.timer !== null) return;
     this.nextTime = this.ctx!.currentTime + 0.1;
     this.timer = window.setInterval(() => this.schedule(), 25);
   }
@@ -377,4 +398,5 @@ export function mountMusicButton() {
   };
   window.addEventListener('pointerdown', unlock);
   window.addEventListener('keydown', unlock);
+  document.addEventListener('visibilitychange', () => music.visibility(document.hidden));
 }
