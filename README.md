@@ -155,6 +155,30 @@ Todo vive en `server/src/lore.ts` (tipos en `shared/src/lore.ts`).
   - mano dura o ayuda al pueblo.
 
   Propone efectos con ventajas y desventajas según el estado del reino (ingresos, población, contento, guerras) y con algo de azar: oro, tropas por tipo, mercenarios, estabilidad, infraestructura, prestigio, relaciones, leyes, guerra o paz y economía de guerra. Los reinos que se nombran en el texto se detectan solos. También escribe el borrador narrado. En la Mesa se ve qué intenciones detectó y por qué palabras. Si el Máster no toca nada, se aplica así al pasar el año. *Guardar mis retoques* la marca como retocada (ya no se recalcula). Hay botones *Recalcular*, *Anular* y *Recalcular todas las automáticas*. Si no entiende la acción, aplica un efecto neutro pequeño y la marca "revisar".
+- **Contexto del reino** (`server/src/realmContext.ts`): para resolver cada acción la Mesa reúne:
+  - la historia del reino, sus guerras con nombre, rivales y viejos amigos;
+  - el rey (rasgos, edad, prestigio), los cinco consejeros (habilidad, lealtad, rasgos, ambición) y los personajes notables;
+  - las unidades con nombre y los mercenarios;
+  - el oro, los ingresos, la población, la estabilidad, las leyes, las guerras, los pactos y las relaciones;
+  - los sucesos del año (peste, sequía…) y las acciones de años anteriores.
+
+  Con las reglas, eso cambia el resultado:
+  - un mariscal torpe o cobarde recluta menos y uno hábil, más;
+  - un tesorero desleal se queda parte de lo recaudado;
+  - el maestro espía decide si pillan a los agentes;
+  - un rival histórico perdona la mitad;
+  - repetir lo del año anterior rinde menos;
+  - cobrar impuestos en plena peste enfada más.
+
+  La crónica cita por su nombre a los consejeros, los personajes, las unidades y las guerras del reino.
+- **IA local (Ollama)** (`server/src/ollamaProvider.ts`, opcional): con `RB_AI_PROVIDER=ollama` en el `.env`, cada acción se resuelve primero con las reglas, al instante, y después la IA local la piensa en segundo plano con todo el contexto y la sustituye. Es gratis y no sale del PC. Cómo funciona:
+  - va de una en una; con `qwen3:14b` en una RTX 4060 Ti tarda entre 30 y 55 s por acción;
+  - devuelve un JSON con intenciones (con cita del texto), efectos, razonamiento, lugar, crónica, comunicado y nota para el espía;
+  - el servidor lo valida y recorta según el tamaño del reino;
+  - no acepta leyes, guerras, paces, mercenarios ni unidades que el rey no haya pedido;
+  - si Ollama no responde o el JSON no vale, se queda lo de las reglas.
+
+  En la Mesa cada propuesta lleva "🧠 IA" o "⚙ Reglas", y arriba se ve si la IA está activa, cuántas consultas lleva y su tiempo medio. El script de arranque enciende Ollama si hace falta. Configuración: `RB_AI_PROVIDER`, `RB_OLLAMA_MODEL` (por defecto `qwen3:14b`), `RB_OLLAMA_URL` y `RB_OLLAMA_THINK=1` para que piense más antes de responder (más lento).
 - **⚖ Mesa del Máster (admin):** lista de reinos con su acción (por resolver / resuelta / sin acción). Para cada uno hay efectos rápidos:
   - oro ±;
   - tropas ± por tipo;

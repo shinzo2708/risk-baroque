@@ -26,17 +26,23 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
   const close = () => overlay.remove();
   overlay.addEventListener('click', (e) => e.target === overlay && close());
   let rows: MasterRow[] = [];
+  let ai: { enabled: boolean; alive: boolean; model: string; calls: number; avgSeconds: number; failed: number } | null = null;
+  let timer = 0;
   let sel: number | null = null;
 
   const load = async () => {
     try {
       rows = await request<MasterRow[]>(socket, 'master:list');
+      ai = await request<NonNullable<typeof ai>>(socket, 'master:ai').catch(() => null);
     } catch (err) {
       box.innerHTML = `<p class="hint">${esc((err as Error).message)}</p>`;
       return;
     }
     if (sel === null || !rows.some((r) => r.country === sel)) sel = (rows.find((r) => r.action && !r.action.result) ?? rows[0])?.country ?? null;
     render();
+    // Mientras la IA piensa alguna acción, la Mesa se refresca sola.
+    window.clearTimeout(timer);
+    if (rows.some((r) => r.action?.auto?.pending) && document.body.contains(overlay)) timer = window.setTimeout(() => void load(), 8000);
   };
 
   const status = (r: MasterRow) =>
@@ -47,6 +53,13 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
     : r.action.result ? ['automática', 'st-done']
     : ['por resolver', 'st-todo'];
 
+  const aiLine = () =>
+    !ai?.enabled
+      ? '⚙ IA sin configurar: se usan las reglas'
+      : !ai.alive
+        ? '⚠ IA local apagada (Ollama no responde): se usan las reglas'
+        : `🧠 IA local activa (${esc(ai.model)}) · ${ai.calls} consultas este año · ${ai.avgSeconds} s de media${ai.failed ? ` · ${ai.failed} fallidas` : ''}`;
+
   const render = () => {
     const r = rows.find((x) => x.country === sel);
     const others = [...world.countries.values()].filter((c) => c.id !== sel);
@@ -56,7 +69,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
     box.innerHTML = `
       <div class="re-head"><div class="hud-title">⚖ MESA DEL MÁSTER · AÑO ${world.turn.year}</div><button class="close" aria-label="Cerrar">✕</button></div>
       <p class="hint">Cada acción se resuelve sola en cuanto el rey la envía: la Mesa detecta lo que quiere hacer y propone efectos con sus ventajas y desventajas, y un borrador narrado. Si no tocas nada, se aplica así al pasar el año. Puedes retocarla y guardar, recalcularla o anularla.</p>
-      <div class="le-actions"><button class="ms-all">⚡ Recalcular todas las automáticas</button></div>
+      <div class="le-actions"><button class="ms-all">⚡ Recalcular todas las automáticas</button><span class="ms-ai ${ai?.enabled && ai.alive ? 'on' : ''}">${aiLine()}</span></div>
       <div class="ms-wrap">
         <ul class="ms-list">${rows
           .map((x) => {
@@ -68,7 +81,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
           <div class="ms-links"><button class="ms-sheet">📜 Ficha</button><button class="ms-lore">✎ Historia</button><button class="ms-rep">🕵 Informes</button></div>
           ${r.action ? `<div class="ms-action"><div class="hud-label">Acción del rey</div><b>${esc(r.action.title)}</b><p>${esc(r.action.text)}</p></div>
           ${r.action.auto ? `<div class="ms-auto">
-            <div class="hud-label">Lo que ha entendido la Mesa${r.action.auto.review ? ' · <span class="st-todo">REVISAR</span>' : ''}${r.action.manual ? ' · retocada por ti' : ''}${r.action.annulled ? ' · <b>ANULADA</b>' : ''}</div>
+            <div class="hud-label">${r.action.auto.provider === 'IA' ? '🧠 IA' : '⚙ Reglas'}${r.action.auto.pending ? ' · la IA está pensando…' : ''} · Lo que ha entendido la Mesa${r.action.auto.review ? ' · <span class="st-todo">REVISAR</span>' : ''}${r.action.manual ? ' · retocada por ti' : ''}${r.action.annulled ? ' · <b>ANULADA</b>' : ''}</div>
             <div class="ms-intents">${r.action.auto.intents.map((i) => `<span class="ms-chip" title="Por: ${esc(i.words.join(', '))}">${esc(i.label)} <small>(${esc(i.words.slice(0, 2).join(', '))})</small></span>`).join('') || '<span class="ms-chip">Ninguna intención clara</span>'}</div>
             ${r.action.auto.notes.length ? `<ul class="ms-notes">${r.action.auto.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
           </div>` : ''}

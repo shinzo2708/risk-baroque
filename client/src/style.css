@@ -588,3 +588,6 @@ table.breakdown th { background: #3a2818; color: var(--gold); font-weight: norma
 .ms-chip { background: #3a2818; border: 1px solid var(--gold); padding: 2px 6px; font-size: 11px; }
 .ms-chip small { opacity: .7; }
 .ms-notes { margin: 4px 0 0; padding-left: 18px; font-size: 11px; }
+
+.ms-ai { font-size: 11px; opacity: .85; }
+.ms-ai.on { color: #9ccc65; opacity: 1; }

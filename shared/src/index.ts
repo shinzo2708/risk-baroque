@@ -178,6 +178,8 @@ export interface ClientToServerEvents {
   'master:annul': (p: { country: number; annulled: boolean }, ack: Ack) => void;
   /** Resolver de nuevo, automáticamente, todas las acciones que el Máster no ha retocado. */
   'master:autoAll': (ack: Ack<number>) => void;
+  /** Estado de la IA local de la Mesa (Ollama): si está activa, si responde, modelo y tiempos. */
+  'master:ai': (ack: Ack<{ enabled: boolean; alive: boolean; model: string; year: number; calls: number; avgSeconds: number; failed: number }>) => void;
   /** Informes de inteligencia: los del rey (o de cualquier reino, el admin). */
   'report:years': (p: { country?: number }, ack: Ack<number[]>) => void;
   'report:get': (p: { country?: number; year?: number }, ack: Ack<import('./lore').IntelReport | null>) => void;

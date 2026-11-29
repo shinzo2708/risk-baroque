@@ -7,6 +7,8 @@ import { authRouter } from './auth.js';
 import { config } from './config.js';
 import { createRealtime, onlineUsers } from './realtime.js';
 import { ensureRoads } from './roads.js';
+import { setAnalysisProvider } from './analysisProvider.js';
+import { ollamaAlive, ollamaEnabled, ollamaProvider, OLLAMA_MODEL } from './ollamaProvider.js';
 import { catchUpStartKits } from './startKit.js';
 import { applyAzgaar, flushWorld, snapshot } from './world.js';
 import { AzgaarError, importAzgaar } from './azgaar.js';
@@ -28,6 +30,13 @@ app.use(authRouter);
 // Importar un mapa de Azgaar (Full JSON). Solo el admin. El archivo puede pesar
 // decenas de MB, por eso va por HTTP y no por Socket.IO.
 let io: ReturnType<typeof createRealtime> | null = null;
+// Mesa del Máster: con RB_AI_PROVIDER=ollama en el .env, la IA local resuelve las acciones; si no, las reglas.
+if (ollamaEnabled()) {
+  setAnalysisProvider(ollamaProvider);
+  void ollamaAlive().then((ok) =>
+    console.log(ok ? `[mesa] IA local activada (Ollama, ${OLLAMA_MODEL}).` : '[mesa] RB_AI_PROVIDER=ollama pero Ollama no responde: se usarán las reglas hasta que arranque.'),
+  );
+} else console.log('[mesa] Sin IA configurada: la Mesa usa las reglas.');
 ensureRoads();
 app.post('/api/admin/import-azgaar', express.json({ limit: '200mb' }), (req, res) => {
   const uid = sessionUserId(req);

@@ -137,7 +137,15 @@ export interface NationSheet {
 export interface MasterAction extends TurnAction {
   effects?: MasterEffects;
   /** Lo que ha entendido la Mesa automática: intenciones, palabras y notas. */
-  auto?: { intents: { id: string; label: string; words: string[] }[]; notes: string[]; review: boolean };
+  auto?: {
+    intents: { id: string; label: string; words: string[] }[];
+    notes: string[];
+    review: boolean;
+    /** Quién hizo la propuesta: "IA" o "reglas". */
+    provider?: string;
+    /** La IA está trabajando en ella (de momento se ve la de las reglas). */
+    pending?: boolean;
+  };
   /** El Máster la ha retocado a mano (ya no se recalcula sola). */
   manual?: boolean;
   /** El Máster la ha anulado: no se aplica nada. */

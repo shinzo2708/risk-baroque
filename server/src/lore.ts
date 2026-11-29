@@ -708,10 +708,14 @@ function autoResolve(c: Country, a: StoredAction, seed = Date.now()) {
   // Si hay un proveedor de IA enchufado, afina después sin hacer esperar al rey.
   if (activeProvider() !== rulesProvider) {
     const y = a.year, text = a.text;
-    void analyzeWithFallback(inp).then(({ output, provider }) => {
+    a.auto!.pending = true;
+    void analyzeWithFallback(inp, 300_000).then(({ output, provider }) => {
       const cur = readAction(c.id, y);
       if (!cur || cur.manual || cur.annulled || cur.published || cur.text !== text) return;
-      applyAnalysis(c, cur, output, provider);
+      if (provider === 'reglas') {
+        // La IA falló: se queda la propuesta de las reglas, sin la marca de "pensando".
+        if (cur.auto) cur.auto.pending = false;
+      } else applyAnalysis(c, cur, output, provider);
       writeAction(cur);
     });
   }
@@ -720,7 +724,7 @@ function autoResolve(c: Country, a: StoredAction, seed = Date.now()) {
 function applyAnalysis(c: Country, a: StoredAction, an: AnalysisOutput, provider: string) {
   const d = draftResult(c.id, an.effects, { title: a.title, text: a.text });
   a.effects = sanitizeEffects(an.effects);
-  a.auto = { intents: an.intents, notes: provider === 'reglas' ? an.notes : [`Analizado por: ${provider}.`, ...an.notes], review: an.review };
+  a.auto = { intents: an.intents, notes: an.notes, review: an.review, provider, pending: false };
   a.manual = false;
   a.public = a.public ?? true;
   const narrative = an.narrative ?? [d.narrative, ...an.flavor].join(' ');
