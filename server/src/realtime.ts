@@ -9,6 +9,7 @@ import * as turns from './turns.js';
 import * as events from './events.js';
 import * as diplo from './diplomacy.js';
 import * as naval from './naval.js';
+import * as court from './court.js';
 
 interface SocketData {
   user: PublicUser;
@@ -223,6 +224,18 @@ export function createRealtime(httpServer: HttpServer) {
       }
     });
     void countryName;
+    playerAction('court:dismiss', (p: { id: unknown }) => diplo.addNews('Cambios en la corte', court.dismiss(user.id, p?.id), []), 'countries');
+    adminAction(socket, 'raffle:set', (p: { userId: unknown; joined: unknown }) => world.raffleSet(p?.userId, p?.joined), 'meta');
+    socket.on('square:history', (ack) => typeof ack === 'function' && ack({ ok: true, data: court.squareHistory() }));
+    socket.on('square:post', (p, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      try {
+        io.emit('square:message', court.postSquare(user.id, p?.kind, p?.text));
+        reply({ ok: true });
+      } catch (err) {
+        reply({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' });
+      }
+    });
     playerAction('press:publish', (p: { kind: unknown; text: unknown }) => events.publishPress(user.id, p?.kind, p?.text), 'countries');
     playerAction('laws:set', (p: unknown) => events.setLaws(user.id, p), 'both');
     socket.on('gazette:years', (ack) => typeof ack === 'function' && ack({ ok: true, data: turns.gazetteYears() }));

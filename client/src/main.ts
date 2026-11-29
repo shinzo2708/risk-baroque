@@ -12,6 +12,8 @@ import { mountKingdomPanel } from './kingdomPanel';
 import { animateAvatar } from './avatar';
 import { mountMusicButton } from './music';
 import { mountMusicDirector } from './musicDirector';
+import { mountYearBadge } from './yearBadge';
+import { mountTurnFlow } from './turnFlow';
 import './style.css';
 
 const game = new Phaser.Game({
@@ -140,6 +142,8 @@ function renderLobby(me: PublicUser) {
   };
   world.on((e) => (e.type === 'countries' || e.type === 'snapshot') && renderUsers());
   mountMusicDirector(world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
+  mountYearBadge(world);
+  mountTurnFlow(socket, world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   const kingdom = mountKingdomPanel(document.getElementById('kingdom')!, socket, me, world, () => onlineList);
   socket.on('lobby:users', (users) => {
     onlineList = users;

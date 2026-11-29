@@ -267,3 +267,68 @@ ul.dp-list small.bad { color: #ff8a7a; }
 .naval-scene canvas { width: 100%; max-width: 960px; aspect-ratio: 2 / 1; image-rendering: pixelated; border: 3px solid #000; }
 .naval-scene .row { width: 100%; justify-content: space-between; align-items: center; }
 .gazette .gz-scene { background: #2e4f66 !important; color: #efe4c8 !important; border: 2px solid #2a1f16 !important; margin-top: 4px; }
+
+/* --- Año, cinemáticas, consejo, plaza y panel del admin --- */
+.year-badge { position: fixed; top: 10px; left: 12px; z-index: 30; display: flex; flex-direction: column; gap: 1px; background: var(--panel); border: 3px solid var(--edge); box-shadow: 0 0 0 3px #000, 4px 4px 0 #000; padding: 5px 12px; color: var(--ink); pointer-events: auto; }
+.year-badge b { font-family: 'IM Fell English SC', Georgia, serif; color: var(--gold); font-size: 18px; letter-spacing: 1px; font-weight: normal; }
+.year-badge small { font-size: 11px; opacity: .85; }
+.hud-left { top: 74px !important; max-height: calc(100% - 130px) !important; }
+.turn-bar { max-width: calc(100% - 600px) !important; }
+.tb-menu { position: relative; }
+.tb-dropdown { position: absolute; top: 100%; right: 0; display: flex; flex-direction: column; gap: 2px; background: var(--panel); border: 2px solid #000; padding: 4px; z-index: 5; min-width: 240px; }
+#hud .tb-dropdown button { text-align: left; }
+.admin-block > summary { cursor: pointer; color: var(--gold); padding: 4px 0; }
+.council-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+#hud .councillor { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; }
+.councillor canvas.avatar { width: 40px; height: 40px; }
+.councillor small { font-size: 9px; }
+.councillor .bar { width: 100%; height: 4px; }
+.councillor-audience { width: min(640px, 100%) !important; }
+.ca-body { display: flex; gap: 14px; align-items: flex-start; }
+.ca-body canvas.avatar.big { width: 192px; height: 192px; flex: none; }
+.ca-text { display: flex; flex-direction: column; gap: 6px; }
+.ca-name { color: var(--gold); font-size: 16px; }
+.ca-lines p { margin: 4px 0; font-style: italic; line-height: 1.45; }
+.square { width: min(760px, 100%) !important; }
+.sq-feed { height: 46vh; overflow: auto; background: #1b120b; border: 2px solid #000; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.sq-item { border-left: 3px solid var(--edge); padding-left: 8px; }
+.sq-item.kind-proclamation { border-color: var(--gold); }
+.sq-item.kind-challenge { border-color: #c8102e; }
+.sq-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.sq-head b { color: var(--gold); }
+.sq-kind-tag { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; opacity: .7; }
+.sq-item p { margin: 4px 0 0; white-space: pre-wrap; line-height: 1.4; }
+.sq-write { display: grid; grid-template-columns: 130px 1fr auto; gap: 6px; align-items: start; }
+.admin-players { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 6px; }
+.ap-head { display: flex; justify-content: space-between; align-items: center; }
+.ap-list { list-style: none; margin: 0; padding: 0; max-height: 34vh; overflow: auto; display: flex; flex-direction: column; gap: 3px; }
+.ap-list li { display: grid; grid-template-columns: 32px 1fr auto auto; gap: 6px; align-items: center; border-bottom: 1px dashed var(--edge); padding: 3px 0; font-size: 12px; }
+.ap-who { display: flex; flex-direction: column; min-width: 0; }
+.ap-who small { opacity: .7; }
+.ap-list select { font: inherit; font-size: 11px; max-width: 150px; background: #1b120b; color: var(--ink); border: 2px solid #000; }
+.ap-list label.check { display: flex; align-items: center; gap: 4px; font-size: 11px; }
+/* Cinemáticas */
+.cine { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: opacity .45s; }
+.cine.out { opacity: 0; }
+.cine-curtain { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.cine-scroll { position: relative; background: #efe4c8; color: #2a1f16; border: 4px solid #4a3a2a; box-shadow: 0 0 0 4px #000, 10px 10px 0 #000; padding: 28px 56px; text-align: center; animation: cine-unroll 1.4s ease-out both; font-family: Georgia, serif; }
+.cine-year { font-family: 'IM Fell English SC', Georgia, serif; font-size: clamp(36px, 7vw, 72px); letter-spacing: 3px; margin: 6px 0; }
+.cine-small { font-style: italic; font-size: 15px; opacity: .8; }
+.cine-hint { margin-top: 14px; font-size: 11px; opacity: .5; }
+@keyframes cine-unroll { 0% { clip-path: inset(0 0 100% 0); transform: translateY(-30px); } 100% { clip-path: inset(0 0 0 0); transform: none; } }
+.cine.decision { background: rgba(15,10,6,0.78); cursor: default; }
+.cine-parchment { background: #efe4c8; color: #2a1f16; border: 4px solid #4a3a2a; box-shadow: 0 0 0 4px #000, 10px 10px 0 #000; padding: 20px 28px; width: min(620px, 94vw); max-height: 92vh; overflow: auto; text-align: center; animation: cine-unroll .9s ease-out both; font-family: Georgia, serif; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.cine-parchment h2 { font-family: 'IM Fell English SC', Georgia, serif; font-weight: normal; font-size: 30px; margin: 0; }
+.cine-art { width: 256px; height: 160px; image-rendering: pixelated; border: 3px solid #4a3a2a; }
+.cine-text { min-height: 3.5em; font-size: 16px; line-height: 1.5; margin: 0; }
+.cine-options { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.cine-option { font: inherit; text-align: left; background: #d8c9a0; color: #2a1f16; border: 3px solid #4a3a2a; box-shadow: 3px 3px 0 #000; padding: 10px 14px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
+.cine-option:hover { background: #e9ddb8; }
+.cine-option b { font-size: 16px; }
+.cine-option small { font-size: 12px; opacity: .75; }
+.cine-later { font: inherit; font-size: 12px; background: none; border: none; color: #6d5a44; text-decoration: underline; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .cine-scroll, .cine-parchment { animation: none; } }
+.council-row { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 3px !important; }
+#hud .councillor { padding: 2px !important; min-width: 0; }
+.councillor canvas.avatar { width: 100% !important; height: auto !important; aspect-ratio: 1; }
+.councillor small { font-size: 8px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }

@@ -115,6 +115,18 @@ La partida empieza en el año **1600** cuando el admin marca *Partida empezada*.
 - **Vejez y sucesión:** los reyes y su familia cumplen años; con consorte pueden nacer herederos. A partir de los 45 años crece el riesgo de morir. Le sucede el heredero mayor (con regencia si es menor de edad) y el jugador sigue con él. Sin herederos gobierna un regente y el reino se inquieta.
 - Cada año se guarda una copia del mundo (tabla `world_history`) y la Gaceta (tabla `gazettes`). Al empezar una partida nueva se borran las de la anterior.
 
+### Corte, plaza y cinemáticas
+
+- **Arriba a la izquierda** está siempre el año ("Año de Gracia 1603"), con cuántos reyes están listos y el plazo que queda.
+- **Barra de arriba:** ⚔ Ejércitos, ✉ Diplomacia, 🗣 Plaza, 📰 Gaceta, ⚙ Gobierno (un menú con sucesos, leyes, imprenta, economía y astilleros) y *Pasar el año*. Lo administrativo va en el menú; delante quedan el rey, su consejo, el mapa y las cartas. Los *Ajustes del reino* (nombre, capital, cultura, religión, color y bandera) van plegados en el panel del rey.
+- **Consejo real:** cada rey tiene canciller, mariscal, tesorero, obispo y maestro espía. Cada uno tiene retrato, rasgos, edad, habilidad, lealtad y una ambición. Haciendo clic en uno, el rey le concede audiencia y el consejero le aconseja según cómo va el reino: el oro, los ejércitos propios y ajenos, las relaciones, la fe y el contento, y lo que se rumorea de otras cortes. El rey puede destituirlo y entra otro. Ya funciona:
+  - el tesorero leal suma oro;
+  - el mariscal leal da moral;
+  - un consejero con la lealtad por debajo de 20 puede huir con parte del tesoro, y sale en la Gaceta.
+- **Plaza Mayor:** chat público en el que los reyes hablan firmando con su título y su bandera, con discursos, proclamas o retos. Lo leen todos los reinos.
+- **Al pasar el año**, a cada jugador conectado le sale una cinemática: un telón granate que se abre, campanas y un pergamino con "Año de Gracia N". Se salta con un clic. Después se abre sola la Gaceta y, al cerrarla, los sucesos del año aparecen uno a uno en el centro: un pergamino con su ilustración en pixel art y botones grandes. "Decidir más tarde" los deja en ⚙ Gobierno. Al entrar en la web, si hay una Gaceta sin leer, se abre sola.
+- **Sorteo sin que estén conectados:** en la sala, el admin ve a todos los jugadores registrados con su avatar, su nombre de Discord y su @usuario. Puede apuntarlos o quitarlos del sorteo, sortear y asignar o quitar reinos aunque nadie esté en la web. Cada jugador ve su reino al entrar.
+
 ### Lo naval
 
 - **Zonas marítimas:** el agua se divide sola en zonas con nombre (Golfo de…, Mar de las Sirenas, Océano Tenebroso…), con bordes discontinuos en el mapa. Las flotas saltan de una zona a otra vecina cada año. Las zonas sin costa son alta mar: allí hay más tormentas y las galeras rinden menos.

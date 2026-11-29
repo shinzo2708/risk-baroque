@@ -183,6 +183,8 @@ export interface Country {
   ruler: Ruler | null;
   /** Leyes del reino (impuestos, reclutamiento, religión). */
   laws?: Laws;
+  /** Consejo real, prestigio y apodo del rey. */
+  court?: import('./court').Court;
 }
 
 export interface WorldMeta {

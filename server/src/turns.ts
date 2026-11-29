@@ -36,6 +36,7 @@ import { buildGazette, type YearLog } from './gazette.js';
 import { generateEvents, resolveEvents, takePress } from './events.js';
 import { canAttack, resolveDiplomacy, takeNews } from './diplomacy.js';
 import { resetNaval, resolveNavalMoves, resolveNavalYear, validateNaval } from './naval.js';
+import { applyCouncilBonuses, clearSquare, resolveCourt } from './court.js';
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS gazettes (year INTEGER PRIMARY KEY, data TEXT NOT NULL);
@@ -394,7 +395,8 @@ export function resolveYear(): TurnSummary {
   }
 
   // 5b) Diplomacia: tributos, viajes del rey, capturas, familia y sucesión.
-  log.diplo = [...takeNews(), ...resolveDiplomacy(rand)];
+  applyCouncilBonuses();
+  log.diplo = [...takeNews(), ...resolveDiplomacy(rand), ...resolveCourt()];
   log.naval = [...nav.logs, ...resolveNavalYear(rand, nav.blockaded)];
 
   // 6) Provincias: población, contento, revueltas.
@@ -486,6 +488,7 @@ export function resetTurns() {
   }
   st.data.armies = [];
   resetNaval();
+  clearSquare();
   (st.data as { diplomacy?: unknown }).diplomacy = { treaties: [], proposals: [], relations: {} };
   st.data.turn = { year: START_YEAR, ready: [], deadline: null, deadlineMinutes: st.data.turn?.deadlineMinutes ?? 0 };
   st.data.orders = {};

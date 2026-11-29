@@ -2,6 +2,7 @@ import { capitalMoveCost, CHANGE_COSTS, COUNTRY_COLORS, CULTURES, MAP_W, provinc
 import { animateAvatar } from './avatar';
 import { openRulerEditor } from './rulerEditor';
 import { TurnPanel } from './turnPanel';
+import { councilBlock } from './council';
 import type { MapController, MapScene } from './scenes/MapScene';
 import type { WorldModel } from './world';
 import { esc, request, type GameSocket } from './net';
@@ -216,7 +217,7 @@ export class WorldViewer implements MapController {
     const L = this.left;
     this.stopAvatar?.();
     this.stopAvatar = null;
-    L.innerHTML = '<div class="hud-title">MAPA DEL MUNDO</div>';
+    L.innerHTML = '';
     if (!c) {
       L.insertAdjacentHTML('beforeend', '<p class="hint">Todavía no tienes país. El admin te lo asignará.</p>');
     } else {
@@ -256,12 +257,14 @@ export class WorldViewer implements MapController {
         kt.append(kn, document.createElement('br'), ks, document.createElement('br'), kb);
         king.append(cv, kt);
         L.append(king);
+        L.append(councilBlock(this.socket, this.world, c, (m, e) => this.notify(m, e)));
       }
 
       const started = w.meta.started;
-      const form = document.createElement('div');
-      form.className = 'king-form';
+      const form = document.createElement('details');
+      form.className = 'king-form admin-block';
       form.innerHTML = `
+        <summary title="Nombre, capital, cultura, religión, color y bandera">⚙ Ajustes del reino</summary>
         <label>Nombre del reino <input id="k-name" maxlength="40" value="${esc(c.name)}"></label>
         <label>Capital <select id="k-capital">
           ${c.capital === null ? '<option value="">— Elige tu capital</option>' : ''}
@@ -303,23 +306,6 @@ export class WorldViewer implements MapController {
       );
     }
 
-    const list = document.createElement('ul');
-    list.className = 'countries readonly';
-    for (const k of w.countries.values()) {
-      const li = document.createElement('li');
-      if (k.id === c?.id) li.className = 'on';
-      li.append(flagCanvas(k.flag, 1, 'flag mini'));
-      const sw = document.createElement('i');
-      sw.style.background = k.color;
-      const name = document.createElement('span');
-      name.textContent = k.name;
-      li.append(sw, name);
-      list.append(li);
-    }
-    if (w.countries.size) {
-      L.insertAdjacentHTML('beforeend', '<div class="hud-label">Reinos</div>');
-      L.append(list);
-    }
     const back = document.createElement('button');
     back.className = 'exit';
     back.textContent = 'Volver a la sala';

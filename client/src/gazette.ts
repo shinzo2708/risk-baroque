@@ -17,8 +17,19 @@ const KIND_LABEL: Record<string, string> = {
   chronicle: 'Crónica',
 };
 
-/** Ventana con la Gaceta del año (la última, o la que se elija). */
-export async function openGazette(socket: GameSocket, year?: number) {
+/** Último año de la Gaceta que este navegador ha leído. */
+export function gazetteReadYear(): number {
+  try {
+    return Number(localStorage.getItem('rb-gz-read')) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Ventana con la Gaceta del año (la última, o la que se elija). La promesa se cumple al cerrarla. */
+export async function openGazette(socket: GameSocket, year?: number): Promise<void> {
+  let resolveClosed: () => void = () => {};
+  const closed = new Promise<void>((r) => (resolveClosed = r));
   const overlay = document.createElement('div');
   overlay.className = 'modal';
   overlay.innerHTML = `<div class="modal-box gazette" role="dialog" aria-label="La Gaceta"><p class="hint">Cargando la Gaceta…</p></div>`;
@@ -28,6 +39,7 @@ export async function openGazette(socket: GameSocket, year?: number) {
   const close = () => {
     music.popOverlay('gaceta');
     overlay.remove();
+    resolveClosed();
   };
   overlay.addEventListener('click', (e) => e.target === overlay && close());
   overlay.addEventListener('keydown', (e) => e.key === 'Escape' && close());
@@ -55,6 +67,11 @@ export async function openGazette(socket: GameSocket, year?: number) {
       cols.innerHTML = '<p class="hint">La primera Gaceta sale al terminar el primer año de partida.</p>';
       return;
     }
+    try {
+      if (g.year > gazetteReadYear()) localStorage.setItem('rb-gz-read', String(g.year));
+    } catch {
+      /* */
+    }
     for (const a of g.articles) {
       const art = document.createElement('article');
       art.className = `gz-art kind-${a.kind}`;
@@ -80,4 +97,5 @@ export async function openGazette(socket: GameSocket, year?: number) {
     }
   };
   await render(year);
+  return closed;
 }

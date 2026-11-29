@@ -81,25 +81,15 @@ export function mountKingdomPanel(box: HTMLElement, socket: GameSocket, me: Publ
       box.append(p);
     }
 
-    // Lista de apuntados y botón de sortear (admin).
-    if (!started && (world.meta.raffle.length || me.role === 'admin')) {
+    // Jugadores (no admin): cuántos hay apuntados.
+    if (!started && me.role !== 'admin' && world.meta.raffle.length) {
       const list = document.createElement('div');
       list.className = 'raffle-list';
-      list.textContent = world.meta.raffle.length
-        ? `Apuntados (${world.meta.raffle.length}): ${world.meta.raffle.map(nameOf).join(', ')}`
-        : 'Nadie apuntado al sorteo todavía.';
+      list.textContent = `Apuntados al sorteo: ${world.meta.raffle.length}`;
       box.append(list);
     }
-    if (me.role === 'admin' && !started) {
-      const err = document.createElement('div');
-      err.className = 'status';
-      const btn = document.createElement('button');
-      btn.className = 'btn gold small';
-      btn.textContent = `Sortear países (${free.length} libres)`;
-      btn.disabled = !world.meta.raffle.length || !free.length;
-      btn.addEventListener('click', () => act('raffle:draw', err));
-      box.append(btn, err);
-    }
+    // Admin: todos los usuarios registrados con su cuenta de Discord, aunque no estén conectados.
+    if (me.role === 'admin') box.append(adminPlayers());
     if (lastResult.length) {
       const res = document.createElement('ul');
       res.className = 'raffle-result';
@@ -111,6 +101,97 @@ export function mountKingdomPanel(box: HTMLElement, socket: GameSocket, me: Publ
       box.append(res);
     }
   };
+
+  /** Panel del admin: apuntar/quitar del sorteo, sortear y asignar o quitar países a cualquiera. */
+  let allUsers: PublicUser[] = [];
+  let usersLoaded = false;
+  const loadUsers = async () => {
+    try {
+      allUsers = await request<PublicUser[]>(socket, 'users:list');
+    } catch {
+      allUsers = [];
+    }
+    usersLoaded = true;
+    render();
+  };
+  function adminPlayers(): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.className = 'admin-players';
+    if (!usersLoaded) {
+      void loadUsers();
+      wrap.textContent = 'Cargando jugadores…';
+      return wrap;
+    }
+    const started = world.meta.started;
+    const free = [...world.countries.values()].filter((c) => !c.ownerId);
+    const err = document.createElement('div');
+    err.className = 'status';
+    const head = document.createElement('div');
+    head.className = 'ap-head';
+    head.innerHTML = `<b>Jugadores registrados (${allUsers.length})</b><button class="ap-reload" title="Volver a cargar la lista">↻</button>`;
+    head.querySelector('.ap-reload')!.addEventListener('click', () => void loadUsers());
+    wrap.append(head);
+    const ul = document.createElement('ul');
+    ul.className = 'ap-list';
+    for (const u of allUsers) {
+      const li = document.createElement('li');
+      const img = document.createElement(u.avatarUrl ? 'img' : 'span');
+      img.className = 'avatar';
+      if (u.avatarUrl) (img as HTMLImageElement).src = u.avatarUrl;
+      const who = document.createElement('div');
+      who.className = 'ap-who';
+      const n = document.createElement('b');
+      n.textContent = u.globalName || u.username;
+      const at = document.createElement('small');
+      at.textContent = `@${u.username}${u.role === 'admin' ? ' · admin' : ''}`;
+      who.append(n, at);
+      li.append(img, who);
+      const country = [...world.countries.values()].find((c) => c.ownerId === u.id);
+      if (!started) {
+        const lab = document.createElement('label');
+        lab.className = 'check';
+        lab.title = 'Apuntado al sorteo de países';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = world.meta.raffle.includes(u.id);
+        cb.disabled = !!country;
+        cb.addEventListener('change', async () => {
+          try {
+            await request(socket, 'raffle:set', { userId: u.id, joined: cb.checked });
+          } catch (e) {
+            err.textContent = (e as Error).message;
+          }
+        });
+        lab.append(cb, document.createTextNode(' Sorteo'));
+        li.append(lab);
+      }
+      const sel = document.createElement('select');
+      sel.title = 'Reino de este jugador';
+      sel.innerHTML = `<option value="">— Sin reino</option>${[...world.countries.values()].map((c) => `<option value="${c.id}" ${c.id === country?.id ? 'selected' : ''}>${c.name.replace(/[<>&"]/g, '')}${c.ownerId && c.ownerId !== u.id ? ' (ocupado)' : ''}</option>`).join('')}`;
+      sel.addEventListener('change', async () => {
+        try {
+          if (sel.value) await request(socket, 'country:update', { id: Number(sel.value), ownerId: u.id });
+          else if (country) await request(socket, 'country:update', { id: country.id, ownerId: null });
+        } catch (e) {
+          err.textContent = (e as Error).message;
+        }
+      });
+      li.append(sel);
+      ul.append(li);
+    }
+    if (!allUsers.length) ul.innerHTML = '<li class="hint">Nadie ha entrado todavía con Discord.</li>';
+    wrap.append(ul);
+    if (!started) {
+      const btn = document.createElement('button');
+      btn.className = 'btn gold small';
+      btn.textContent = `Sortear países entre los apuntados (${world.meta.raffle.length} apuntados, ${free.length} reinos libres)`;
+      btn.disabled = !world.meta.raffle.length || !free.length;
+      btn.addEventListener('click', () => act('raffle:draw', err));
+      wrap.append(btn);
+    }
+    wrap.append(err);
+    return wrap;
+  }
 
   socket.on('raffle:result', (r) => {
     lastResult = r.map((x) => `${x.userName} → ${x.countryName}`);

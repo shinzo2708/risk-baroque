@@ -14,6 +14,7 @@ export * from './turns';
 export * from './events';
 export * from './diplomacy';
 export * from './naval';
+export * from './court';
 
 export type Role = 'admin' | 'leader';
 
@@ -70,6 +71,8 @@ export interface ServerToClientEvents {
   'world:armies': (armies: Army[]) => void;
   'world:diplomacy': (d: DiplomacyState) => void;
   'world:naval': (n: NavalState) => void;
+  /** Mensaje nuevo en la plaza pública. */
+  'square:message': (m: import('./court').SquareMessage) => void;
   /** Mensaje privado entre reyes (solo les llega a los dos). */
   'chat:message': (m: ChatMessage) => void;
   /** Eventos, decisiones y votaciones del año en curso. */
@@ -138,6 +141,13 @@ export interface ClientToServerEvents {
   'king:travel': (p: { to: number }, ack: Ack) => void;
   /** Liberar a un rey preso. */
   'king:release': (p: { country: number }, ack: Ack) => void;
+  /** Consejo: destituir a un consejero (se nombra otro). */
+  'court:dismiss': (p: { id: number }, ack: Ack) => void;
+  /** Plaza pública: discurso, proclama o reto, firmado por el rey. */
+  'square:post': (p: { kind: 'speech' | 'proclamation' | 'challenge'; text: string }, ack: Ack) => void;
+  'square:history': (ack: Ack<import('./court').SquareMessage[]>) => void;
+  /** Admin: apuntar o borrar del sorteo a cualquier usuario registrado. */
+  'raffle:set': (p: { userId: string; joined: boolean }, ack: Ack) => void;
   /** El rey cambia una ley de su reino. */
   'laws:set': (p: Partial<Laws>, ack: Ack) => void;
   /** El rey paga por un comunicado (propaganda, 100 oro) o un rumor (150 oro) en la próxima Gaceta. */

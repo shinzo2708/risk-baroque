@@ -794,7 +794,7 @@ export class WorldEditor implements MapController {
       ${own.length ? '' : '<p class="hint">Asígnale provincias (capa Países) para poder elegir capital.</p>'}
       <label>Rey (jugador) <select id="ct-owner">
         <option value="">— Sin rey</option>
-        ${this.users.map((u) => `<option value="${esc(u.id)}" ${u.id === c.ownerId ? 'selected' : ''}>${esc(u.globalName || u.username)}${u.role === 'admin' ? ' (admin)' : ''}</option>`).join('')}
+        ${this.users.map((u) => `<option value="${esc(u.id)}" ${u.id === c.ownerId ? 'selected' : ''}>${esc(u.globalName || u.username)} (@${esc(u.username)})${u.role === 'admin' ? ' · admin' : ''}</option>`).join('')}
       </select></label>
       ${c.ruler ? `<button id="ct-ruler">Ver o corregir al rey (${esc(c.ruler.title)} ${esc(c.ruler.name)})</button>` : ''}
       <p class="hint">La bandera, la capital, la cultura, la religión y el rey los elige el jugador desde "Ver mapa" o la sala. Aquí puedes corregirlos.</p>

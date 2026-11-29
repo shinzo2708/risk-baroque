@@ -24,6 +24,7 @@ import { esc, request, type GameSocket } from './net';
 import { openGazette } from './gazette';
 import { openDecisions, pendingDecisions } from './decisions';
 import { openDiplomacy, pendingProposals } from './diplomacyPanel';
+import { openSquare } from './square';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('es-ES');
 
@@ -64,7 +65,7 @@ export class TurnPanel {
     this.panel.className = 'hud-panel hud-orders';
     this.panel.hidden = true;
     root.append(this.bar, this.panel);
-    this.timer = window.setInterval(() => this.renderBar(), 1000);
+    this.timer = 0;
     this.unsub = world.on((e) => {
       if (e.type === 'turn' || e.type === 'meta' || e.type === 'countries' || e.type === 'events' || e.type === 'diplomacy') this.renderBar();
       if (e.type === 'resolved') {
@@ -214,21 +215,37 @@ export class TurnPanel {
       const s = Math.max(0, Math.round((t.deadline - Date.now()) / 1000));
       left = ` · quedan ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     }
-    if (!w.meta.started) {
-      this.bar.innerHTML = `<span class="tb-year">Preparación</span><span class="tb-info">La partida aún no ha empezado</span><button class="tb-gazette">Gaceta</button>`;
-    } else {
-      this.bar.innerHTML = `
-        <span class="tb-year">Año ${t.year}</span>
-        <span class="tb-info">${t.ready.length}/${kings.length} reyes listos${left}</span>
-        ${mine !== null ? `<button class="tb-orders ${this.open ? 'on' : ''}">Órdenes${this.orders.recruit.length + this.orders.moves.length + this.orders.disband.length ? ` (${this.orders.recruit.length + this.orders.moves.length + this.orders.disband.length})` : ''}</button>
-        <button class="tb-decisions ${pendingDecisions(w, mine) ? 'armed' : ''}">Decisiones${pendingDecisions(w, mine) ? ` (${pendingDecisions(w, mine)})` : ''}</button>
-        <button class="tb-diplo ${pendingProposals(w, mine) ? 'armed' : ''}">Diplomacia${pendingProposals(w, mine) ? ` (${pendingProposals(w, mine)})` : ''}</button>
-        <button class="tb-ready ${ready ? 'on' : ''}">${ready ? 'Listo ✓' : 'Pasar el año'}</button>` : ''}
-        <button class="tb-gazette">Gaceta</button>`;
-    }
+    void kings;
+    void left;
+    const nOrders = this.orders.recruit.length + this.orders.moves.length + this.orders.disband.length + (this.orders.fleetMoves?.length ?? 0) + (this.orders.ships?.length ?? 0) + (this.orders.embark?.length ?? 0) + (this.orders.land?.length ?? 0);
+    const nDec = pendingDecisions(w, mine);
+    const nProp = pendingProposals(w, mine);
+    const started = w.meta.started;
+    this.bar.innerHTML = `
+      ${mine !== null && started ? `<button class="tb-orders ${this.open ? 'on' : ''}" title="Tus ejércitos y flotas: reclutar, marchar, navegar">⚔ Ejércitos${nOrders ? ` (${nOrders})` : ''}</button>
+      <button class="tb-diplo ${nProp ? 'armed' : ''}" title="Cartas privadas, pactos, bodas y festivales con otros reyes">✉ Diplomacia${nProp ? ` (${nProp})` : ''}</button>` : ''}
+      <button class="tb-square" title="La plaza pública: discursos, proclamas y retos ante todos los reinos">🗣 Plaza</button>
+      <button class="tb-gazette" title="El periódico de todos los reinos">📰 Gaceta</button>
+      ${mine !== null && started ? `<span class="tb-menu">
+        <button class="tb-admin ${nDec ? 'armed' : ''}" title="Sucesos del año, leyes, imprenta y economía">⚙ Gobierno${nDec ? ` (${nDec})` : ''} ▾</button>
+        <span class="tb-dropdown" hidden>
+          <button class="tb-dec">Sucesos y decisiones del año</button>
+          <button class="tb-laws">Leyes, impuestos e imprenta</button>
+          <button class="tb-eco">Economía, reclutas y astilleros</button>
+        </span>
+      </span>
+      <button class="tb-ready ${ready ? 'on' : ''}" title="Cuando todos los reyes estén listos, pasa el año">${ready ? 'Listo ✓' : 'Pasar el año ⏳'}</button>` : ''}`;
     this.bar.querySelector('.tb-gazette')!.addEventListener('click', () => openGazette(this.socket));
     this.bar.querySelector('.tb-diplo')?.addEventListener('click', () => mine !== null && openDiplomacy(this.socket, this.world, mine));
-    this.bar.querySelector('.tb-decisions')?.addEventListener('click', () => openDecisions(this.socket, this.world, this.myCountryId()));
+    this.bar.querySelector('.tb-square')!.addEventListener('click', () => openSquare(this.socket, mine !== null));
+    const dd = this.bar.querySelector<HTMLElement>('.tb-dropdown');
+    this.bar.querySelector('.tb-admin')?.addEventListener('click', () => dd && (dd.hidden = !dd.hidden));
+    this.bar.querySelector('.tb-dec')?.addEventListener('click', () => openDecisions(this.socket, this.world, this.myCountryId()));
+    this.bar.querySelector('.tb-laws')?.addEventListener('click', () => openDecisions(this.socket, this.world, this.myCountryId()));
+    this.bar.querySelector('.tb-eco')?.addEventListener('click', () => {
+      this.toggle(true);
+      this.renderBar();
+    });
     this.bar.querySelector('.tb-orders')?.addEventListener('click', () => {
       this.toggle();
       this.renderBar();

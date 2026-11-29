@@ -139,6 +139,7 @@ function upgradeCountry(c: Partial<Country> & { id: number; name: string; color:
     capitalPenaltyTurns: typeof c.capitalPenaltyTurns === 'number' ? c.capitalPenaltyTurns : 0,
     ruler: c.ruler ?? null,
     ...(c.laws ? { laws: c.laws } : {}),
+    ...(c.court ? { court: c.court } : {}),
   };
 }
 
@@ -423,6 +424,16 @@ export function raffleJoin(userId: string) {
   if (meta.started) throw new WorldError('La partida ya ha empezado.');
   if ([...countries.values()].some((c) => c.ownerId === userId)) throw new WorldError('Ya tienes un país.');
   if (!meta.raffle.includes(userId)) meta.raffle.push(userId);
+  scheduleSave();
+}
+
+/** Admin: apuntar o borrar del sorteo a cualquier usuario registrado (aunque no esté conectado). */
+export function raffleSet(userId: unknown, joined: unknown) {
+  if (typeof userId !== 'string' || !getUser(userId)) throw new WorldError('Ese usuario no existe.');
+  if (joined === true) {
+    if (meta.started) throw new WorldError('La partida ya ha empezado.');
+    if (!meta.raffle.includes(userId)) meta.raffle.push(userId);
+  } else meta.raffle = meta.raffle.filter((u) => u !== userId);
   scheduleSave();
 }
 
