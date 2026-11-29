@@ -72,7 +72,7 @@ export function buildRealmContext(c: Country): RealmContext {
     dynasty: l.dynasty,
     focus: l.focus,
     history: l.history,
-    namedWars: [...new Set((l.history.match(/la Guerra de [^,.;]+/g) ?? []).map((w) => w.replace(/s+contras.*$/, '')))],
+    namedWars: [...new Set((l.history.match(/la Guerra de [^,.;]+/g) ?? []).map((w) => w.replace(/\s+contra\s.*$/, '')))],
     rivals: l.rivals.filter((id) => s.countries.has(id)).map((id) => ({ id, name: cname(id) })),
     friends: l.friends.filter((id) => s.countries.has(id)).map((id) => ({ id, name: cname(id) })),
     council,
