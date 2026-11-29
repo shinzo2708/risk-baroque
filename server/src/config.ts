@@ -40,5 +40,5 @@ export const config = {
     return s;
   })(),
   databasePath: path.resolve(ROOT_DIR, process.env.DATABASE_PATH?.trim() || 'data/risk-baroque.db'),
-  clientDist: path.join(ROOT_DIR, 'client', 'dist'),
+  clientDist: process.env.CLIENT_DIST || path.join(ROOT_DIR, 'client', 'dist'),
 };

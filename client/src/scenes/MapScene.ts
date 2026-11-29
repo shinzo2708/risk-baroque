@@ -146,6 +146,7 @@ export class MapScene extends Phaser.Scene {
   private routeLabels: Phaser.GameObjects.Text[] = [];
   private details!: Phaser.GameObjects.Graphics;
   private caravans: Phaser.GameObjects.Container[] = [];
+  private tokenScale = 1;
   private detail: MapDetail | null = null;
   private overlayImgs: Phaser.GameObjects.Image[] = [];
   private weatherFx: WeatherFx | null = null;
@@ -318,8 +319,9 @@ export class MapScene extends Phaser.Scene {
       perProvince.set(a.province, k + 1);
       // Varios ejércitos en la misma provincia se ponen en filas de tres, sin
       // taparse entre sí ni con la ciudad, para poder pulsarlos y arrastrarlos.
-      const x = (area.anchor % MAP_W) * T - 20 - (k % 3) * 24;
-      const y = Math.floor(area.anchor / MAP_W) * T + 8 + Math.floor(k / 3) * 30;
+      const ts = this.tokenScale;
+      const x = (area.anchor % MAP_W) * T - 20 * ts - (k % 3) * 34 * ts;
+      const y = Math.floor(area.anchor / MAP_W) * T + 8 * ts + Math.floor(k / 3) * 34 * ts;
       const color = Phaser.Display.Color.HexStringToColor(w.countries.get(a.countryId)?.color ?? '#7a1f2b').color;
       const men = armySize(a.units);
       const label = (a.approx ? '~' : '') + (men >= 1000 ? (men / 1000).toFixed(1).replace('.0', '') + 'k' : String(men));
@@ -367,6 +369,7 @@ export class MapScene extends Phaser.Scene {
           if (cell && Math.hypot(p.upX - p.downX, p.upY - p.downY) > 8) this.ctrl.onArmyDrop?.(a.id, cell.cell);
         });
       }
+      c.setScale(this.tokenScale);
       this.armyTokens.push(c);
     }
     for (const t of this.fleetTokens) t.destroy();
@@ -400,6 +403,7 @@ export class MapScene extends Phaser.Scene {
         this.ctrl.onFleetClick?.(f.id);
       });
       this.tweens.add({ targets: c, y: y - 2, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 1000 });
+      c.setScale(this.tokenScale);
       this.fleetTokens.push(c);
     }
     this.refreshOrders();
@@ -440,15 +444,16 @@ export class MapScene extends Phaser.Scene {
         for (let i = 1; i < pts.length; i++) {
           const [x1, y1] = pts[i - 1], [x2, y2] = pts[i];
           const len = Math.hypot(x2 - x1, y2 - y1);
-          for (let d = 0; d < len; d += 9) {
+          const ts = this.tokenScale;
+          for (let d = 0; d < len; d += 9 * ts) {
             const px = x1 + ((x2 - x1) * d) / len, py = y1 + ((y2 - y1) * d) / len;
-            g.fillStyle(0x2a1f16, 0.9).fillRect(px - 3, py - 3, 6, 6);
-            g.fillStyle(color, 1).fillRect(px - 2, py - 2, 4, 4);
+            g.fillStyle(0x2a1f16, 0.9).fillRect(px - 3 * ts, py - 3 * ts, 6 * ts, 6 * ts);
+            g.fillStyle(color, 1).fillRect(px - 2 * ts, py - 2 * ts, 4 * ts, 4 * ts);
           }
-          g.fillStyle(color, 1).fillCircle(x2, y2, i === pts.length - 1 ? 5 : 3);
+          g.fillStyle(color, 1).fillCircle(x2, y2, (i === pts.length - 1 ? 5 : 3) * ts);
         }
         const [ex, ey] = pts[pts.length - 1];
-        const txt = this.add.text(ex, ey - 10, r.years <= 1 ? 'este año' : `${r.years} años`, { fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#fff1a8', stroke: '#2a1f16', strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(12);
+        const txt = this.add.text(ex, ey - 10, r.years <= 1 ? 'este año' : `${r.years} años`, { fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#fff1a8', stroke: '#2a1f16', strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(12).setScale(this.tokenScale);
         this.routeLabels.push(txt);
       }
     }
@@ -654,6 +659,12 @@ export class MapScene extends Phaser.Scene {
     const oa = this.mode === 'political' && z >= DETAIL_ZOOM ? 0.55 : 1;
     if (this.overlayImgs[0] && this.overlayImgs[0].alpha !== oa) for (const im of this.overlayImgs) im.setAlpha(oa);
     for (const c of this.caravans) c.setVisible(z >= 1.1);
+    // Con el mapa alejado, los estandartes y los barcos crecen para que se vean y se puedan arrastrar.
+    const tokenScale = Math.max(1, 0.8 / z);
+    if (Math.abs(tokenScale - this.tokenScale) / this.tokenScale > 0.15) {
+      this.tokenScale = tokenScale;
+      this.drawArmies();
+    }
     // Los rótulos se recolocan cuando cambia el zoom.
     if (this.cameras.main.zoom !== this.layoutZoom && (this.labels.length || this.provinceLabels.length || this.seaLabels.length)) this.layoutLabels();
     for (const k of this.dirtyT) this.ttex[k].refresh();
