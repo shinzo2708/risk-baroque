@@ -143,7 +143,7 @@ export function replyToOutput(r: Reply, input: AnalysisInput): AnalysisOutput {
     .map((x) => ({ ...x, d: named.has(x.c!.id) ? x.d : clamp(x.d, 10) }));
   if (rels.length) e.relations = rels.slice(0, 6).map((x) => ({ country: x.c!.id, delta: x.d }));
   const war = byName(ef.declareWarOn);
-  if (war && named.has(war.id) && says(/guerra|invad|atac|conquist|marchar contra/)) e.declareWar = war.id;
+  if (war && named.has(war.id) && says(/guerra|invad|atac|conquist|marchw* contra|contra el |contra la |contra los /)) e.declareWar = war.id;
   const peace = byName(ef.makePeaceWith);
   if (peace && says(/paz|tregua|armisticio|rendicion/)) e.makePeace = peace.id;
   const laws: MasterEffects['laws'] = {};
@@ -154,6 +154,9 @@ export function replyToOutput(r: Reply, input: AnalysisInput): AnalysisOutput {
   if (Object.keys(laws).length) e.laws = laws;
   if (ef.warEconomy !== 'sin cambios' && says(/economia de guerra|forja|fundicion|arsenal|desmoviliz|economia de paz/)) e.warEconomy = ef.warEconomy === 'guerra';
   if (ef.mercenary && ef.mercenary.men > 0 && says(/mercenari|condotier|a sueldo|soldados de fortuna|compania libre/)) e.mercenary = { captain: ef.mercenary.captain.slice(0, 60), name: ef.mercenary.company.slice(0, 60), men: men(ef.mercenary.men, Math.min(5000, troopCap)) || 100 };
+  // Si la unidad nueva repite las mismas tropas sueltas, no se cuentan dos veces.
+  if (ef.newUnit && ef.newUnit.men > 0 && e.troops) e.troops = e.troops.filter((t) => !(t.type === ef.newUnit!.type && Math.abs(t.amount - ef.newUnit!.men) <= 100));
+  if (e.troops && !e.troops.length) delete e.troops;
   if (ef.newUnit && ef.newUnit.men > 0 && says(/regimiento|tercio|unidad|batallon|compania|guardia|formar|crear un ejercito|nuevo ejercito/)) e.newArmy = { name: ef.newUnit.name.slice(0, 40), type: ef.newUnit.type, amount: men(ef.newUnit.men, troopCap) || 100 };
   return {
     intents: r.intents.slice(0, 10).map((i, k) => ({ id: `ia${k}`, label: i.label.slice(0, 60), words: [i.quote.slice(0, 80)] })),
