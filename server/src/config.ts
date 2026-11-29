@@ -26,7 +26,9 @@ export const config = {
   discord: {
     clientId: required('DISCORD_CLIENT_ID'),
     clientSecret: required('DISCORD_CLIENT_SECRET'),
-    redirectUri: `${publicUrl}/auth/discord/callback`,
+    // Con DISCORD_REDIRECT_URI se usa una dirección fija (la página de GitHub Pages,
+    // que reenvía al túnel del día); si no, la del propio servidor.
+    redirectUri: process.env.DISCORD_REDIRECT_URI?.trim() || `${publicUrl}/auth/discord/callback`,
   },
   adminDiscordId: required('ADMIN_DISCORD_ID'),
   sessionSecret: (() => {

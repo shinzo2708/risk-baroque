@@ -1,0 +1,486 @@
+// Motor de turnos: 1 turno = 1 año. Las órdenes de los reyes son secretas y
+// se resuelven todas a la vez al final del año (como en Diplomacy).
+import {
+  armySize,
+  armyStrength,
+  armyUpkeep,
+  emptyOrders,
+  emptyUnits,
+  GENERAL_TRAITS,
+  MAP_CELLS,
+  MAP_W,
+  provinceAreas,
+  provinceIncome,
+  recruitCost,
+  recruitLimit,
+  simulateProvinceTurn,
+  START_YEAR,
+  TERRAINS,
+  Terrain,
+  UNIT_BLOCK,
+  UNIT_TYPES,
+  EDGE_RIVER,
+  hasEdge,
+  edgeBetween,
+  isWater,
+  type Army,
+  type Gazette,
+  type Orders,
+  type TurnSummary,
+  type UnitType,
+} from '@risk/shared';
+import { db } from './db.js';
+import { WorldError, worldState } from './world.js';
+import { rng } from './worldgen.js';
+import { buildGazette, type YearLog } from './gazette.js';
+import { generateEvents, resolveEvents, takePress } from './events.js';
+import { canAttack, resolveDiplomacy, takeNews } from './diplomacy.js';
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS gazettes (year INTEGER PRIMARY KEY, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS world_history (year INTEGER PRIMARY KEY, data TEXT NOT NULL, saved_at INTEGER NOT NULL);
+`);
+
+// --- vecindad entre provincias (con ríos en la frontera) ---
+
+let adjCache: { key: string; adj: Map<number, Map<number, boolean>> } | null = null;
+
+/** Vecinas de cada provincia por tierra; el valor dice si la frontera cruza un río. */
+export function provinceAdjacency(): Map<number, Map<number, boolean>> {
+  const { provinceMap, terrain, edges } = worldState();
+  // Clave barata para saber si el mapa ha cambiado.
+  let h = 0;
+  for (let i = 0; i < MAP_CELLS; i += 7) h = (h * 31 + provinceMap[i] * 3 + terrain[i]) | 0;
+  const key = String(h);
+  if (adjCache?.key === key) return adjCache.adj;
+  const adj = new Map<number, Map<number, boolean>>();
+  const link = (a: number, b: number, river: boolean) => {
+    if (!adj.has(a)) adj.set(a, new Map());
+    const m = adj.get(a)!;
+    m.set(b, (m.get(b) ?? false) || river);
+  };
+  for (let i = 0; i < MAP_CELLS; i++) {
+    const p = provinceMap[i];
+    if (!p) continue;
+    for (const j of [i + 1, i + MAP_W]) {
+      if (j >= MAP_CELLS || (j === i + 1 && j % MAP_W === 0)) continue;
+      const q = provinceMap[j];
+      if (!q || q === p || isWater(terrain[j])) continue;
+      const e = edgeBetween(i, j);
+      const river = (e >= 0 && hasEdge(edges, EDGE_RIVER, e)) || terrain[i] === Terrain.River || terrain[j] === Terrain.River;
+      link(p, q, river);
+      link(q, p, river);
+    }
+  }
+  adjCache = { key, adj };
+  return adj;
+}
+
+// --- nombres de generales y ejércitos ---
+
+const G_NAMES = ['Gonzalo', 'Rodrigo', 'Íñigo', 'Beltrán', 'Álvaro', 'Fadrique', 'Sancho', 'Lope', 'Diego', 'Martín', 'Guzmán', 'Tello', 'Nuño', 'Pedro', 'Hernando', 'Ramiro', 'Bermudo', 'Leonor', 'Urraca', 'Catalina', 'Juana', 'Isabel', 'Elvira', 'Teresa'];
+const G_LAST = ['de Ávalos', 'Manrique', 'de Mendoza', 'Ponce', 'de Lara', 'Osorio', 'de Haro', 'Pimentel', 'Girón', 'de Toledo', 'Enríquez', 'de Castro', 'Fajardo', 'de Vega', 'Coloma', 'Spínola'];
+const ARMY_NAMES = ['Tercio', 'Hueste', 'Mesnada', 'Legión', 'Columna', 'Compañía'];
+const ORDINALS = ['Primera', 'Segunda', 'Tercera', 'Cuarta', 'Quinta', 'Sexta', 'Séptima', 'Octava', 'Novena', 'Décima'];
+
+function newGeneral(rand: () => number) {
+  const pick = <T>(a: readonly T[]) => a[Math.floor(rand() * a.length)];
+  return { name: `${pick(G_NAMES)} ${pick(G_LAST)}`, trait: pick(GENERAL_TRAITS).id };
+}
+
+function armyName(countryArmies: number, provinceName: string, rand: () => number) {
+  const kind = ARMY_NAMES[Math.floor(rand() * ARMY_NAMES.length)];
+  return `${kind} de ${provinceName}`.slice(0, 40) || `${ORDINALS[countryArmies % ORDINALS.length]} hueste`;
+}
+
+// --- órdenes ---
+
+function ownCountryOf(userId: string) {
+  const { countries } = worldState();
+  for (const c of countries.values()) if (c.ownerId === userId) return c;
+  return undefined;
+}
+
+export function getOrders(userId: string): Orders {
+  const c = ownCountryOf(userId);
+  if (!c) return emptyOrders();
+  return worldState().data.orders![c.id] ?? emptyOrders();
+}
+
+const intOk = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+
+/** Guarda las órdenes del rey para este año, validadas (se sustituyen las anteriores). */
+export function setOrders(userId: string, raw: unknown) {
+  const st = worldState();
+  if (!st.meta.started) throw new WorldError('La partida todavía no ha empezado.');
+  const c = ownCountryOf(userId);
+  if (!c) throw new WorldError('No tienes reino.');
+  const o = (raw ?? {}) as Partial<Orders>;
+  const armies = st.data.armies!.filter((a) => a.countryId === c.id);
+  const adj = provinceAdjacency();
+  const out: Orders = emptyOrders();
+
+  const recruitBy = new Map<number, number>();
+  let cost = 0;
+  for (const r of Array.isArray(o.recruit) ? o.recruit.slice(0, 40) : []) {
+    const prov = st.provinces.get(r?.province as number);
+    if (!prov || prov.countryId !== c.id) throw new WorldError('Solo puedes reclutar en tus provincias.');
+    if (!UNIT_TYPES.some((t) => t.id === r.type)) throw new WorldError('Tipo de tropa no válido.');
+    if (!intOk(r.amount, UNIT_BLOCK, 1_000_000) || r.amount % UNIT_BLOCK) throw new WorldError(`Se recluta de ${UNIT_BLOCK} en ${UNIT_BLOCK}.`);
+    const target = r.armyId === null || r.armyId === undefined ? null : armies.find((a) => a.id === r.armyId);
+    if (r.armyId != null && (!target || target.province !== prov.id)) throw new WorldError('Las tropas solo se unen a un ejército que esté en esa provincia.');
+    const total = (recruitBy.get(prov.id) ?? 0) + r.amount;
+    if (total > recruitLimit(prov, c)) throw new WorldError(`${prov.name} solo puede dar ${recruitLimit(prov, c)} reclutas este año.`);
+    recruitBy.set(prov.id, total);
+    cost += recruitCost(r.type as UnitType, r.amount);
+    out.recruit.push({ province: prov.id, type: r.type as UnitType, amount: r.amount, armyId: target ? target.id : null });
+  }
+  if (cost > c.treasury) throw new WorldError(`Reclutar todo eso cuesta ${cost} de oro y tienes ${c.treasury}.`);
+
+  const moved = new Set<number>();
+  for (const m of Array.isArray(o.moves) ? o.moves.slice(0, 64) : []) {
+    const a = armies.find((x) => x.id === m?.armyId);
+    if (!a) throw new WorldError('Ese ejército no es tuyo.');
+    if (moved.has(a.id)) throw new WorldError(`${a.name} ya tiene una orden de marcha.`);
+    if (!adj.get(a.province)?.has(m.to)) throw new WorldError(`${a.name} solo puede marchar a una provincia vecina por tierra.`);
+    const owner = st.provinces.get(m.to)?.countryId ?? null;
+    if (owner !== null && owner !== c.id && !canAttack(c.id, owner)) {
+      throw new WorldError(`Tienes un pacto con ${st.countries.get(owner)?.name}: no puedes entrar en sus tierras sin romperlo antes.`);
+    }
+    moved.add(a.id);
+    out.moves.push({ armyId: a.id, to: m.to });
+  }
+  for (const id of Array.isArray(o.disband) ? o.disband.slice(0, 64) : []) {
+    if (!armies.some((a) => a.id === id)) throw new WorldError('Ese ejército no es tuyo.');
+    if (moved.has(id as number)) throw new WorldError('Un ejército no puede marchar y licenciarse a la vez.');
+    out.disband.push(id as number);
+  }
+  st.data.orders![c.id] = out;
+  st.save();
+}
+
+export function setReady(userId: string, ready: boolean) {
+  const st = worldState();
+  if (!st.meta.started) throw new WorldError('La partida todavía no ha empezado.');
+  const c = ownCountryOf(userId);
+  if (!c) throw new WorldError('No tienes reino.');
+  const t = st.data.turn!;
+  t.ready = t.ready.filter((id) => id !== c.id);
+  if (ready) t.ready.push(c.id);
+  st.save();
+}
+
+/** true si todos los reinos con rey han pulsado "Listo". */
+export function allReady(): boolean {
+  const st = worldState();
+  const kings = [...st.countries.values()].filter((c) => c.ownerId);
+  return kings.length > 0 && kings.every((c) => st.data.turn!.ready.includes(c.id));
+}
+
+export function setDeadline(minutes: unknown) {
+  if (!intOk(minutes, 0, 60 * 24 * 30)) throw new WorldError('Pon un plazo entre 0 y 43200 minutos.');
+  const t = worldState().data.turn!;
+  t.deadlineMinutes = minutes as number;
+  t.deadline = t.deadlineMinutes ? Date.now() + t.deadlineMinutes * 60_000 : null;
+  worldState().save();
+}
+
+export function getGazette(year?: number): Gazette | null {
+  const row = (year === undefined
+    ? db.prepare('SELECT data FROM gazettes ORDER BY year DESC LIMIT 1').get()
+    : db.prepare('SELECT data FROM gazettes WHERE year = ?').get(year)) as { data: string } | undefined;
+  return row ? (JSON.parse(row.data) as Gazette) : null;
+}
+
+export function gazetteYears(): number[] {
+  return (db.prepare('SELECT year FROM gazettes ORDER BY year DESC').all() as { year: number }[]).map((r) => r.year);
+}
+
+// --- resolución del año ---
+
+export function resolveYear(): TurnSummary {
+  const st = worldState();
+  if (!st.meta.started) throw new WorldError('La partida todavía no ha empezado.');
+  const year = st.data.turn!.year;
+  const rand = rng((year * 7919) ^ (Date.now() & 0xffff));
+  const armies = st.data.armies!;
+  const adj = provinceAdjacency();
+  const areas = provinceAreas(st.terrain, st.provinceMap);
+  const log: YearLog = { year, battles: [], conquests: [], recruits: [], revolts: [], independences: [], bankrupt: [], disbanded: [], income: new Map(), capitalsLost: [] };
+  const summary: TurnSummary = { year, conquests: [], battles: [] };
+
+  // 0) Decisiones de los eventos del año.
+  log.events = resolveEvents();
+  log.press = takePress();
+
+  // 1) Licenciar y reclutar.
+  for (const [cid, o] of Object.entries(st.data.orders!)) {
+    const c = st.countries.get(Number(cid));
+    if (!c) continue;
+    for (const id of o.disband) {
+      const i = armies.findIndex((a) => a.id === id && a.countryId === c.id);
+      if (i < 0) continue;
+      const a = armies[i];
+      const prov = st.provinces.get(a.province);
+      if (prov && prov.countryId === c.id) prov.population += armySize(a.units); // vuelven a casa
+      armies.splice(i, 1);
+      log.disbanded.push({ country: c.id, army: a.name });
+    }
+    for (const r of o.recruit) {
+      const prov = st.provinces.get(r.province);
+      if (!prov || prov.countryId !== c.id) continue;
+      const cost = recruitCost(r.type, r.amount);
+      const amount = Math.min(r.amount, Math.floor(prov.population / UNIT_BLOCK) * UNIT_BLOCK);
+      if (amount <= 0 || cost > c.treasury) continue;
+      c.treasury -= cost;
+      prov.population -= amount;
+      let a = r.armyId !== null ? armies.find((x) => x.id === r.armyId && x.province === prov.id) : undefined;
+      if (!a) a = armies.find((x) => x.countryId === c.id && x.province === prov.id);
+      if (!a) {
+        a = {
+          id: st.data.nextArmyId!++,
+          countryId: c.id,
+          province: prov.id,
+          name: armyName(armies.filter((x) => x.countryId === c.id).length, prov.name, rand),
+          general: newGeneral(rand),
+          units: emptyUnits(),
+          morale: 70,
+        };
+        armies.push(a);
+      }
+      a.units[r.type] += amount;
+      log.recruits.push({ country: c.id, province: prov.id, type: r.type, amount });
+    }
+  }
+
+  // 2) Marchas, todas a la vez.
+  const origin = new Map<number, number>();
+  for (const o of Object.values(st.data.orders!)) {
+    for (const m of o.moves) {
+      const a = armies.find((x) => x.id === m.armyId);
+      if (!a || !adj.get(a.province)?.has(m.to)) continue;
+      origin.set(a.id, a.province);
+      a.province = m.to;
+    }
+  }
+
+  // 3) Batallas: en cada provincia donde coinciden ejércitos de varios reinos,
+  //    o donde un invasor llega a tierra ajena (contra la guarnición).
+  const fought = new Set<number>();
+  const byProvince = new Map<number, Army[]>();
+  for (const a of armies) {
+    if (!byProvince.has(a.province)) byProvince.set(a.province, []);
+    byProvince.get(a.province)!.push(a);
+  }
+  for (const [pid, here] of byProvince) {
+    const prov = st.provinces.get(pid);
+    if (!prov) continue;
+    const sides = new Map<number, Army[]>();
+    for (const a of here) {
+      if (!sides.has(a.countryId)) sides.set(a.countryId, []);
+      sides.get(a.countryId)!.push(a);
+    }
+    const owner = prov.countryId;
+    const invaders = [...sides.keys()].filter((k) => k !== owner);
+    if (!invaders.length) continue;
+    const terrain = dominantTerrain(pid, st.provinceMap, st.terrain);
+    // Cada invasor, del más fuerte al más débil, se enfrenta a quien defiende la provincia en ese momento.
+    invaders.sort((x, y) => sum(sides.get(y)!) - sum(sides.get(x)!));
+    let defenderId: number | null = owner !== null && sides.has(owner) ? owner : null;
+    for (const inv of invaders) {
+      const att = sides.get(inv)!.filter((a) => armies.includes(a));
+      if (!att.length) continue;
+      const def = defenderId !== null ? (sides.get(defenderId) ?? []).filter((a) => armies.includes(a)) : [];
+      // Sin ejército defensor: lucha la guarnición de la provincia (más fuerte con murallas).
+      const garrisonMen = def.length || defenderId !== owner ? 0 : Math.round(prov.population * 0.004 * (1 + prov.buildings.walls));
+      const fromRiver = att.some((a) => origin.has(a.id) && adj.get(origin.get(a.id)!)?.get(pid));
+      const hasArtillery = att.some((a) => a.units.artillery > 0);
+      const walls = Math.max(0, prov.buildings.walls - (hasArtillery ? 1 : 0));
+      const ctx = { terrain, walls: defenderId === owner ? walls : 0, riverCrossing: !!fromRiver };
+      const aS = att.reduce((s, a) => s + armyStrength(a, 'attack', ctx), 0) * (0.85 + rand() * 0.3);
+      const garrison = { units: { ...emptyUnits(), levies: garrisonMen }, general: { name: 'la guarnición', trait: 'prudente' as const }, morale: 60 };
+      const dS = (def.length ? def.reduce((s, a) => s + armyStrength(a, 'defense', ctx), 0) : armyStrength(garrison, 'defense', ctx)) * (0.85 + rand() * 0.3);
+      const attMen = att.reduce((s, a) => s + armySize(a.units), 0);
+      const defMen = def.length ? def.reduce((s, a) => s + armySize(a.units), 0) : garrisonMen;
+      if (defMen === 0) continue; // tierra indefensa: se ocupa sin batalla
+      const attBefore = att.map((a) => ({ name: a.name, general: a.general.name, trait: a.general.trait, units: { ...a.units } }));
+      const defBefore = def.map((a) => ({ name: a.name, general: a.general.name, trait: a.general.trait, units: { ...a.units } }));
+      const attackerWins = aS > dS;
+      const ratio = attackerWins ? dS / Math.max(1, aS) : aS / Math.max(1, dS);
+      const lossW = 0.08 + 0.25 * ratio; // el ganador pierde más cuanto más igualado
+      const lossL = 0.35 + 0.3 * rand();
+      const attLoss = applyLosses(att, attackerWins ? lossW : lossL);
+      const defLoss = def.length ? applyLosses(def, attackerWins ? lossL : lossW) : Math.round(garrisonMen * (attackerWins ? 1 : lossW));
+      if (!attackerWins || defLoss === garrisonMen) prov.population = Math.max(0, prov.population - (def.length ? 0 : defLoss));
+      for (const a of att) a.morale = clampMorale(a.morale + (attackerWins ? 10 : moraleLoss(a)));
+      for (const a of def) a.morale = clampMorale(a.morale + (attackerWins ? moraleLoss(a) : 10));
+      // El perdedor se retira a donde vino o a una provincia propia vecina; si no puede, se rinde.
+      const losers = attackerWins ? def : att;
+      for (const a of losers) retreat(a, origin, adj, armies);
+      for (const a of [...att, ...def]) fought.add(a.id);
+      log.battles.push({
+        province: pid,
+        terrain,
+        attacker: inv,
+        defender: defenderId,
+        attackerArmies: attBefore,
+        defenderArmies: defBefore,
+        attMen,
+        defMen,
+        attLoss,
+        defLoss,
+        attackerWins,
+        river: !!fromRiver,
+        walls: prov.buildings.walls,
+        garrison: !def.length,
+      });
+      summary.battles.push({ province: pid, winner: attackerWins ? inv : defenderId, attacker: inv, defender: defenderId });
+      if (attackerWins) defenderId = inv;
+    }
+  }
+
+  // 4) Conquista: provincia ocupada solo por ejércitos de un reino que no es su dueño.
+  for (const prov of st.provinces.values()) {
+    const here = armies.filter((a) => a.province === prov.id && armySize(a.units) > 0);
+    const owners = new Set(here.map((a) => a.countryId));
+    if (owners.size !== 1) continue;
+    const winner = [...owners][0];
+    if (prov.countryId === winner) continue;
+    const from = prov.countryId;
+    prov.countryId = winner;
+    prov.happiness = Math.max(0, prov.happiness - 20);
+    if (from !== null) {
+      const old = st.countries.get(from);
+      if (old && old.capital === prov.id) {
+        // La capital ha caído: se traslada a la provincia más poblada que le quede.
+        const rest = [...st.provinces.values()].filter((p) => p.countryId === from).sort((a, b) => b.population - a.population);
+        old.capital = rest[0]?.id ?? null;
+        log.capitalsLost!.push({ country: from, province: prov.id, newCapital: old.capital });
+      }
+    }
+    log.conquests.push({ province: prov.id, from, to: winner });
+    summary.conquests.push({ province: prov.id, from, to: winner });
+  }
+  // Ejércitos vacíos fuera.
+  for (let i = armies.length - 1; i >= 0; i--) if (armySize(armies[i].units) <= 0) armies.splice(i, 1);
+
+  // 5) Economía: ingresos, mantenimiento y bancarrota.
+  for (const c of st.countries.values()) {
+    const own = [...st.provinces.values()].filter((p) => p.countryId === c.id);
+    const income = own.reduce((s, p) => s + provinceIncome(p, areas.get(p.id), c), 0);
+    const myArmies = armies.filter((a) => a.countryId === c.id);
+    const upkeep = myArmies.reduce((s, a) => s + armyUpkeep(a), 0);
+    c.treasury = Math.round((c.treasury + income - upkeep) * 10) / 10;
+    log.income.set(c.id, { income: Math.round(income), upkeep: Math.round(upkeep) });
+    if (c.treasury < 0) {
+      // Sin paga: deserción del 15 % y moral por los suelos.
+      c.treasury = 0;
+      for (const a of myArmies) {
+        applyLosses([a], 0.15);
+        a.morale = clampMorale(a.morale - 20);
+      }
+      log.bankrupt.push(c.id);
+    }
+    if (c.capitalPenaltyTurns > 0) c.capitalPenaltyTurns--;
+    if (c.ruler) c.ruler.age++;
+  }
+
+  // 5b) Diplomacia: tributos, viajes del rey, capturas, familia y sucesión.
+  log.diplo = [...takeNews(), ...resolveDiplomacy(rand)];
+
+  // 6) Provincias: población, contento, revueltas.
+  for (const p of st.provinces.values()) {
+    const c = p.countryId !== null ? st.countries.get(p.countryId) : undefined;
+    const r = simulateProvinceTurn(p, areas.get(p.id), c, rand);
+    p.population = r.population;
+    p.happiness = r.happiness;
+    if (!c) continue;
+    if (r.independence && c.capital !== p.id) {
+      p.countryId = null;
+      log.independences.push({ province: p.id, from: c.id });
+      summary.conquests.push({ province: p.id, from: c.id, to: -1 });
+    } else if (r.revolt) {
+      p.population = Math.round(p.population * 0.97);
+      log.revolts.push({ province: p.id, country: c.id });
+    }
+  }
+  // La moral se recupera poco a poco si no han combatido.
+  for (const a of armies) if (!fought.has(a.id)) a.morale = clampMorale(a.morale + (a.morale < 70 ? 5 : 0));
+
+  // 7) La Gaceta, la foto del año y el año siguiente.
+  const gazette = buildGazette(log, st, rand);
+  db.prepare('INSERT OR REPLACE INTO gazettes (year, data) VALUES (?, ?)').run(year, JSON.stringify(gazette));
+  st.syncLists();
+  db.prepare('INSERT OR REPLACE INTO world_history (year, data, saved_at) VALUES (?, ?, ?)').run(year, JSON.stringify(st.data), Date.now());
+  const t = st.data.turn!;
+  t.year = year + 1;
+  t.ready = [];
+  t.deadline = t.deadlineMinutes ? Date.now() + t.deadlineMinutes * 60_000 : null;
+  st.data.orders = {};
+  generateEvents(t.year, rand);
+  st.saveNow();
+  return summary;
+}
+
+function sum(list: Army[]) {
+  return list.reduce((s, a) => s + armySize(a.units), 0);
+}
+
+function clampMorale(m: number) {
+  return Math.max(5, Math.min(100, Math.round(m)));
+}
+
+function moraleLoss(a: Army) {
+  return a.general.trait === 'carismatico' ? -15 : -30;
+}
+
+/** Quita una fracción de cada tipo de tropa; devuelve los caídos. */
+function applyLosses(list: Army[], frac: number): number {
+  let dead = 0;
+  for (const a of list) {
+    for (const t of UNIT_TYPES) {
+      const d = Math.round(a.units[t.id] * Math.min(1, frac));
+      a.units[t.id] -= d;
+      dead += d;
+    }
+  }
+  return dead;
+}
+
+function retreat(a: Army, origin: Map<number, number>, adj: Map<number, Map<number, boolean>>, armies: Army[]) {
+  const { provinces } = worldState();
+  const back = origin.get(a.id);
+  if (back !== undefined) {
+    a.province = back;
+    return;
+  }
+  const own = [...(adj.get(a.province)?.keys() ?? [])].find((p) => provinces.get(p)?.countryId === a.countryId);
+  if (own !== undefined) a.province = own;
+  else armies.splice(armies.indexOf(a), 1); // rodeado: se rinde
+}
+
+function dominantTerrain(pid: number, provinceMap: Uint16Array, terrain: Uint8Array): number {
+  const count = new Map<number, number>();
+  for (let i = 0; i < MAP_CELLS; i++) if (provinceMap[i] === pid) count.set(terrain[i], (count.get(terrain[i]) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? Terrain.Plains;
+}
+
+/** Al empezar la partida, el año vuelve al inicial y se borran órdenes viejas. */
+export function resetTurns() {
+  const st = worldState();
+  // Partida nueva: fuera las Gacetas, las fotos anuales y las cartas de la anterior.
+  db.exec('DELETE FROM gazettes; DELETE FROM world_history;');
+  try {
+    db.exec('DELETE FROM chat;');
+  } catch {
+    /* la tabla de cartas se crea al cargar la diplomacia */
+  }
+  st.data.armies = [];
+  (st.data as { diplomacy?: unknown }).diplomacy = { treaties: [], proposals: [], relations: {} };
+  st.data.turn = { year: START_YEAR, ready: [], deadline: null, deadlineMinutes: st.data.turn?.deadlineMinutes ?? 0 };
+  st.data.orders = {};
+  generateEvents(START_YEAR, rng(Date.now() & 0x7fffffff));
+  st.save();
+}
+
+void TERRAINS;

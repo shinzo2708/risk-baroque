@@ -1,13 +1,20 @@
 import type { Server as HttpServer } from 'node:http';
-import { Server } from 'socket.io';
-import { GAME_VERSION, type ClientToServerEvents, type PublicUser, type ServerToClientEvents } from '@risk/shared';
-import { getUser } from './db.js';
+import { Server, type Socket } from 'socket.io';
+import { GAME_VERSION, type Ack, type ClientToServerEvents, type PublicUser, type ServerToClientEvents } from '@risk/shared';
+import { getUser, listUsers } from './db.js';
 import { readCookies, SESSION_COOKIE, verifySessionValue } from './session.js';
 import { toPublicUser } from './users.js';
+import * as world from './world.js';
+import * as turns from './turns.js';
+import * as events from './events.js';
+import * as diplo from './diplomacy.js';
 
 interface SocketData {
   user: PublicUser;
 }
+
+type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
+type ClientSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
 /** Usuarios conectados: Discord ID -> nº de pestañas abiertas + datos. */
 const online = new Map<string, { user: PublicUser; sockets: number }>();
@@ -16,8 +23,11 @@ export function onlineUsers(): PublicUser[] {
   return [...online.values()].map((o) => o.user);
 }
 
+/** Qué hay que retransmitir a todos tras una acción del editor. */
+type Broadcast = 'snapshot' | 'provinces' | 'countries' | 'both' | 'meta' | 'all' | 'none' | 'events' | 'diplomacy';
+
 export function createRealtime(httpServer: HttpServer) {
-  const io = new Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>(httpServer);
+  const io: IO = new Server(httpServer, { maxHttpBufferSize: 2e6 });
 
   // Solo usuarios con sesión válida pueden abrir un socket.
   io.use((socket, next) => {
@@ -29,6 +39,75 @@ export function createRealtime(httpServer: HttpServer) {
   });
 
   const broadcastLobby = () => io.emit('lobby:users', onlineUsers());
+
+  /** Resuelve el año y se lo cuenta a todos (mundo, ejércitos, estado del turno y resumen para animar). */
+  function advanceYear() {
+    const summary = turns.resolveYear();
+    io.emit('world:provinces', world.provinceList());
+    io.emit('world:countries', world.countryList());
+    io.emit('world:armies', world.worldState().data.armies!);
+    io.emit('turn:state', world.worldState().data.turn!);
+    io.emit('world:events', events.currentEvents());
+    io.emit('world:diplomacy', diplo.diplomacyState());
+    io.emit('turn:resolved', summary);
+    console.log(`[turnos] Año ${summary.year} resuelto: ${summary.battles.length} batallas, ${summary.conquests.length} cambios de dueño.`);
+  }
+
+  // Plazo de cada año: si se acaba, el año se resuelve solo.
+  setInterval(() => {
+    const st = world.worldState();
+    const t = st.data.turn!;
+    if (st.meta.started && t.deadline && Date.now() >= t.deadline) {
+      try {
+        advanceYear();
+      } catch (err) {
+        console.error('[turnos] Error al resolver el año por plazo:', err);
+        t.deadline = Date.now() + 60_000;
+      }
+    }
+  }, 10_000);
+
+  const broadcast = (what: Broadcast) => {
+    if (what === 'snapshot') io.emit('world:snapshot', world.snapshot());
+    if (what === 'provinces' || what === 'both') io.emit('world:provinces', world.provinceList());
+    if (what === 'countries' || what === 'both') io.emit('world:countries', world.countryList());
+    if (what === 'all') {
+      io.emit('world:provinces', world.provinceList());
+      io.emit('world:countries', world.countryList());
+      io.emit('world:events', events.currentEvents());
+    }
+    if (what === 'events') io.emit('world:events', events.currentEvents());
+    if (what === 'diplomacy' || what === 'all') io.emit('world:diplomacy', diplo.diplomacyState());
+    if (what === 'meta' || what === 'all') io.emit('world:meta', world.getMeta());
+  };
+
+  /**
+   * Registra una acción solo para el admin: valida el rol, ejecuta, contesta al
+   * cliente y retransmite el cambio a todos (edición en vivo).
+   */
+  function adminAction<A extends unknown[], R>(
+    socket: ClientSocket,
+    event: keyof ClientToServerEvents,
+    run: (...args: A) => R,
+    after: Broadcast | null,
+  ) {
+    socket.on(event, ((...raw: unknown[]) => {
+      const ack = raw.pop();
+      const reply: Ack<R> = typeof ack === 'function' ? (ack as Ack<R>) : () => {};
+      if (socket.data.user.role !== 'admin') return reply({ ok: false, error: 'Solo el admin puede editar el mundo.' });
+      try {
+        const result = run(...(raw as A));
+        reply({ ok: true, data: result });
+        if (after) broadcast(after);
+      } catch (err) {
+        if (err instanceof world.WorldError) reply({ ok: false, error: err.message });
+        else {
+          console.error(`[world] Error en ${String(event)}:`, err);
+          reply({ ok: false, error: 'Error interno del servidor.' });
+        }
+      }
+    }) as never);
+  }
 
   io.on('connection', (socket) => {
     const user = socket.data.user;
@@ -42,6 +121,143 @@ export function createRealtime(httpServer: HttpServer) {
     socket.on('lobby:ping', (ack) => {
       if (typeof ack === 'function') ack(Date.now());
     });
+
+    // Todos pueden ver el mundo (los líderes en solo lectura).
+    socket.on('world:get', (ack) => {
+      if (typeof ack === 'function') ack({ ok: true, data: world.snapshot() });
+    });
+
+    // Pintado: se retransmite solo lo pintado, no el mundo entero.
+    socket.on('world:paint', (ops, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      if (user.role !== 'admin') return reply({ ok: false, error: 'Solo el admin puede editar el mundo.' });
+      try {
+        const applied = world.paint(ops);
+        reply({ ok: true });
+        for (const op of applied) socket.broadcast.emit('world:paint', op);
+      } catch (err) {
+        reply({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' });
+      }
+    });
+
+    adminAction(socket, 'world:generateTerrain', (o: { seed: number; count: number; countries: number }) => world.regenerateTerrain(o?.seed, o?.count, o?.countries), 'snapshot');
+    adminAction(socket, 'world:generateProvinces', (o: { count: number; seed: number }) => world.regenerateProvinces(o?.count, o?.seed), 'snapshot');
+    adminAction(socket, 'province:create', () => world.createProvince(), 'provinces');
+    adminAction(socket, 'province:update', (p: Parameters<typeof world.updateProvince>[0]) => world.updateProvince(p), 'both');
+    adminAction(socket, 'province:assign', (p: { ids: unknown; countryId: unknown }) => world.assignProvinces(p?.ids, p?.countryId), 'both');
+    adminAction(socket, 'province:merge', (p: { keep: unknown; remove: unknown }) => world.mergeProvinces(p?.keep, p?.remove), 'snapshot');
+    adminAction(socket, 'province:split', (p: { id: unknown }) => world.splitProvince(p?.id), 'snapshot');
+    adminAction(socket, 'province:delete', (p: { id: unknown }) => world.deleteProvince(p?.id), 'snapshot');
+    adminAction(socket, 'country:create', () => world.createCountry(), 'countries');
+    // El rey también puede cambiar su país (bandera, capital, cultura…): la comprobación está en world.updateCountry.
+    socket.on('country:update', (c, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      try {
+        world.updateCountry(c, { id: user.id, admin: user.role === 'admin' });
+        reply({ ok: true });
+        // Los cambios del rey pueden cobrar oro y bajar el contento de sus provincias.
+        broadcast('both');
+      } catch (err) {
+        reply({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' });
+        if (!(err instanceof world.WorldError)) console.error('[world] Error en country:update:', err);
+      }
+    });
+    adminAction(
+      socket,
+      'world:setMeta',
+      (m: { started?: boolean }) => {
+        const wasStarted = world.getMeta().started;
+        const r = world.setMeta(m);
+        if (!wasStarted && world.getMeta().started) turns.resetTurns();
+        return r;
+      },
+      'all',
+    );
+
+    // --- Turnos ---
+    playerAction('turn:setOrders', (o: unknown) => turns.setOrders(user.id, o), 'none');
+    socket.on('turn:getOrders', (ack) => typeof ack === 'function' && ack({ ok: true, data: turns.getOrders(user.id) }));
+    playerAction('turn:ready', (p: { ready?: unknown }) => {
+      turns.setReady(user.id, p?.ready === true);
+      io.emit('turn:state', world.worldState().data.turn!);
+      if (turns.allReady()) advanceYear();
+    }, 'none');
+    adminAction(socket, 'turn:advance', () => advanceYear(), null);
+    adminAction(socket, 'turn:setDeadline', (p: { minutes: unknown }) => {
+      turns.setDeadline(p?.minutes);
+      io.emit('turn:state', world.worldState().data.turn!);
+    }, null);
+    socket.on('gazette:get', (p, ack) => typeof ack === 'function' && ack({ ok: true, data: turns.getGazette(typeof p?.year === 'number' ? p.year : undefined) }));
+    playerAction('events:choose', (p: { uid: unknown; option: unknown }) => events.chooseOption(user.id, p?.uid, p?.option), 'events');
+    const countryName = (id: number) => world.countryList().find((c) => c.id === id)?.name ?? '';
+    playerAction('diplo:propose', (p: Parameters<typeof diplo.propose>[1]) => diplo.propose(user.id, p), 'diplomacy');
+    playerAction('diplo:answer', (p: { id: unknown; accept: unknown }) => {
+      const line = diplo.answer(user.id, p?.id, p?.accept === true);
+      if (line) diplo.addNews('Se firma un pacto', line, []);
+      broadcast('both');
+    }, 'diplomacy');
+    playerAction('diplo:break', (p: { treatyId: unknown }) => {
+      diplo.addNews('Escándalo en las cortes', diplo.breakTreaty(user.id, p?.treatyId), []);
+      broadcast('provinces');
+    }, 'diplomacy');
+    playerAction('festival:hold', (p: { guests: unknown }) => diplo.addNews('Fiestas reales', diplo.holdFestival(user.id, p?.guests), []), 'all');
+    playerAction('king:travel', (p: { to: unknown }) => diplo.travel(user.id, p?.to), 'countries');
+    playerAction('king:release', (p: { country: unknown }) => diplo.addNews('Un rey recupera la libertad', diplo.release(user.id, p?.country), []), 'countries');
+    socket.on('chat:history', (p, ack) => {
+      if (typeof ack !== 'function') return;
+      try { ack({ ok: true, data: diplo.chatHistory(user.id, p?.with) }); } catch (err) { ack({ ok: false, error: (err as Error).message }); }
+    });
+    socket.on('chat:send', (p, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      try {
+        const m = diplo.sendChat(user.id, p?.to, p?.text);
+        // Solo les llega a los dos reyes.
+        const owners = new Set([world.countryList().find((c) => c.id === m.from)?.ownerId, world.countryList().find((c) => c.id === m.to)?.ownerId]);
+        for (const s of io.sockets.sockets.values()) if (owners.has(s.data.user?.id)) s.emit('chat:message', m);
+        reply({ ok: true });
+      } catch (err) {
+        reply({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' });
+      }
+    });
+    void countryName;
+    playerAction('press:publish', (p: { kind: unknown; text: unknown }) => events.publishPress(user.id, p?.kind, p?.text), 'countries');
+    playerAction('laws:set', (p: unknown) => events.setLaws(user.id, p), 'both');
+    socket.on('gazette:years', (ack) => typeof ack === 'function' && ack({ ok: true, data: turns.gazetteYears() }));
+
+    // Acciones del jugador: la comprobación de permisos está en world.ts.
+    function playerAction(event: keyof ClientToServerEvents, run: (arg: never) => void, after: Broadcast) {
+      socket.on(event, ((arg: unknown, ack?: unknown) => {
+        const reply: Ack = typeof ack === 'function' ? (ack as Ack) : typeof arg === 'function' ? (arg as Ack) : () => {};
+        try {
+          run(arg as never);
+          reply({ ok: true });
+          broadcast(after);
+        } catch (err) {
+          reply({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' });
+          if (!(err instanceof world.WorldError)) console.error(`[world] Error en ${String(event)}:`, err);
+        }
+      }) as never);
+    }
+    const actor = () => ({ id: user.id, admin: user.role === 'admin' });
+    playerAction('raffle:join', () => world.raffleJoin(user.id), 'meta');
+    playerAction('raffle:leave', () => world.raffleLeave(user.id), 'meta');
+    playerAction('ruler:update', (p: { countryId: unknown; ruler: unknown }) => world.updateRuler(p?.countryId, p?.ruler, actor()), 'countries');
+    playerAction('province:rename', (p: { id: unknown; name?: unknown; city?: unknown }) => world.renameProvince(p, actor()), 'all');
+    socket.on('raffle:draw', (ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      if (user.role !== 'admin') return reply({ ok: false, error: 'Solo el admin puede hacer el sorteo.' });
+      try {
+        const result = world.raffleDraw();
+        reply({ ok: true, data: result.length });
+        broadcast('all');
+        io.emit('raffle:result', result);
+        console.log('[world] Sorteo:', result.map((r) => `${r.userName} → ${r.countryName}`).join(', '));
+      } catch (err) {
+        reply({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' });
+      }
+    });
+    adminAction(socket, 'country:delete', (p: { id: unknown }) => world.deleteCountry(p?.id), 'both');
+    adminAction(socket, 'users:list', () => listUsers().map(toPublicUser), null);
 
     socket.on('disconnect', () => {
       const e = online.get(user.id);

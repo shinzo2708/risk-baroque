@@ -4,3 +4,6 @@ data/
 .env
 *.log
 cloudflared.yml
+logs/
+URL-ACTUAL.txt
+.gh-pages/

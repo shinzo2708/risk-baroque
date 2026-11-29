@@ -17,13 +17,105 @@ Juego web multijugador de estrategia estilo Risk, en pixel art, que se aloja en 
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 1 | Monorepo, servidor, login con Discord, roles, sala con jugadores conectados, acceso desde fuera con cloudflared | ✅ esta |
-| 2 | Editor de mundo del admin (mapa de casillas, provincias, países, asignar país a jugador) | pendiente |
-| 3 | Editor de sprites del rey (capas 32×32, paletas) | pendiente |
-| 4 | Turnos, oro por provincia, reclutamiento, movimiento, combate, conquista, guardado por turno | pendiente |
-| 5 | Diplomacia (alianza, no agresión, paz, tributo) y chat privado | pendiente |
+| 1 | Monorepo, servidor, login con Discord, roles, sala con jugadores conectados, acceso desde fuera con cloudflared | ✅ |
+| 2 | Editor de mundo del admin (mapa de casillas, provincias, países, asignar país a jugador) | ✅ |
+| 2.5 | Mapa 300×180 estilo atlas, ríos y caminos, estadísticas de provincia, reyes con bandera y capital, modos de mapa, importar de Azgaar | ✅ |
+| 3 | Preparación de la partida: países ya hechos y equilibrados, sorteo de reinos, retrato del rey 64×64 por capas con animación, rasgos y familia, cambios del rey con coste | ✅ |
+| 4 | Turnos de un año: órdenes secretas, ejércitos, combate, conquista, Gaceta, eventos, decisiones, leyes, votaciones, diplomacia, rey viajero y sucesión | ✅ esta |
+| 5 | Lo que venga: personajes, árboles genealógicos, viajes con sucesos, música de ambiente (ideas de rolegenerator.com) | pendiente |
 
-**Qué puedes hacer en la fase 1:** entrar con Discord, ver tu nombre con la etiqueta ADMIN o LÍDER y ver en tiempo real quién más está conectado (con ping al servidor). Cualquiera con el enlace público puede entrar como líder.
+**Qué puedes hacer en la fase 1:** entrar con Discord, ver tu nombre con la etiqueta ADMIN o REY y ver en tiempo real quién más está conectado (con ping al servidor). Cualquiera con el enlace público puede entrar como rey (sin país hasta que el admin le asigne uno).
+
+### Fases 2 y 2.5: el mundo
+
+Hay **un solo mundo** de **300×180 casillas** (16 px), dibujado como un atlas en pixel art: pergamino, costas entintadas, montañas, colinas y bosques en relieve, bordes de país continuos y de provincia discontinuos, ríos, caminos, asentamientos según la población, nombres en letra de grabado, rosa de los vientos y marco. La primera vez que arranca se genera uno al azar con unas 240 provincias. Se guarda en la tabla `world` de SQLite medio segundo después de cada cambio, y también al cerrar el servidor con Ctrl+C.
+
+> Al pasar del mapa de 150×90 al de 300×180 se genera un mundo nuevo. Los países y sus reyes se conservan, pero hay que volver a asignarles provincias.
+
+**La edición es en vivo:** lo que cambia el admin aparece al momento en la pantalla de todos. Los reyes ven el mismo mapa en solo lectura.
+
+- **Admin → "Editor de mundo"** (en la sala):
+  - **Capas:** *Terreno*, *Ríos*, *Caminos*, *Provincias* y *Países*.
+  - **Herramientas:** pincel (tamaños 1, 3, 5 y 9), cubo de relleno, cuentagotas, seleccionar y mover. Deshacer y rehacer con los botones, Ctrl+Z y Ctrl+Y.
+  - **Terrenos:** mar, costa, llanura, bosque, colina, colinas boscosas, montaña, desierto, río, pantano y nieve. Cada uno tiene coste de movimiento, defensa, población máxima y oro (en `shared/src/world.ts`).
+  - **Ríos y caminos:** se pintan sobre los bordes de las casillas arrastrando el pincel ("Poner" o "Quitar").
+  - **Generar mundo:** *Mundo nuevo* (terreno + provincias a partir de una semilla) o *Solo provincias nuevas*. No se puede deshacer; los países se conservan sin provincias.
+  - **Provincias:** con *Seleccionar* + clic ves su ficha y editas nombre, población, contento, desarrollo (1–10), edificios (granjas, mercado, cuartel y murallas, niveles 0–3), cultura, religión y país. También puedes dividirla, fusionarla o borrarla.
+  - **Países:** nombre, color, rey (cualquiera que haya entrado alguna vez; un rey por país), tesoro, cultura, religión y capital. La bandera la diseña el rey, pero el admin puede corregirla.
+  - **Partida empezada:** casilla que separa la preparación del juego (ver capital, abajo).
+- **Rey → "Ver mapa":** su reino resaltado con borde dorado y el resto oscurecido. Desde su panel:
+  - cambia el nombre del reino;
+  - **elige la capital** entre sus provincias. Es gratis antes de empezar la partida. Después, trasladarla cuesta `200 + 50 × desarrollo` de oro y baja el contento de todo el reino 15 puntos durante 5 turnos;
+  - elige **cultura y religión** del reino (las provincias que no coinciden están menos contentas);
+  - **diseña la bandera** de 24×16: plantilla (franjas, cuartelado, cruz, aspa, bordura…), tres colores y emblema (león, águila, torre, corona…), y después retoque píxel a píxel.
+  - Clic en cualquier provincia (suya o ajena) abre su ficha en solo lectura.
+- **Modos de mapa** (abajo a la derecha): político, terreno, población, contento, cultura y religión.
+- **Mover el mapa:** la rueda hace zoom. Para arrastrar, botón derecho o espacio + arrastrar; en la vista de rey basta con arrastrar.
+
+#### Estadísticas de provincia y reglas
+
+Las fórmulas están en `shared/src/rules.ts` como funciones puras, listas para el motor de turnos de la fase 4. De momento se muestran en la ficha de cada provincia:
+
+- **Oro por turno** = población/1000 × 0,5 × (0,4 + 0,6 × contento) × desarrollo × mercado × terreno (+25 % en la capital).
+- **Contento**: tiende a 60, con −15 por cultura distinta a la del rey, −20 por religión distinta, +10 en la capital, +2 por nivel de mercado y de murallas, y −15 mientras dura un traslado de capital. Cada turno se acerca un 20 % a ese valor.
+- **Revueltas**: por debajo del 20 % de contento hay riesgo de revuelta; por debajo del 5 %, de independencia.
+- **Reclutas** = 3 % de la población × contento × cuartel.
+- **Población**: crece hasta la capacidad del terreno (con desarrollo y granjas). Crece más rápido con contento alto y baja por guerra y reclutamiento.
+
+#### Importar un mapa de Azgaar's Fantasy Map Generator
+
+1. Abre <https://azgaar.github.io/Fantasy-Map-Generator/> y genera o edita el mapa a tu gusto.
+2. Menú **Export** → **Export to JSON** → **Full JSON**. Se descarga un `.json`.
+3. En el juego: **Editor de mundo → Importar mapa de Azgaar**, elige el archivo y pulsa *Importar* dos veces para confirmar.
+
+Qué se trae:
+- la altura y los biomas, que se convierten en nuestros terrenos;
+- las provincias, con sus nombres;
+- la población, que sale de las celdas y los burgos;
+- la cultura y la religión, repartidas entre las nuestras;
+- los ríos y las rutas, como ríos y caminos;
+- los estados, si marcas "Crear un país por cada estado". Se convierten en países sin rey, con su color y con capital en la provincia del burgo capital.
+
+Como el mapa de Azgaar se encaja en 300×180 casillas, los detalles pequeños se simplifican. Si un mapa no tiene provincias, se crea una por estado. El importador tolera campos que falten, porque el formato de Azgaar cambia entre versiones. Si algo sale raro, avisa.
+
+### Fase 3: preparación de la partida
+
+1. **El admin genera el mundo** (Editor de mundo → Generar mundo) e indica el número de provincias y el **número de países**. El generador crea esos países ya hechos y **equilibrados en población** (se reparten diferencias de un 1–3 %). Cada uno trae nombre, color, capital (su provincia más poblada), bandera, cultura y religión mayoritarias. Si un país se queda sin vecinos libres (en una isla, por ejemplo), sigue creciendo por la provincia libre más cercana, aunque sea al otro lado del mar. Al importar de Azgaar, sus estados son los países.
+2. **Sorteo de reinos.** En la sala, cada jugador pulsa *Apuntarme al sorteo*. Cuando el admin pulsa *Sortear países*, el servidor reparte al azar los países sin rey entre los apuntados, y el resultado aparece en la sala de todos. El admin puede reasignar a mano en el editor (Países → Rey).
+3. **El rey se personaliza** con *Editar mi rey* (en la sala o en "Ver mapa"):
+   - **Retrato 64×64 en pixel art por capas**: fondo, capa, complexión, ropa, joyas, cara, barba, pelo, corona o tocado y objeto en la mano. Cada capa tiene varias variantes y su color de una paleta de 32, más el tono de piel y el color de pelo. Hay un botón *Al azar*.
+   - **Retoque píxel a píxel** encima, que se mantiene aunque cambies las piezas.
+   - **Animaciones**: respira en reposo y saluda de vez en cuando. Se ve en la sala, en su panel y, en pequeño, sobre su capital en el mapa.
+   - **Datos**: nombre, título (Rey, Reina, Emperador, Sultán, Zar…), edad, **hasta 3 rasgos** (guerrero, mercader, piadoso, diplomático, constructor, erudito, carismático, cruel) y **familia** (consorte y hasta 6 herederos con nombre y edad), guardada para la sucesión y los árboles genealógicos.
+4. **Qué puede cambiar el rey**: nombre del reino, capital, bandera, color en el mapa (sin repetir el de otro reino), cultura, religión, y el nombre de sus provincias y ciudades (en la ficha de la provincia).
+5. **Empezar la partida** (casilla *Partida empezada* en el editor): los países que nadie ha elegido desaparecen y sus provincias quedan **libres**, listas para ocuparlas más adelante. A partir de ahí cada cambio del rey cuesta oro y a veces contento. La tabla está en `CHANGE_COSTS` (`shared/src/ruler.ts`): nombre del reino 100 oro y −5 de contento, bandera 50, color 50, cultura 300 y −10, religión 400 y −15, renombrar provincia o ciudad 20. La capital cuesta `200 + 50 × desarrollo` y trae 5 turnos de descontento. El admin no paga nada.
+
+Los efectos de los rasgos están en `rulerModifiers()` (`shared/src/ruler.ts`). El mercader ya suma un 10 % de oro y el carismático y el cruel ya cambian el contento en las fichas. El resto se aplicará con los turnos (fase 4).
+
+### Fase 4: turnos (1 turno = 1 año)
+
+La partida empieza en el año **1600** cuando el admin marca *Partida empezada*. Arriba aparece la barra del año: cuántos reyes están listos, el plazo que queda y los botones *Órdenes*, *Decisiones*, *Diplomacia*, *Pasar el año* y *Gaceta*.
+
+- **Cuándo pasa el año:** cuando todos los reyes pulsan *Pasar el año*, cuando se acaba el plazo (el admin lo fija en minutos en el editor; 0 = sin plazo) o cuando el admin pulsa *Pasar el año ya*.
+- **Órdenes secretas, todas a la vez:** cada rey recluta, mueve sus ejércitos a una provincia vecina (clic en el ejército o en *Marchar* y luego en el mapa; sale una flecha) o los licencia. Nadie ve las órdenes de los demás. Al acabar el año se resuelve todo junto, en este orden: decisiones, reclutas, marchas, batallas, conquistas, economía, diplomacia, población y Gaceta.
+- **Ejércitos** (`shared/src/turns.ts`): levas, infantería, caballería y artillería, con distinto ataque, defensa, precio y mantenimiento por cada 100 hombres. Cada ejército tiene un general con un rasgo (agresivo, prudente, carismático, intendente, jinete, artillero o novato) y moral. Los reclutas salen de la población de la provincia, con un límite que depende de su contento, del cuartel y de la ley de reclutamiento.
+- **Combate:** influyen el terreno (la caballería rinde poco en bosque, montaña o pantano), cruzar un río, las murallas (la artillería les quita un nivel), el general, la moral y algo de azar. Si no hay ejército defensor, lucha la guarnición de la provincia. El vencido se retira a donde vino o a una provincia propia; si está rodeado, se rinde. La provincia ocupada cambia de dueño. Si cae la capital, la corte se traslada.
+- **Al acabar el año, en el mapa:** las provincias conquistadas se iluminan una tras otra y aparecen espadas cruzadas en cada batalla.
+- **La Gaceta Barroca:** periódico anual con las batallas narradas por fases (despliegue, choque, desenlace, bajas), conquistas, revueltas, la economía, las decisiones de los reyes, la diplomacia y rumores, ciertos o falsos. Los reyes pueden pagar por un comunicado (100 oro) o un rumor anónimo (150 oro). Se pueden leer los números de todos los años.
+- **Eventos y decisiones** (`shared/src/events.ts`): cada año, cada reino recibe un suceso (peste, sequía, motín, catedral, mercaderes…) con 2 o 3 opciones. Si el rey no elige, la corte elige la primera. A veces hay un suceso global (el Gran Invierno, un cometa, la plata de ultramar…) o una **votación de todos los reyes** (concilio, moneda común, cruzada), en la que gana la mayoría y se aplica a todos.
+- **Leyes:** impuestos (bajos, normales o altos), reclutamiento (voluntarios o leva forzosa) y religión (ortodoxia estricta o tolerancia). Cambian el oro, el contento y los reclutas.
+- **Diplomacia** (`shared/src/diplomacy.ts`):
+  - pactos de alianza, no agresión, paz (5 años) y tributo anual; con pacto, no podéis entrar en las tierras del otro;
+  - boda real entre herederos;
+  - romper un pacto baja la relación y el contento;
+  - relaciones de −100 a 100;
+  - **cartas privadas** entre reyes;
+  - **festival** en la capital (200 oro: contento y mejor relación con los invitados).
+- **El rey en el mapa:** su retrato va donde está. Desde la ficha de cualquier provincia puede *viajar* allí y llega al acabar el año. Visitar la capital de otro reino mejora la relación. Si acaba en una provincia con tropas enemigas y ninguna suya, **cae preso**; quien lo tiene puede liberarlo desde *Diplomacia*.
+- **Vejez y sucesión:** los reyes y su familia cumplen años; con consorte pueden nacer herederos. A partir de los 45 años crece el riesgo de morir. Le sucede el heredero mayor (con regencia si es menor de edad) y el jugador sigue con él. Sin herederos gobierna un regente y el reino se inquieta.
+- Cada año se guarda una copia del mundo (tabla `world_history`) y la Gaceta (tabla `gazettes`). Al empezar una partida nueva se borran las de la anterior.
+
+Para empezar un mundo desde cero borra la fila de la tabla `world` (o el archivo `data/risk-baroque.db` entero, que también borra los usuarios) con el servidor parado.
 
 ---
 
@@ -47,7 +139,7 @@ Juego web multijugador de estrategia estilo Risk, en pixel art, que se aloja en 
 ## 2. Descargar e instalar
 
 ```powershell
-git clone https://github.com/alvaroplasenciamarquez3-hue/risk-baroque.git
+git clone https://github.com/shinzo2708/risk-baroque.git
 cd risk-baroque
 npm install
 copy .env.example .env

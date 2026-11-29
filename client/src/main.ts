@@ -1,24 +1,27 @@
 import Phaser from 'phaser';
-import { io, type Socket } from 'socket.io-client';
-import type { ClientToServerEvents, PublicUser, ServerToClientEvents } from '@risk/shared';
+import { io } from 'socket.io-client';
+import type { PublicUser, WorldSnapshot } from '@risk/shared';
 import { fetchMe, logout } from './api';
 import { TitleScene } from './scenes/TitleScene';
+import { MapScene, type MapController } from './scenes/MapScene';
+import { WorldModel } from './world';
+import { WorldEditor } from './editor';
+import { WorldViewer } from './viewer';
+import { esc, request, type GameSocket } from './net';
+import { mountKingdomPanel } from './kingdomPanel';
+import { animateAvatar } from './avatar';
 import './style.css';
 
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   pixelArt: true,
   backgroundColor: '#140d09',
   scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
-  scene: [TitleScene],
+  scene: [TitleScene, MapScene],
 });
 
 const ui = document.getElementById('ui')!;
-
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-}
 
 function displayName(u: PublicUser) {
   return esc(u.globalName || u.username);
@@ -29,7 +32,7 @@ function avatar(u: PublicUser) {
 }
 
 function badge(u: PublicUser) {
-  return u.role === 'admin' ? '<span class="badge admin">ADMIN</span>' : '<span class="badge">LÍDER</span>';
+  return u.role === 'admin' ? '<span class="badge admin">ADMIN</span>' : '<span class="badge">REY</span>';
 }
 
 function renderLogin() {
@@ -49,8 +52,12 @@ function renderLobby(me: PublicUser) {
       <div class="me">${avatar(me)} <strong>${displayName(me)}</strong> ${badge(me)}</div>
       <div style="text-align:left;font-size:13px">Conectados:</div>
       <ul class="users" id="users"><li>…</li></ul>
-      ${me.role === 'admin' ? '<p class="sub">El editor de mundo llegará en la fase 2.</p>' : ''}
-      <button class="btn ghost" id="logout">Salir</button>
+      <div id="kingdom" class="kingdom"></div>
+      <div class="lobby-actions">
+        ${me.role === 'admin' ? '<button class="btn gold" id="open-editor">Editor de mundo</button>' : ''}
+        <button class="btn" id="open-map">Ver mapa</button>
+        <button class="btn ghost" id="logout">Salir</button>
+      </div>
       <div class="status" id="status">Conectando…</div>
     </div>`;
 
@@ -59,10 +66,7 @@ function renderLobby(me: PublicUser) {
 
   // Directo por WebSocket: sin la fase inicial de long-polling HTTP, que a
   // través del túnel de Cloudflare añade mucha latencia.
-  const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
-    withCredentials: true,
-    transports: ['websocket'],
-  });
+  const socket: GameSocket = io({ withCredentials: true, transports: ['websocket'] });
 
   // Ping medido cada 2 s; se muestra la mediana de las últimas 5 medidas
   // para que un pico suelto no lo dispare.
@@ -74,12 +78,36 @@ function renderLobby(me: PublicUser) {
       samples.push(performance.now() - t0);
       if (samples.length > 5) samples.shift();
       const sorted = [...samples].sort((a, b) => a - b);
-      statusEl.textContent = `Conectado · ping ${Math.round(sorted[Math.floor(sorted.length / 2)])} ms`;
+      const el = document.getElementById('status');
+      if (el) el.textContent = `Conectado · ping ${Math.round(sorted[Math.floor(sorted.length / 2)])} ms`;
     });
   };
 
+  // El mundo se mantiene sincronizado mientras haya conexión (edición en vivo).
+  const world = new WorldModel();
+  // Para depurar desde la consola del navegador.
+  (window as unknown as { __rb: unknown }).__rb = { game, world };
+  let worldLoaded = false;
+  const loadWorld = async () => {
+    const snap = await request<WorldSnapshot>(socket, 'world:get');
+    world.loadSnapshot(snap);
+    worldLoaded = true;
+  };
+  socket.on('world:snapshot', (s) => world.loadSnapshot(s));
+  socket.on('world:paint', (op) => worldLoaded && world.applyPaint(op));
+  socket.on('world:provinces', (list) => world.setProvinces(list));
+  socket.on('world:countries', (list) => world.setCountries(list));
+  socket.on('world:meta', (m) => world.setMeta(m));
+  socket.on('world:armies', (a) => world.setArmies(a));
+  socket.on('turn:state', (t) => world.setTurn(t));
+  socket.on('world:events', (e) => world.setEvents(e));
+  socket.on('world:diplomacy', (d) => world.setDiplomacy(d));
+  socket.on('turn:resolved', (s) => world.resolved(s));
+
   socket.on('connect', () => {
     statusEl.textContent = 'Conectado';
+    // El mundo hace falta ya en la sala (reinos, sorteo, retratos).
+    loadWorld().catch(() => {});
     samples.length = 0;
     measurePing();
     window.clearInterval(pingTimer);
@@ -92,9 +120,57 @@ function renderLobby(me: PublicUser) {
   socket.on('connect_error', (err) => {
     statusEl.textContent = err.message === 'unauthorized' ? 'Sesión caducada, vuelve a entrar.' : 'Error de conexión';
   });
+  let onlineList: PublicUser[] = [];
+  const userStops: (() => void)[] = [];
+  const renderUsers = () => {
+    for (const s of userStops.splice(0)) s();
+    usersEl.innerHTML = onlineList.map((u) => `<li data-user="${esc(u.id)}">${avatar(u)}<span class="name">${displayName(u)}</span>${badge(u)}</li>`).join('');
+    usersEl.querySelectorAll<HTMLLIElement>('[data-user]').forEach((li) => {
+      const c = [...world.countries.values()].find((k) => k.ownerId === li.dataset.user && k.ruler);
+      if (!c) return;
+      const cv = document.createElement('canvas');
+      cv.className = 'avatar mini';
+      cv.title = `${c.ruler!.title} ${c.ruler!.name} · ${c.name}`;
+      li.insertBefore(cv, li.querySelector('.name'));
+      userStops.push(animateAvatar(cv, () => world.countries.get(c.id)?.ruler?.avatar ?? c.ruler!.avatar, 1));
+    });
+  };
+  world.on((e) => (e.type === 'countries' || e.type === 'snapshot') && renderUsers());
+  const kingdom = mountKingdomPanel(document.getElementById('kingdom')!, socket, me, world, () => onlineList);
   socket.on('lobby:users', (users) => {
-    usersEl.innerHTML = users.map((u) => `<li>${avatar(u)}<span class="name">${displayName(u)}</span>${badge(u)}</li>`).join('');
+    onlineList = users;
+    renderUsers();
+    kingdom.refresh();
   });
+
+  // --- abrir y cerrar el mapa ---
+  let view: (MapController & { destroy(): void }) | null = null;
+  const mapScene = () => (game.scene.isActive('map') ? (game.scene.getScene('map') as MapScene) : null);
+
+  const closeMap = () => {
+    view?.destroy();
+    view = null;
+    game.scene.stop('map');
+    game.scene.start('title');
+    ui.hidden = false;
+  };
+
+  const openMap = async (edit: boolean) => {
+    statusEl.textContent = 'Cargando el mapa…';
+    try {
+      if (!worldLoaded) await loadWorld();
+    } catch (err) {
+      statusEl.textContent = `No se pudo cargar el mapa: ${(err as Error).message}`;
+      return;
+    }
+    view = edit ? new WorldEditor(socket, world, mapScene, closeMap) : new WorldViewer(socket, me, world, mapScene, closeMap);
+    ui.hidden = true;
+    game.scene.stop('title');
+    game.scene.start('map', { world, controller: view });
+  };
+
+  document.getElementById('open-editor')?.addEventListener('click', () => openMap(true));
+  document.getElementById('open-map')!.addEventListener('click', () => openMap(false));
 
   document.getElementById('logout')!.addEventListener('click', async () => {
     window.clearInterval(pingTimer);

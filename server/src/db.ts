@@ -48,3 +48,9 @@ export function upsertUser(u: { discord_id: string; username: string; global_nam
 export function getUser(discordId: string): UserRow | undefined {
   return getStmt.get(discordId);
 }
+
+const listStmt = db.prepare<[], UserRow>('SELECT * FROM users ORDER BY last_login DESC');
+
+export function listUsers(): UserRow[] {
+  return listStmt.all();
+}

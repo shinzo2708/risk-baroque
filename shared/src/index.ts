@@ -1,4 +1,18 @@
 // Tipos comunes entre servidor y cliente.
+import type { Buildings, Country, PaintOp, Province, WorldMeta, WorldSnapshot } from './world';
+import type { Ruler } from './ruler';
+import type { Army, Gazette, Orders, TurnState, TurnSummary } from './turns';
+import type { GameEvent, Laws } from './events';
+import type { ChatMessage, TreatyKind } from './diplomacy';
+import type { DiplomacyState } from './world';
+
+export * from './world';
+export * from './rules';
+export * from './flags';
+export * from './ruler';
+export * from './turns';
+export * from './events';
+export * from './diplomacy';
 
 export type Role = 'admin' | 'leader';
 
@@ -14,15 +28,118 @@ export interface PublicUser {
 /** Respuesta de GET /api/me */
 export type MeResponse = { user: PublicUser } | { user: null };
 
+/** Respuesta genérica de las acciones del editor. */
+export type Ack<T = undefined> = (res: { ok: true; data?: T } | { ok: false; error: string }) => void;
+
+export interface ProvincePatch {
+  id: number;
+  name?: string;
+  countryId?: number | null;
+  population?: number;
+  happiness?: number;
+  development?: number;
+  buildings?: Partial<Buildings>;
+  culture?: string;
+  religion?: string;
+}
+
+export interface CountryPatch {
+  id: number;
+  name?: string;
+  color?: string;
+  capital?: number | null;
+  flag?: string;
+  ownerId?: string | null;
+  culture?: string;
+  religion?: string;
+  treasury?: number;
+}
+
 /** Eventos servidor -> cliente */
 export interface ServerToClientEvents {
   'lobby:users': (users: PublicUser[]) => void;
   'server:hello': (info: { version: string; you: PublicUser }) => void;
+  /** Mundo completo (al generar, fusionar, dividir…). */
+  'world:snapshot': (world: WorldSnapshot) => void;
+  /** Casillas o bordes pintados (edición en vivo). */
+  'world:paint': (op: PaintOp) => void;
+  'world:provinces': (provinces: Province[]) => void;
+  'world:countries': (countries: Country[]) => void;
+  'world:meta': (meta: WorldMeta) => void;
+  'world:armies': (armies: Army[]) => void;
+  'world:diplomacy': (d: DiplomacyState) => void;
+  /** Mensaje privado entre reyes (solo les llega a los dos). */
+  'chat:message': (m: ChatMessage) => void;
+  /** Eventos, decisiones y votaciones del año en curso. */
+  'world:events': (events: GameEvent[]) => void;
+  'turn:state': (t: TurnState) => void;
+  /** Se ha resuelto un año: el cliente anima conquistas y batallas. */
+  'turn:resolved': (s: TurnSummary) => void;
+  /** Resultado del sorteo: qué país le ha tocado a cada rey. */
+  'raffle:result': (r: { userId: string; userName: string; countryId: number; countryName: string }[]) => void;
 }
 
-/** Eventos cliente -> servidor */
+/**
+ * Eventos cliente -> servidor. Los que modifican el mundo son del admin, salvo
+ * `country:update`, que el rey de ese país puede usar para su nombre, bandera,
+ * capital, cultura y religión.
+ */
 export interface ClientToServerEvents {
   'lobby:ping': (ack: (serverTime: number) => void) => void;
+  'world:get': (ack: Ack<WorldSnapshot>) => void;
+  'world:paint': (ops: PaintOp[], ack: Ack) => void;
+  /** Mundo nuevo: terreno y provincias (`count`). Los países se conservan sin provincias. */
+  'world:generateTerrain': (opts: { seed: number; count: number; countries: number }, ack: Ack) => void;
+  'world:generateProvinces': (opts: { count: number; seed: number }, ack: Ack) => void;
+  'world:setMeta': (meta: Partial<WorldMeta>, ack: Ack) => void;
+  'province:create': (ack: Ack<number>) => void;
+  'province:update': (p: ProvincePatch, ack: Ack) => void;
+  'province:merge': (p: { keep: number; remove: number }, ack: Ack) => void;
+  'province:split': (p: { id: number }, ack: Ack<number>) => void;
+  'province:delete': (p: { id: number }, ack: Ack) => void;
+  /** Asigna varias provincias a un país (o a ninguno) de una vez. */
+  'province:assign': (p: { ids: number[]; countryId: number | null }, ack: Ack) => void;
+  'country:create': (ack: Ack<number>) => void;
+  'country:update': (c: CountryPatch, ack: Ack) => void;
+  'country:delete': (p: { id: number }, ack: Ack) => void;
+  /** Todos los usuarios que han entrado alguna vez (para asignar países). */
+  'users:list': (ack: Ack<PublicUser[]>) => void;
+  /** El jugador se apunta o se borra del sorteo de países. */
+  'raffle:join': (ack: Ack) => void;
+  'raffle:leave': (ack: Ack) => void;
+  /** Admin: reparte al azar los países libres entre los apuntados. */
+  'raffle:draw': (ack: Ack<number>) => void;
+  /** El rey (o el admin) cambia los datos y el retrato del gobernante. */
+  'ruler:update': (p: { countryId: number; ruler: Ruler }, ack: Ack) => void;
+  /** El rey renombra una provincia suya o su ciudad. */
+  'province:rename': (p: { id: number; name?: string; city?: string }, ack: Ack) => void;
+  /** El rey guarda sus órdenes del año (sustituyen a las anteriores; son secretas). */
+  'turn:setOrders': (o: Orders, ack: Ack) => void;
+  'turn:getOrders': (ack: Ack<Orders>) => void;
+  'turn:ready': (p: { ready: boolean }, ack: Ack) => void;
+  /** Admin: pasar el año ya, y fijar el plazo de cada año en minutos (0 = sin plazo). */
+  'turn:advance': (ack: Ack) => void;
+  'turn:setDeadline': (p: { minutes: number }, ack: Ack) => void;
+  'gazette:get': (p: { year?: number }, ack: Ack<Gazette | null>) => void;
+  'gazette:years': (ack: Ack<number[]>) => void;
+  /** El rey elige una opción de un evento de su reino, o vota en una votación global. */
+  'events:choose': (p: { uid: number; option: string }, ack: Ack) => void;
+  /** Diplomacia: proponer un pacto, contestar una propuesta o romper un pacto. */
+  'diplo:propose': (p: { to: number; kind: TreatyKind; gold?: number; heirFrom?: number; heirTo?: number }, ack: Ack) => void;
+  'diplo:answer': (p: { id: number; accept: boolean }, ack: Ack) => void;
+  'diplo:break': (p: { treatyId: number }, ack: Ack) => void;
+  'chat:send': (p: { to: number; text: string }, ack: Ack) => void;
+  'chat:history': (p: { with: number }, ack: Ack<ChatMessage[]>) => void;
+  /** Festival en la capital: cuesta oro, alegra al reino y mejora la relación con los invitados. */
+  'festival:hold': (p: { guests: number[] }, ack: Ack) => void;
+  /** El rey viaja a una provincia (llega al acabar el año). */
+  'king:travel': (p: { to: number }, ack: Ack) => void;
+  /** Liberar a un rey preso. */
+  'king:release': (p: { country: number }, ack: Ack) => void;
+  /** El rey cambia una ley de su reino. */
+  'laws:set': (p: Partial<Laws>, ack: Ack) => void;
+  /** El rey paga por un comunicado (propaganda, 100 oro) o un rumor (150 oro) en la próxima Gaceta. */
+  'press:publish': (p: { kind: 'propaganda' | 'rumor'; text: string }, ack: Ack) => void;
 }
 
-export const GAME_VERSION = '0.1.0-fase1';
+export const GAME_VERSION = '0.4.0-fase4';

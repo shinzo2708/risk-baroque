@@ -6,6 +6,11 @@ import { GAME_VERSION } from '@risk/shared';
 import { authRouter } from './auth.js';
 import { config } from './config.js';
 import { createRealtime, onlineUsers } from './realtime.js';
+import { applyAzgaar, flushWorld, snapshot } from './world.js';
+import { AzgaarError, importAzgaar } from './azgaar.js';
+import { getUser } from './db.js';
+import { sessionUserId } from './session.js';
+import { roleOf } from './users.js';
 
 const app = express();
 // cloudflared actúa como proxy: confiar en X-Forwarded-*.
@@ -17,6 +22,30 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use(authRouter);
+
+// Importar un mapa de Azgaar (Full JSON). Solo el admin. El archivo puede pesar
+// decenas de MB, por eso va por HTTP y no por Socket.IO.
+let io: ReturnType<typeof createRealtime> | null = null;
+app.post('/api/admin/import-azgaar', express.json({ limit: '200mb' }), (req, res) => {
+  const uid = sessionUserId(req);
+  if (!uid || !getUser(uid) || roleOf(uid) !== 'admin') {
+    res.status(403).json({ ok: false, error: 'Solo el admin puede importar mapas.' });
+    return;
+  }
+  try {
+    const result = importAzgaar(req.body, Date.now() & 0x7fffffff);
+    const created = applyAzgaar(result, req.query.countries !== '0');
+    io?.emit('world:snapshot', snapshot());
+    console.log('[world] Mapa de Azgaar importado:', result.summary);
+    res.json({ ok: true, summary: result.summary, countries: created });
+  } catch (err) {
+    if (err instanceof AzgaarError) res.status(400).json({ ok: false, error: err.message });
+    else {
+      console.error('[world] Error importando el mapa de Azgaar:', err);
+      res.status(500).json({ ok: false, error: 'No se pudo leer el archivo. ¿Es el "Full JSON" de Azgaar?' });
+    }
+  }
+});
 
 // Cliente compilado (npm run build). En desarrollo lo sirve Vite en el puerto 5173.
 if (fs.existsSync(path.join(config.clientDist, 'index.html'))) {
@@ -33,7 +62,7 @@ if (fs.existsSync(path.join(config.clientDist, 'index.html'))) {
 }
 
 const server = http.createServer(app);
-createRealtime(server);
+io = createRealtime(server);
 
 server.listen(config.port, () => {
   console.log(`\nRisk Baroque ${GAME_VERSION}`);
@@ -41,3 +70,11 @@ server.listen(config.port, () => {
   console.log(`  Público: ${config.publicUrl}`);
   console.log(`  Redirect de Discord: ${config.discord.redirectUri}\n`);
 });
+
+// Guarda el mundo antes de salir (Ctrl+C).
+for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(sig, () => {
+    flushWorld();
+    process.exit(0);
+  });
+}

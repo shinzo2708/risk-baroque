@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Risk Baroque · Entrando…</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #140d09; color: #f3e6c4; font-family: 'Courier New', monospace; }
+</style>
+</head>
+<body>
+<p id="msg">Entrando…</p>
+<script>
+// Redirect fijo de Discord: reenvía el código de login al servidor de hoy.
+const ALLOWED = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
+(async () => {
+  try {
+    const res = await fetch('../current.json?t=' + Date.now(), { cache: 'no-store' });
+    const { url } = await res.json();
+    if (!ALLOWED.test(url)) throw new Error('dirección no válida');
+    location.replace(url + '/auth/discord/callback' + location.search);
+  } catch {
+    document.getElementById('msg').textContent = 'No se encuentra el servidor. ¿Está encendido el PC del anfitrión?';
+  }
+})();
+</script>
+</body>
+</html>

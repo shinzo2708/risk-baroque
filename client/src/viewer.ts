@@ -1,0 +1,308 @@
+import { capitalMoveCost, CHANGE_COSTS, COUNTRY_COLORS, CULTURES, MAP_W, provinceIncome, RELIGIONS, TERRAINS, type PublicUser } from '@risk/shared';
+import { animateAvatar } from './avatar';
+import { openRulerEditor } from './rulerEditor';
+import { TurnPanel } from './turnPanel';
+import type { MapController, MapScene } from './scenes/MapScene';
+import type { WorldModel } from './world';
+import { esc, request, type GameSocket } from './net';
+import { flagCanvas, flagDesigner } from './flag';
+import { mapModeBar } from './modes';
+import { provinceInfoHtml } from './provinceInfo';
+
+/**
+ * Vista de rey: el mapa en solo lectura, con su país resaltado. Desde aquí el
+ * rey diseña su bandera y elige capital, cultura y religión. Clic en cualquier
+ * provincia: ficha con sus datos (también de las ajenas, en solo lectura).
+ */
+export class WorldViewer implements MapController {
+  private root: HTMLElement;
+  private left: HTMLElement;
+  private right: HTMLElement;
+  private info: HTMLElement;
+  private toast: HTMLElement;
+  private selected: number | null = null;
+  private unsub: () => void;
+  private lastCountryId: number | null = null;
+  private stopAvatar: (() => void) | null = null;
+  private editorOpen = false;
+  private turn: TurnPanel;
+
+  constructor(
+    private socket: GameSocket,
+    private me: PublicUser,
+    private world: WorldModel,
+    private scene: () => MapScene | null,
+    private onExit: () => void,
+  ) {
+    this.root = document.getElementById('hud')!;
+    this.root.innerHTML = '';
+    this.root.hidden = false;
+    this.left = document.createElement('aside');
+    this.left.className = 'hud-panel hud-left viewer';
+    this.right = document.createElement('aside');
+    this.right.className = 'hud-panel hud-right';
+    this.right.hidden = true;
+    this.info = document.createElement('div');
+    this.info.className = 'hud-info';
+    this.info.textContent = 'Arrastra para moverte · rueda para hacer zoom · clic en una provincia para ver sus datos';
+    this.toast = document.createElement('div');
+    this.toast.className = 'hud-toast';
+    this.toast.hidden = true;
+    this.root.append(this.left, this.right, this.info, this.toast, mapModeBar(scene));
+    this.turn = new TurnPanel(socket, world, () => this.highlightCountry(), (m, e) => this.notify(m, e), () => this.scene()?.drawArmies(), this.root);
+    this.turn.onFocus = (pid) => {
+      const area = this.world.areas.get(pid);
+      if (area) this.scene()?.focusCell(area.anchor);
+    };
+    this.lastCountryId = this.highlightCountry();
+    this.unsub = world.on((e) => {
+      if (e.type === 'cells') return;
+      // Si al rey le acaban de asignar (o quitar) un país, se repinta el resaltado.
+      const now = this.highlightCountry();
+      if (now !== this.lastCountryId) {
+        this.lastCountryId = now;
+        this.scene()?.refreshOverlay();
+      }
+      if (!this.left.contains(document.activeElement) && !this.editorOpen) this.renderLeft();
+      if (!this.right.contains(document.activeElement)) this.renderRight();
+    });
+    this.renderLeft();
+  }
+
+  destroy() {
+    this.turn.destroy();
+    this.stopAvatar?.();
+    this.unsub();
+    this.root.innerHTML = '';
+    this.root.hidden = true;
+  }
+
+  private notify(msg: string, error = false) {
+    this.toast.textContent = msg;
+    this.toast.classList.toggle('err', error);
+    this.toast.hidden = false;
+    window.clearTimeout(Number(this.toast.dataset.t));
+    this.toast.dataset.t = String(window.setTimeout(() => (this.toast.hidden = true), 4000));
+  }
+
+  private myCountry() {
+    for (const c of this.world.countries.values()) if (c.ownerId === this.me.id) return c;
+    return undefined;
+  }
+
+  highlightCountry() {
+    return this.myCountry()?.id ?? null;
+  }
+
+  leftDragPans() {
+    return true;
+  }
+
+  brushSize() {
+    return 0;
+  }
+
+  pendingMoves() {
+    return this.turn.pendingMoves();
+  }
+
+  selectedArmy() {
+    return this.turn.selectedArmy;
+  }
+
+  onArmyClick(id: number) {
+    this.turn.selectArmy(id);
+  }
+
+  onCellDown(cell: number) {
+    const pid = this.world.provinceMap[cell];
+    if (this.turn.moveArmy !== null) {
+      if (pid) void this.turn.provinceClicked(pid);
+      return;
+    }
+    this.selected = pid || null;
+    this.scene()?.showSelection(this.selected);
+    this.renderRight();
+  }
+
+  onHover(cell: number | null) {
+    if (cell === null) return;
+    const w = this.world;
+    const p = w.provinces.get(w.provinceMap[cell]);
+    const c = w.countryOfCell(cell);
+    this.info.textContent =
+      `${TERRAINS[w.terrain[cell]]?.name ?? '?'} · ${p ? `${p.name} · ${p.population.toLocaleString('es-ES')} hab.` : 'sin provincia'}` +
+      ` · ${c ? c.name : 'sin país'} · (${cell % MAP_W}, ${Math.floor(cell / MAP_W)})`;
+  }
+
+  private async save(patch: Record<string, unknown>): Promise<boolean> {
+    const c = this.myCountry();
+    if (!c) return false;
+    try {
+      await request(this.socket, 'country:update', { id: c.id, ...patch });
+      return true;
+    } catch (err) {
+      this.notify((err as Error).message, true);
+      this.renderLeft();
+      return false;
+    }
+  }
+
+  private renderRight() {
+    const p = this.selected ? this.world.provinces.get(this.selected) : undefined;
+    this.right.hidden = !p;
+    if (!p) return;
+    const mine = this.myCountry();
+    const own = mine && p.countryId === mine.id;
+    const cost = (k: 'provinceName' | 'cityName') => (this.world.meta.started ? ` (${CHANGE_COSTS[k].gold} oro)` : '');
+    this.right.innerHTML = `${provinceInfoHtml(this.world, p)}
+      ${own ? `<details class="edit"><summary>Renombrar</summary>
+        <label>Provincia${cost('provinceName')} <input id="pr-name" maxlength="40" value="${esc(p.name)}"></label>
+        <label>Ciudad${cost('cityName')} <input id="pr-city" maxlength="40" value="${esc(p.city)}"></label>
+      </details>` : ''}
+      ${mine?.ruler && this.world.meta.started ? `<button class="travel">${mine.ruler.king?.travelTo === p.id ? 'El rey ya va hacia aquí' : `Que ${esc(mine.ruler.title.toLowerCase())} ${esc(mine.ruler.name)} viaje aquí`}</button>` : ''}
+      <button class="close">Cerrar</button>`;
+    this.right.querySelector('.travel')?.addEventListener('click', async () => {
+      try {
+        await request(this.socket, 'king:travel', { to: p.id });
+        this.notify('El rey se pone en camino. Llegará al acabar el año.');
+      } catch (err) {
+        this.notify((err as Error).message, true);
+      }
+    });
+    if (own) {
+      const rename = async (patch: Record<string, string>) => {
+        try {
+          await request(this.socket, 'province:rename', { id: p.id, ...patch });
+          this.notify('Nombre cambiado.');
+        } catch (err) {
+          this.notify((err as Error).message, true);
+        }
+      };
+      this.right.querySelector<HTMLInputElement>('#pr-name')!.addEventListener('change', (e) => rename({ name: (e.target as HTMLInputElement).value }));
+      this.right.querySelector<HTMLInputElement>('#pr-city')!.addEventListener('change', (e) => rename({ city: (e.target as HTMLInputElement).value }));
+    }
+    this.right.querySelector('.close')!.addEventListener('click', () => {
+      this.selected = null;
+      this.scene()?.showSelection(null);
+      this.renderRight();
+    });
+  }
+
+  private renderLeft() {
+    const w = this.world;
+    const c = this.myCountry();
+    const L = this.left;
+    this.stopAvatar?.();
+    this.stopAvatar = null;
+    L.innerHTML = '<div class="hud-title">MAPA DEL MUNDO</div>';
+    if (!c) {
+      L.insertAdjacentHTML('beforeend', '<p class="hint">Todavía no tienes país. El admin te lo asignará.</p>');
+    } else {
+      const own = [...w.provinces.values()].filter((p) => p.countryId === c.id).sort((a, b) => a.name.localeCompare(b.name));
+      const pop = own.reduce((s, p) => s + p.population, 0);
+      const gold = own.reduce((s, p) => s + provinceIncome(p, w.areas.get(p.id), c), 0);
+      const head = document.createElement('div');
+      head.className = 'my-country';
+      head.append(flagCanvas(c.flag, 3, 'flag'));
+      const txt = document.createElement('div');
+      txt.innerHTML = `Tu reino<br><strong></strong><br><small>${own.length} provincias · ${pop.toLocaleString('es-ES')} hab.<br>${Math.round(gold * 10) / 10} oro/turno · tesoro ${c.treasury}</small>`;
+      txt.querySelector('strong')!.textContent = c.name;
+      head.append(txt);
+      L.append(head);
+      if (c.ruler) {
+        const king = document.createElement('div');
+        king.className = 'kingdom-card';
+        const cv = document.createElement('canvas');
+        cv.className = 'avatar';
+        this.stopAvatar = animateAvatar(cv, () => this.world.countries.get(c.id)?.ruler?.avatar ?? c.ruler!.avatar, 2);
+        const kt = document.createElement('div');
+        const kn = document.createElement('strong');
+        kn.textContent = `${c.ruler.title} ${c.ruler.name}`;
+        const ks = document.createElement('small');
+        const kk = c.ruler.king;
+        const where = kk ? this.world.provinces.get(kk.location)?.name : undefined;
+        ks.textContent = `${c.ruler.age} años${c.ruler.heirs.length ? ` · ${c.ruler.heirs.length} herederos` : ''}${kk?.captiveOf ? ` · PRESO de ${this.world.countries.get(kk.captiveOf)?.name ?? '?'}` : where ? ` · en ${where}` : ''}${kk?.travelTo ? ` → ${this.world.provinces.get(kk.travelTo)?.name ?? ''}` : ''}`;
+        const kb = document.createElement('button');
+        kb.textContent = 'Editar mi rey';
+        kb.addEventListener('click', () => {
+          this.editorOpen = true;
+          openRulerEditor(this.socket, this.world.countries.get(c.id)!, () => {
+            this.editorOpen = false;
+            this.renderLeft();
+          });
+        });
+        kt.append(kn, document.createElement('br'), ks, document.createElement('br'), kb);
+        king.append(cv, kt);
+        L.append(king);
+      }
+
+      const started = w.meta.started;
+      const form = document.createElement('div');
+      form.className = 'king-form';
+      form.innerHTML = `
+        <label>Nombre del reino <input id="k-name" maxlength="40" value="${esc(c.name)}"></label>
+        <label>Capital <select id="k-capital">
+          ${c.capital === null ? '<option value="">— Elige tu capital</option>' : ''}
+          ${own.map((p) => {
+            const cost = started && c.capital !== null && p.id !== c.capital ? ` (${capitalMoveCost(p)} oro)` : '';
+            return `<option value="${p.id}" ${p.id === c.capital ? 'selected' : ''}>${esc(p.name)}${cost}</option>`;
+          }).join('')}
+        </select></label>
+        <p class="hint">${started
+          ? 'La partida ha empezado: trasladar la capital cuesta oro y baja el contento de todo el reino durante 5 turnos.'
+          : 'Antes de que empiece la partida puedes elegir y cambiar la capital gratis.'}</p>
+        <div class="grid2">
+          <label>Cultura <select id="k-culture">${CULTURES.map((k) => `<option value="${k.id}" ${k.id === c.culture ? 'selected' : ''}>${k.name}</option>`).join('')}</select></label>
+          <label>Religión <select id="k-religion">${RELIGIONS.map((k) => `<option value="${k.id}" ${k.id === c.religion ? 'selected' : ''}>${k.name}</option>`).join('')}</select></label>
+        </div>
+        <p class="hint">Las provincias con otra cultura o religión estarán menos contentas.</p>
+        <div class="hud-label">Color en el mapa</div>
+        <div class="avatar-palette country-colors">${COUNTRY_COLORS.map((col) => {
+          const taken = [...w.countries.values()].some((o) => o.id !== c.id && o.color.toLowerCase() === col);
+          return `<button data-ccolor="${col}" class="${col === c.color ? 'on' : ''}" style="background:${col}" ${taken ? 'disabled title="Ya lo usa otro reino"' : ''}></button>`;
+        }).join('')}</div>
+        ${started ? `<details><summary>Lo que cuesta cambiar cosas</summary><ul class="factors">${Object.values(CHANGE_COSTS).map((k) => `<li><span>${k.label}</span><b>${k.gold} oro${k.happiness ? ` · ${k.happiness} contento` : ''}</b></li>`).join('')}</ul></details>` : ''}
+        <details><summary>Diseñar la bandera</summary><div id="k-flag"></div></details>`;
+      L.append(form);
+      form.querySelector<HTMLInputElement>('#k-name')!.addEventListener('change', (e) => this.save({ name: (e.target as HTMLInputElement).value }));
+      form.querySelector<HTMLSelectElement>('#k-capital')!.addEventListener('change', async (e) => {
+        const v = Number((e.target as HTMLSelectElement).value);
+        if (v && (await this.save({ capital: v }))) this.notify('Capital elegida.');
+      });
+      form.querySelectorAll<HTMLButtonElement>('[data-ccolor]').forEach((b) => b.addEventListener('click', () => this.save({ color: b.dataset.ccolor })));
+      form.querySelector<HTMLSelectElement>('#k-culture')!.addEventListener('change', (e) => this.save({ culture: (e.target as HTMLSelectElement).value }));
+      form.querySelector<HTMLSelectElement>('#k-religion')!.addEventListener('change', (e) => this.save({ religion: (e.target as HTMLSelectElement).value }));
+      form.querySelector('#k-flag')!.append(
+        flagDesigner(c.flag, async (flag) => {
+          const ok = await this.save({ flag });
+          if (ok) this.notify('Bandera guardada.');
+          return ok;
+        }),
+      );
+    }
+
+    const list = document.createElement('ul');
+    list.className = 'countries readonly';
+    for (const k of w.countries.values()) {
+      const li = document.createElement('li');
+      if (k.id === c?.id) li.className = 'on';
+      li.append(flagCanvas(k.flag, 1, 'flag mini'));
+      const sw = document.createElement('i');
+      sw.style.background = k.color;
+      const name = document.createElement('span');
+      name.textContent = k.name;
+      li.append(sw, name);
+      list.append(li);
+    }
+    if (w.countries.size) {
+      L.insertAdjacentHTML('beforeend', '<div class="hud-label">Reinos</div>');
+      L.append(list);
+    }
+    const back = document.createElement('button');
+    back.className = 'exit';
+    back.textContent = 'Volver a la sala';
+    back.addEventListener('click', () => this.onExit());
+    L.append(back);
+  }
+}
