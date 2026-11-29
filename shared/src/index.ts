@@ -15,6 +15,7 @@ export * from './events';
 export * from './diplomacy';
 export * from './naval';
 export * from './court';
+export * from './lore';
 
 export type Role = 'admin' | 'leader';
 
@@ -148,6 +149,26 @@ export interface ClientToServerEvents {
   'square:history': (ack: Ack<import('./court').SquareMessage[]>) => void;
   /** Admin: apuntar o borrar del sorteo a cualquier usuario registrado. */
   'raffle:set': (p: { userId: string; joined: boolean }, ack: Ack) => void;
+  /** Ficha de nación: completa la propia (o todas, el admin); de los demás, solo lo público. */
+  'nation:sheet': (p: { country: number }, ack: Ack<import('./lore').NationSheet>) => void;
+  /** Admin: historia de un reino para editarla, guardarla o escribirla de nuevo. */
+  'lore:get': (p: { country: number }, ack: Ack<import('./lore').Lore>) => void;
+  'lore:save': (p: { country: number; lore: import('./lore').Lore }, ack: Ack<import('./lore').Lore>) => void;
+  'lore:regenerate': (p: { country: number }, ack: Ack<import('./lore').Lore>) => void;
+  /** El rey: su acción libre del año (título y texto) y las de años pasados con su resultado. */
+  'action:mine': (ack: Ack<import('./lore').TurnAction[]>) => void;
+  'action:set': (p: { title: string; text: string }, ack: Ack<import('./lore').TurnAction>) => void;
+  /** Mesa del Máster (admin): acciones del año, borrador narrado y resolución. */
+  'master:list': (ack: Ack<import('./lore').MasterRow[]>) => void;
+  'master:draft': (p: { country: number; effects: import('./lore').MasterEffects }, ack: Ack<import('./lore').MasterDraft>) => void;
+  'master:save': (p: { country: number; effects: import('./lore').MasterEffects; location: string; narrative: string; effectsText: string[]; communique: string; public: boolean; title?: string }, ack: Ack) => void;
+  'master:clear': (p: { country: number }, ack: Ack) => void;
+  /** Informes de inteligencia: los del rey (o de cualquier reino, el admin). */
+  'report:years': (p: { country?: number }, ack: Ack<number[]>) => void;
+  'report:get': (p: { country?: number; year?: number }, ack: Ack<import('./lore').IntelReport | null>) => void;
+  'report:save': (r: import('./lore').IntelReport, ack: Ack<import('./lore').IntelReport>) => void;
+  /** El despacho del año para el rey: el resultado de su acción y su informe. */
+  'dispatch:get': (p: { year: number }, ack: Ack<{ action: import('./lore').TurnAction | null; report: import('./lore').IntelReport | null }>) => void;
   /** El rey cambia una ley de su reino. */
   'laws:set': (p: Partial<Laws>, ack: Ack) => void;
   /** El rey paga por un comunicado (propaganda, 100 oro) o un rumor (150 oro) en la próxima Gaceta. */

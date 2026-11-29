@@ -38,6 +38,7 @@ export interface YearLog {
   press?: { country: number; kind: 'propaganda' | 'rumor'; text: string }[];
   diplo?: { title: string; lines: string[]; countries: number[] }[];
   naval?: import('./naval.js').NavalLog[];
+  master?: import('./lore.js').MasterArticle[];
 }
 
 const fmt = (n: number) => Math.round(n).toLocaleString('es-ES');
@@ -202,6 +203,9 @@ export function buildGazette(log: YearLog, st: State, rand: () => number): Gazet
       countries: [],
     });
   }
+  // Lo que ha resuelto el Máster va en portada: primero los comunicados globales.
+  const master = log.master ?? [];
+  articles.unshift(...master.filter((m) => m.kind === 'communique'), ...master.filter((m) => m.kind === 'master'));
   return { year: log.year, articles };
 }
 

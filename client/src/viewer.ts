@@ -3,6 +3,7 @@ import { animateAvatar } from './avatar';
 import { openRulerEditor } from './rulerEditor';
 import { TurnPanel } from './turnPanel';
 import { councilBlock } from './council';
+import { openNationSheet } from './nation';
 import type { MapController, MapScene } from './scenes/MapScene';
 import type { WorldModel } from './world';
 import { esc, request, type GameSocket } from './net';
@@ -51,6 +52,7 @@ export class WorldViewer implements MapController {
     this.toast.hidden = true;
     this.root.append(this.left, this.right, this.info, this.toast, mapModeBar(scene));
     this.turn = new TurnPanel(socket, world, () => this.highlightCountry(), (m, e) => this.notify(m, e), () => this.scene()?.drawArmies(), this.root);
+    this.turn.isAdmin = me.role === 'admin';
     this.turn.onFocusCell = (cell) => this.scene()?.focusCell(cell);
     this.turn.onFocus = (pid) => {
       const area = this.world.areas.get(pid);
@@ -183,7 +185,9 @@ export class WorldViewer implements MapController {
         <label>Ciudad${cost('cityName')} <input id="pr-city" maxlength="40" value="${esc(p.city)}"></label>
       </details>` : ''}
       ${mine?.ruler && this.world.meta.started ? `<button class="travel">${mine.ruler.king?.travelTo === p.id ? 'El rey ya va hacia aquí' : `Que ${esc(mine.ruler.title.toLowerCase())} ${esc(mine.ruler.name)} viaje aquí`}</button>` : ''}
+      ${p.countryId !== null ? `<button class="sheet">📜 Historia de ${esc(this.world.countries.get(p.countryId)?.name ?? '')}</button>` : ''}
       <button class="close">Cerrar</button>`;
+    this.right.querySelector('.sheet')?.addEventListener('click', () => p.countryId !== null && void openNationSheet(this.socket, p.countryId, this.me.role === 'admin'));
     this.right.querySelector('.travel')?.addEventListener('click', async () => {
       try {
         await request(this.socket, 'king:travel', { to: p.id });
@@ -230,6 +234,11 @@ export class WorldViewer implements MapController {
       const txt = document.createElement('div');
       txt.innerHTML = `Tu reino<br><strong></strong><br><small>${own.length} provincias · ${pop.toLocaleString('es-ES')} hab.<br>${Math.round(gold * 10) / 10} oro/turno · tesoro ${c.treasury}</small>`;
       txt.querySelector('strong')!.textContent = c.name;
+      const sheetBtn = document.createElement('button');
+      sheetBtn.className = 'sheet-btn';
+      sheetBtn.textContent = '📜 Ficha e historia';
+      sheetBtn.addEventListener('click', () => void openNationSheet(this.socket, c.id, this.me.role === 'admin'));
+      txt.append(document.createElement('br'), sheetBtn);
       head.append(txt);
       L.append(head);
       if (c.ruler) {

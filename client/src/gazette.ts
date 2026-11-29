@@ -15,6 +15,8 @@ const KIND_LABEL: Record<string, string> = {
   decree: 'Decretos',
   propaganda: 'Comunicado',
   chronicle: 'Crónica',
+  master: 'Crónicas de los reinos',
+  communique: 'Por todas las cortes',
 };
 
 /** Último año de la Gaceta que este navegador ha leído. */

@@ -37,6 +37,7 @@ import { generateEvents, resolveEvents, takePress } from './events.js';
 import { canAttack, resolveDiplomacy, takeNews } from './diplomacy.js';
 import { resetNaval, resolveNavalMoves, resolveNavalYear, validateNaval } from './naval.js';
 import { applyCouncilBonuses, clearSquare, resolveCourt } from './court.js';
+import { applyMasterResults, applyWarEconomy, generateReports, resetLore, spawnLoreArmies } from './lore.js';
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS gazettes (year INTEGER PRIMARY KEY, data TEXT NOT NULL);
@@ -212,7 +213,10 @@ export function resolveYear(): TurnSummary {
   const log: YearLog = { year, battles: [], conquests: [], recruits: [], revolts: [], independences: [], bankrupt: [], disbanded: [], income: new Map(), capitalsLost: [] };
   const summary: TurnSummary = { year, conquests: [], battles: [] };
 
-  // 0) Decisiones de los eventos del año.
+  // 0) Las acciones del turno que ha resuelto el Máster: efectos y crónicas.
+  log.master = applyMasterResults(year);
+
+  // 0b) Decisiones de los eventos del año.
   log.events = resolveEvents();
   log.press = takePress();
 
@@ -394,6 +398,8 @@ export function resolveYear(): TurnSummary {
     if (c.ruler) c.ruler.age++;
   }
 
+  applyWarEconomy(log);
+
   // 5b) Diplomacia: tributos, viajes del rey, capturas, familia y sucesión.
   applyCouncilBonuses();
   log.diplo = [...takeNews(), ...resolveDiplomacy(rand), ...resolveCourt()];
@@ -420,6 +426,7 @@ export function resolveYear(): TurnSummary {
 
   // 7) La Gaceta, la foto del año y el año siguiente.
   const gazette = buildGazette(log, st, rand);
+  generateReports(log, adj);
   db.prepare('INSERT OR REPLACE INTO gazettes (year, data) VALUES (?, ?)').run(year, JSON.stringify(gazette));
   st.syncLists();
   db.prepare('INSERT OR REPLACE INTO world_history (year, data, saved_at) VALUES (?, ?, ?)').run(year, JSON.stringify(st.data), Date.now());
@@ -489,10 +496,13 @@ export function resetTurns() {
   st.data.armies = [];
   resetNaval();
   clearSquare();
+  resetLore();
   (st.data as { diplomacy?: unknown }).diplomacy = { treaties: [], proposals: [], relations: {} };
   st.data.turn = { year: START_YEAR, ready: [], deadline: null, deadlineMinutes: st.data.turn?.deadlineMinutes ?? 0 };
   st.data.orders = {};
   generateEvents(START_YEAR, rng(Date.now() & 0x7fffffff));
+  // Los regimientos y mercenarios de la historia de cada reino entran en el mapa.
+  spawnLoreArmies();
   st.save();
 }
 

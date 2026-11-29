@@ -127,6 +127,58 @@ La partida empieza en el año **1600** cuando el admin marca *Partida empezada*.
 - **Al pasar el año**, a cada jugador conectado le sale una cinemática: un telón granate que se abre, campanas y un pergamino con "Año de Gracia N". Se salta con un clic. Después se abre sola la Gaceta y, al cerrarla, los sucesos del año aparecen uno a uno en el centro: un pergamino con su ilustración en pixel art y botones grandes. "Decidir más tarde" los deja en ⚙ Gobierno. Al entrar en la web, si hay una Gaceta sin leer, se abre sola.
 - **Sorteo sin que estén conectados:** en la sala, el admin ve a todos los jugadores registrados con su avatar, su nombre de Discord y su @usuario. Puede apuntarlos o quitarlos del sorteo, sortear y asignar o quitar reinos aunque nadie esté en la web. Cada jugador ve su reino al entrar.
 
+### Rol de foro: historia, acción del turno, Mesa del Máster e informes
+
+Todo vive en `server/src/lore.ts` (tipos en `shared/src/lore.ts`).
+
+- **Historia de cada reino:** se escribe sola desde plantillas la primera vez que se pide. Incluye:
+  - fundación, con su fundador y el año;
+  - la dinastía y cómo llegó al trono;
+  - una guerra con nombre contra el reino vecino más cercano (el rival) y cómo acabó;
+  - un tratado con nombre con otro vecino;
+  - cultura, fe y enfoque;
+  - regimientos con nombre y general;
+  - una compañía de mercenarios con capitán y apodo ("Haldor el Tuerto y sus Perros de Guerra");
+  - tres personajes notables.
+
+  El admin la corrige o la reescribe entera desde la ficha (✎ *Editar historia*): texto libre, y regimientos, mercenarios y personajes en líneas `a | b | c`. Con 🎲 se escribe otra al azar. Si un rey cambia el nombre de su reino o el suyo, la historia se corrige sola. **Al empezar la partida**, los regimientos y los mercenarios de la historia aparecen como ejércitos en la capital.
+- **✍ Acción del turno:** cada rey cuenta en texto libre (título + texto) qué hace su reino ese año. Puede cambiarla hasta que pase el año. Debajo ve sus acciones pasadas con su resultado.
+- **⚖ Mesa del Máster (admin):** lista de reinos con su acción (por resolver / resuelta / sin acción). Para cada uno hay efectos rápidos:
+  - oro ±;
+  - tropas ± por tipo;
+  - estabilidad ±;
+  - infraestructura ±;
+  - economía de guerra o de paz;
+  - declarar guerra o firmar paz con otro reino;
+  - contratar o licenciar una compañía de mercenarios (con capitán);
+  - crear o disolver una unidad con nombre.
+
+  *Redactar borrador* escribe desde plantillas la **Localización**, la narración y los **Efectos inmediatos**, más un **COMUNICADO GLOBAL** si toca (guerra, paz, grandes levas o mercenarios). El admin lo reescribe a su gusto y lo guarda. También puede resolver de oficio un reino que no mandó acción. **Al pasar el año** se aplican los efectos. Los comunicados y las crónicas van en portada de la Gaceta (la crónica se puede dejar privada). Al rey le llega su despacho.
+- **Economía de guerra:** el ejército cuesta un 20 % menos, la ficha cuenta la producción como militar y cada provincia pierde 2 de contento al año.
+- **📜 Ficha de nación:** muestra:
+  - gobernante, dinastía, capital y cultura/religión con su enfoque;
+  - población exacta;
+  - tesoro con el desglose previsto del año: impuestos, tributos, paga del ejército, mercenarios, flota y balance;
+  - fuerzas totales con cada unidad por su nombre, general, lugar y moral, y los mercenarios con su capitán;
+  - flota;
+  - infraestructura x/10 con una nota;
+  - producción mensual en toneladas y a qué se dedica;
+  - estabilidad social en % con su explicación;
+  - pactos y guerras, personajes notables, y la historia en otra pestaña.
+
+  De los reinos ajenos (botón *Historia de…* en la ficha de cualquier provincia) solo se ve lo público: la historia, el gobernante, la capital, la cultura y los pactos.
+- **🕵 Informes:** cada año, cada rey recibe una carta de su maestro espía con *Para / De / Asunto*, saludo, **Hechos constatados** y **Estado de la situación**. Los hechos salen de lo que pasó:
+  - batallas propias y cercanas;
+  - provincias ganadas o perdidas;
+  - tropas extranjeras junto a la frontera, con su general;
+  - velas extranjeras;
+  - revueltas;
+  - ingresos y gastos;
+  - un rumor sobre el rival, que unas veces es cierto y otras no.
+
+  El admin puede reescribir cualquier informe (el rey ve la versión retocada).
+- **Al pasar el año**, después de la Gaceta, a cada rey le sale su **despacho**: el resultado narrado de su acción y la carta del espía. Si entra más tarde, se le abre al entrar.
+
 ### Lo naval
 
 - **Zonas marítimas:** el agua se divide sola en zonas con nombre (Golfo de…, Mar de las Sirenas, Océano Tenebroso…), con bordes discontinuos en el mapa. Las flotas saltan de una zona a otra vecina cada año. Las zonas sin costa son alta mar: allí hay más tormentas y las galeras rinden menos.

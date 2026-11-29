@@ -332,3 +332,48 @@ ul.dp-list small.bad { color: #ff8a7a; }
 #hud .councillor { padding: 2px !important; min-width: 0; }
 .councillor canvas.avatar { width: 100% !important; height: auto !important; aspect-ratio: 1; }
 .councillor small { font-size: 8px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+/* --- Rol de foro: ficha, historia, acción del turno, Mesa del Máster, informes --- */
+.nation, .lore-editor, .turn-action, .dispatch { width: min(820px, 100%) !important; }
+.master { width: min(1100px, 100%) !important; }
+.ns-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.ns-body { background: #1b120b; border: 2px solid #000; padding: 10px 14px; line-height: 1.5; max-height: 62vh; overflow: auto; }
+.ns-row { margin-top: 6px; }
+.ns-row b { color: var(--gold); }
+.ns-list { margin: 2px 0 4px; padding-left: 20px; }
+.ns-list li { margin: 2px 0; }
+.ns-note { margin: 0 0 4px 12px; font-style: italic; opacity: .9; }
+.ns-history p { margin: 0 0 10px; text-align: justify; }
+.ns-history p:first-child::first-letter { font-size: 2.2em; color: var(--gold); float: left; line-height: 1; margin-right: 4px; }
+.le-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.le-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.modal label.check { flex-direction: row; }
+.modal label.check input { width: auto; }
+.ta-result { background: #241810; border-left: 3px solid var(--gold); padding: 8px 12px; margin: 6px 0; line-height: 1.5; }
+.ta-loc b, .ta-eff b { color: var(--gold); }
+.ta-narr p { margin: 6px 0; }
+.ta-eff ul { margin: 4px 0; padding-left: 20px; }
+.ta-comm { margin-top: 8px; border: 2px solid #c8102e; background: #3a1016; padding: 6px 10px; }
+.ta-comm b { color: #ff8a80; letter-spacing: 2px; }
+.ta-comm p { margin: 4px 0 0; }
+.ta-past summary { cursor: pointer; color: var(--gold); }
+.ta-orig { white-space: pre-wrap; opacity: .8; }
+.ms-wrap { display: grid; grid-template-columns: 220px 1fr; gap: 10px; min-height: 0; }
+.ms-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 70vh; overflow: auto; }
+.ms-list button { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 1px; }
+.ms-list small { opacity: .75; font-size: 11px; }
+.ms-st { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+.st-todo { color: #ffb74d; } .st-done { color: #9ccc65; } .st-none { opacity: .5; }
+.ms-detail { display: flex; flex-direction: column; gap: 6px; max-height: 70vh; overflow: auto; padding-right: 4px; }
+.ms-links { display: flex; gap: 6px; }
+.ms-action { background: #1b120b; border: 2px solid #000; padding: 8px; }
+.ms-action p { white-space: pre-wrap; margin: 4px 0 0; }
+.ms-fx { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.letter { background: #e9dcb8; color: #2a1a0e; padding: 14px 18px; border: 3px solid #6d4c41; box-shadow: inset 0 0 30px rgba(109,76,65,.45); line-height: 1.5; font-family: Georgia, 'Times New Roman', serif; }
+.lt-head { border-bottom: 1px solid #6d4c41; padding-bottom: 6px; margin-bottom: 8px; }
+.lt-sec { font-weight: bold; text-transform: uppercase; letter-spacing: 2px; font-size: 12px; margin-top: 10px; color: #7a1f2b; }
+.letter ul { margin: 4px 0; padding-left: 20px; }
+.lt-close { text-align: right; margin-top: 10px; }
+.sheet-btn { margin-top: 4px; font-size: 11px; }
+.gz-art.kind-communique { border: 2px solid #c8102e; padding: 6px; }
+@media (max-width: 760px) { .ms-wrap { grid-template-columns: 1fr; } .ms-fx, .le-grid { grid-template-columns: 1fr 1fr; } }

@@ -2,6 +2,7 @@ import type { WorldModel } from './world';
 import { request, type GameSocket } from './net';
 import { gazetteReadYear, openGazette } from './gazette';
 import { decisionsCinematic, yearCinematic } from './cinematics';
+import { dispatchReadYear, openDispatch } from './dispatch';
 
 /**
  * Lo que pasa al cambiar de año, para cada jugador conectado:
@@ -31,6 +32,7 @@ export function mountTurnFlow(socket: GameSocket, world: WorldModel, myCountry: 
       // Espera un momento a que lleguen los sucesos del año nuevo.
       await new Promise((r) => setTimeout(r, 300));
       await openGazette(socket, e.summary.year);
+      if (myCountry() !== null) await openDispatch(socket, e.summary.year);
       await decisions();
     });
   });
@@ -44,6 +46,7 @@ export function mountTurnFlow(socket: GameSocket, world: WorldModel, myCountry: 
       try {
         const years = await request<number[]>(socket, 'gazette:years');
         if (years.length && years[0] > gazetteReadYear()) await openGazette(socket, years[0]);
+        if (years.length && years[0] > dispatchReadYear() && myCountry() !== null) await openDispatch(socket, years[0]);
       } catch {
         /* sin Gaceta */
       }

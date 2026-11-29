@@ -328,3 +328,25 @@ export function resolveDiplomacy(rand: () => number): { title: string; lines: st
   s.save();
   return out;
 }
+
+/** El Máster declara la guerra (rompe pactos menos bodas, relación al mínimo) o impone una paz de 5 años. */
+export function masterWarState(a: number, b: number, war: boolean) {
+  const s = st();
+  if (a === b || !s.countries.has(a) || !s.countries.has(b)) throw new WorldError('Reinos no válidos.');
+  if (war) {
+    s.d.treaties = s.d.treaties.filter((t) => t.kind === 'marriage' || !((t.a === a && t.b === b) || (t.a === b && t.b === a)));
+    s.d.relations[relationKey(a, b)] = -100;
+  } else {
+    s.d.treaties = s.d.treaties.filter((t) => !(t.kind === 'peace' && ((t.a === a && t.b === b) || (t.a === b && t.b === a))));
+    s.d.treaties.push({ id: s.data.nextTreatyId!++, kind: 'peace', a, b, since: year(), until: year() + 5 });
+    s.d.relations[relationKey(a, b)] = Math.max(0, relation(a, b));
+  }
+  s.save();
+}
+
+/** Reinos con los que `a` está en guerra declarada (relación −100 y sin pactos). */
+export function atWarWith(a: number): number[] {
+  const out: number[] = [];
+  for (const c of worldState().countries.values()) if (c.id !== a && relation(a, c.id) <= -100 && !treatiesBetween(a, c.id).length) out.push(c.id);
+  return out;
+}

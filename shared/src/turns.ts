@@ -128,7 +128,7 @@ export function emptyOrders(): Orders {
 
 // --- La Gaceta ---
 
-export type ArticleKind = 'naval' | 'battle' | 'conquest' | 'economy' | 'revolt' | 'recruit' | 'rumor' | 'event' | 'decree' | 'propaganda' | 'chronicle';
+export type ArticleKind = 'naval' | 'battle' | 'conquest' | 'economy' | 'revolt' | 'recruit' | 'rumor' | 'event' | 'decree' | 'propaganda' | 'chronicle' | 'master' | 'communique';
 
 export interface Article {
   kind: ArticleKind;

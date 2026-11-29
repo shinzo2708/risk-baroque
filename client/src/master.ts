@@ -1,0 +1,162 @@
+import type { MasterDraft, MasterEffects, MasterRow } from '@risk/shared';
+import { request, type GameSocket } from './net';
+import type { WorldModel } from './world';
+import { openLoreEditor, openNationSheet } from './nation';
+import { openReports } from './dispatch';
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const UNITS = [
+  ['infantry', 'Infantería'],
+  ['cavalry', 'Caballería'],
+  ['levies', 'Levas'],
+  ['artillery', 'Artillería'],
+] as const;
+
+/**
+ * La Mesa del Máster (admin): las acciones libres de todos los reyes este año.
+ * Para cada una se eligen efectos rápidos, se pide un borrador narrado, se
+ * retoca y se guarda. Todo se aplica y se publica al pasar el año.
+ */
+export async function openMaster(socket: GameSocket, world: WorldModel) {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal';
+  overlay.innerHTML = `<div class="modal-box master" role="dialog" aria-label="Mesa del Máster"><p class="hint">Cargando…</p></div>`;
+  document.body.append(overlay);
+  const box = overlay.querySelector<HTMLElement>('.modal-box')!;
+  const close = () => overlay.remove();
+  overlay.addEventListener('click', (e) => e.target === overlay && close());
+  let rows: MasterRow[] = [];
+  let sel: number | null = null;
+
+  const load = async () => {
+    try {
+      rows = await request<MasterRow[]>(socket, 'master:list');
+    } catch (err) {
+      box.innerHTML = `<p class="hint">${esc((err as Error).message)}</p>`;
+      return;
+    }
+    if (sel === null || !rows.some((r) => r.country === sel)) sel = (rows.find((r) => r.action && !r.action.result) ?? rows[0])?.country ?? null;
+    render();
+  };
+
+  const status = (r: MasterRow) => (!r.action ? ['sin acción', 'st-none'] : r.action.result ? ['resuelta', 'st-done'] : ['por resolver', 'st-todo']);
+
+  const render = () => {
+    const r = rows.find((x) => x.country === sel);
+    const others = [...world.countries.values()].filter((c) => c.id !== sel);
+    const e: MasterEffects = r?.action?.effects ?? {};
+    const res = r?.action?.result;
+    const tr = (t: string) => e.troops?.find((x) => x.type === t)?.amount ?? '';
+    box.innerHTML = `
+      <div class="re-head"><div class="hud-title">⚖ MESA DEL MÁSTER · AÑO ${world.turn.year}</div><button class="close" aria-label="Cerrar">✕</button></div>
+      <p class="hint">Lee lo que hace cada rey, elige los efectos y pide un borrador; retócalo y guárdalo. Al pasar el año se aplican los efectos, la crónica sale en la Gaceta y al rey le llega su despacho.</p>
+      <div class="ms-wrap">
+        <ul class="ms-list">${rows
+          .map((x) => {
+            const [t, cls] = status(x);
+            return `<li><button class="${x.country === sel ? 'on' : ''}" data-c="${x.country}"><b>${esc(x.name)}</b><small>${esc(x.king)}</small><span class="ms-st ${cls}">${t}</span></button></li>`;
+          })
+          .join('') || '<li class="hint">Ningún reino tiene rey todavía.</li>'}</ul>
+        ${r ? `<div class="ms-detail">
+          <div class="ms-links"><button class="ms-sheet">📜 Ficha</button><button class="ms-lore">✎ Historia</button><button class="ms-rep">🕵 Informes</button></div>
+          ${r.action ? `<div class="ms-action"><div class="hud-label">Acción del rey</div><b>${esc(r.action.title)}</b><p>${esc(r.action.text)}</p></div>` : `<p class="hint">${esc(r.name)} no ha mandado acción este año. Puedes resolverle una crónica de oficio igualmente.</p><label>Título de la crónica <input class="ms-title" maxlength="90" value="Crónica del año"></label>`}
+          <div class="hud-label">Efectos rápidos</div>
+          <div class="ms-fx">
+            <label>Oro ± <input type="number" class="fx-gold" step="50" value="${e.gold ?? ''}"></label>
+            ${UNITS.map(([id, n]) => `<label>${n} ± <input type="number" class="fx-tr" data-t="${id}" step="100" value="${tr(id)}"></label>`).join('')}
+            <label>Estabilidad ± % <input type="number" class="fx-stab" min="-50" max="50" value="${e.stability ?? ''}"></label>
+            <label>Infraestructura ± <input type="number" class="fx-infra" min="-5" max="5" value="${e.infrastructure ?? ''}"></label>
+            <label>Producción <select class="fx-war"><option value="">sin cambios</option><option value="on" ${e.warEconomy === true ? 'selected' : ''}>economía de guerra</option><option value="off" ${e.warEconomy === false ? 'selected' : ''}>economía de paz</option></select></label>
+            <label>Diplomacia <select class="fx-diplo"><option value="">sin cambios</option>${others.map((c) => `<option value="war:${c.id}" ${e.declareWar === c.id ? 'selected' : ''}>Guerra con ${esc(c.name)}</option><option value="peace:${c.id}" ${e.makePeace === c.id ? 'selected' : ''}>Paz con ${esc(c.name)}</option>`).join('')}</select></label>
+          </div>
+          <div class="ms-fx">
+            <label>Contratar mercenarios: capitán <input class="fx-mcap" maxlength="60" placeholder="Haldor el Tuerto" value="${esc(e.mercenary?.captain ?? '')}"></label>
+            <label>compañía <input class="fx-mname" maxlength="60" placeholder="Perros de Guerra" value="${esc(e.mercenary?.name ?? '')}"></label>
+            <label>hombres <input type="number" class="fx-mmen" step="100" value="${e.mercenary?.men ?? ''}"></label>
+            <label>Licenciar compañía <select class="fx-mdis"><option value="">—</option>${r.mercenaries.map((m) => `<option value="${m.id}" ${e.dismissMercenary === m.id ? 'selected' : ''}>${esc(m.captain)} (${esc(m.name)})</option>`).join('')}</select></label>
+          </div>
+          <div class="ms-fx">
+            <label>Nueva unidad con nombre <input class="fx-aname" maxlength="40" placeholder="Tercio de la Sal" value="${esc(e.newArmy?.name ?? '')}"></label>
+            <label>tipo <select class="fx-atype">${UNITS.map(([id, n]) => `<option value="${id}" ${e.newArmy?.type === id ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+            <label>hombres <input type="number" class="fx-amen" step="100" value="${e.newArmy?.amount ?? ''}"></label>
+            <label>Disolver unidad <select class="fx-adis"><option value="">—</option>${r.armies.map((a) => `<option value="${a.id}" ${e.removeArmy === a.id ? 'selected' : ''}>${esc(a.name)} (${a.men})</option>`).join('')}</select></label>
+          </div>
+          <div class="le-actions"><button class="ms-draft">✍ Redactar borrador con estos efectos</button></div>
+          <div class="hud-label">Resultado narrado</div>
+          <label>Localización <input class="ms-loc" maxlength="120" value="${esc(res?.location ?? '')}"></label>
+          <label>Narración <textarea class="ms-narr" rows="7" maxlength="6000">${esc(res?.narrative ?? '')}</textarea></label>
+          <label>Efectos inmediatos (una línea cada uno) <textarea class="ms-eff" rows="4">${esc((res?.effectsText ?? []).join('\n'))}</textarea></label>
+          <label>COMUNICADO GLOBAL (vacío = no hay) <textarea class="ms-comm" rows="2" maxlength="1500">${esc(res?.communique ?? '')}</textarea></label>
+          <label class="check"><span><input type="checkbox" class="ms-pub" ${r.action?.public === false ? '' : 'checked'}> Publicar la crónica en la Gaceta (los efectos solo los ve su rey)</span></label>
+          <div class="le-actions"><button class="ms-save on">Guardar resolución</button>${res ? '<button class="ms-clear danger">Quitar resolución</button>' : ''}<span class="ms-msg hint">${res ? 'Guardada: se aplicará al pasar el año.' : ''}</span></div>
+        </div>` : ''}
+      </div>`;
+    box.querySelector('.close')!.addEventListener('click', close);
+    box.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) =>
+      b.addEventListener('click', () => {
+        sel = Number(b.dataset.c);
+        render();
+      }),
+    );
+    if (!r) return;
+    const q = <T extends HTMLElement>(c: string) => box.querySelector<T>(c)!;
+    const num = (c: string) => Number(q<HTMLInputElement>(c).value) || 0;
+    const msg = q('.ms-msg');
+    const effects = (): MasterEffects => {
+      const out: MasterEffects = {};
+      if (num('.fx-gold')) out.gold = num('.fx-gold');
+      const troops = [...box.querySelectorAll<HTMLInputElement>('.fx-tr')].filter((i) => Number(i.value)).map((i) => ({ type: i.dataset.t as 'infantry', amount: Number(i.value) }));
+      if (troops.length) out.troops = troops;
+      if (num('.fx-stab')) out.stability = num('.fx-stab');
+      if (num('.fx-infra')) out.infrastructure = num('.fx-infra');
+      const war = q<HTMLSelectElement>('.fx-war').value;
+      if (war) out.warEconomy = war === 'on';
+      const [k, id] = q<HTMLSelectElement>('.fx-diplo').value.split(':');
+      if (k === 'war') out.declareWar = Number(id);
+      if (k === 'peace') out.makePeace = Number(id);
+      if (q<HTMLInputElement>('.fx-mname').value.trim() && num('.fx-mmen')) out.mercenary = { captain: q<HTMLInputElement>('.fx-mcap').value, name: q<HTMLInputElement>('.fx-mname').value, men: num('.fx-mmen') };
+      if (q<HTMLSelectElement>('.fx-mdis').value) out.dismissMercenary = Number(q<HTMLSelectElement>('.fx-mdis').value);
+      if (q<HTMLInputElement>('.fx-aname').value.trim() && num('.fx-amen')) out.newArmy = { name: q<HTMLInputElement>('.fx-aname').value, type: q<HTMLSelectElement>('.fx-atype').value as 'infantry', amount: num('.fx-amen') };
+      if (q<HTMLSelectElement>('.fx-adis').value) out.removeArmy = Number(q<HTMLSelectElement>('.fx-adis').value);
+      return out;
+    };
+    q('.ms-sheet').addEventListener('click', () => void openNationSheet(socket, r.country, true));
+    q('.ms-lore').addEventListener('click', () => void openLoreEditor(socket, r.country, r.name));
+    q('.ms-rep').addEventListener('click', () => void openReports(socket, world, r.country, true));
+    q('.ms-draft').addEventListener('click', async () => {
+      try {
+        const d = await request<MasterDraft>(socket, 'master:draft', { country: r.country, effects: effects() });
+        q<HTMLInputElement>('.ms-loc').value = d.location;
+        q<HTMLTextAreaElement>('.ms-narr').value = d.narrative;
+        q<HTMLTextAreaElement>('.ms-eff').value = d.effectsText.join('\n');
+        q<HTMLTextAreaElement>('.ms-comm').value = d.communique;
+        msg.textContent = 'Borrador listo: retócalo a tu gusto y guárdalo.';
+      } catch (err) {
+        msg.textContent = (err as Error).message;
+      }
+    });
+    q('.ms-save').addEventListener('click', async () => {
+      try {
+        await request(socket, 'master:save', {
+          country: r.country,
+          effects: effects(),
+          location: q<HTMLInputElement>('.ms-loc').value,
+          narrative: q<HTMLTextAreaElement>('.ms-narr').value,
+          effectsText: q<HTMLTextAreaElement>('.ms-eff').value.split('\n').map((x) => x.trim()).filter(Boolean),
+          communique: q<HTMLTextAreaElement>('.ms-comm').value,
+          public: q<HTMLInputElement>('.ms-pub').checked,
+          title: box.querySelector<HTMLInputElement>('.ms-title')?.value,
+        });
+        await load();
+        box.querySelector('.ms-msg')!.textContent = 'Guardada: se aplicará al pasar el año.';
+      } catch (err) {
+        msg.textContent = (err as Error).message;
+      }
+    });
+    box.querySelector('.ms-clear')?.addEventListener('click', async () => {
+      await request(socket, 'master:clear', { country: r.country }).catch(() => {});
+      await load();
+    });
+  };
+  await load();
+}

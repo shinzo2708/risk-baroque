@@ -25,6 +25,10 @@ import { openGazette } from './gazette';
 import { openDecisions, pendingDecisions } from './decisions';
 import { openDiplomacy, pendingProposals } from './diplomacyPanel';
 import { openSquare } from './square';
+import { openTurnAction } from './turnAction';
+import { openMaster } from './master';
+import { openReports } from './dispatch';
+import { openNationSheet } from './nation';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('es-ES');
 
@@ -48,6 +52,15 @@ export class TurnPanel {
   private bar: HTMLElement;
   private panel: HTMLElement;
   private open = false;
+  /** Lo pone el visor: el admin ve la Mesa del Máster. */
+  private admin = false;
+  get isAdmin() {
+    return this.admin;
+  }
+  set isAdmin(v: boolean) {
+    this.admin = v;
+    this.renderBar();
+  }
   private timer: number;
   private unsub: () => void;
 
@@ -221,7 +234,12 @@ export class TurnPanel {
     const nDec = pendingDecisions(w, mine);
     const nProp = pendingProposals(w, mine);
     const started = w.meta.started;
+    const admin = this.admin;
     this.bar.innerHTML = `
+      ${mine !== null && started ? `<button class="tb-action" title="Cuenta en texto libre qué hace tu reino este año; el Máster lo resuelve">✍ Acción del turno</button>
+      <button class="tb-sheet" title="Tu ficha de nación y la historia de tu reino">📜 Mi reino</button>
+      <button class="tb-reports" title="Las cartas de tu maestro espía">🕵 Informes</button>` : ''}
+      ${admin ? `<button class="tb-master" title="Resolver las acciones de los reyes">⚖ Mesa del Máster</button>` : ''}
       ${mine !== null && started ? `<button class="tb-orders ${this.open ? 'on' : ''}" title="Tus ejércitos y flotas: reclutar, marchar, navegar">⚔ Ejércitos${nOrders ? ` (${nOrders})` : ''}</button>
       <button class="tb-diplo ${nProp ? 'armed' : ''}" title="Cartas privadas, pactos, bodas y festivales con otros reyes">✉ Diplomacia${nProp ? ` (${nProp})` : ''}</button>` : ''}
       <button class="tb-square" title="La plaza pública: discursos, proclamas y retos ante todos los reinos">🗣 Plaza</button>
@@ -236,6 +254,10 @@ export class TurnPanel {
       </span>
       <button class="tb-ready ${ready ? 'on' : ''}" title="Cuando todos los reyes estén listos, pasa el año">${ready ? 'Listo ✓' : 'Pasar el año ⏳'}</button>` : ''}`;
     this.bar.querySelector('.tb-gazette')!.addEventListener('click', () => openGazette(this.socket));
+    this.bar.querySelector('.tb-action')?.addEventListener('click', () => void openTurnAction(this.socket, this.world));
+    this.bar.querySelector('.tb-sheet')?.addEventListener('click', () => mine !== null && void openNationSheet(this.socket, mine, admin));
+    this.bar.querySelector('.tb-reports')?.addEventListener('click', () => void openReports(this.socket, this.world, mine, admin));
+    this.bar.querySelector('.tb-master')?.addEventListener('click', () => void openMaster(this.socket, this.world));
     this.bar.querySelector('.tb-diplo')?.addEventListener('click', () => mine !== null && openDiplomacy(this.socket, this.world, mine));
     this.bar.querySelector('.tb-square')!.addEventListener('click', () => openSquare(this.socket, mine !== null));
     const dd = this.bar.querySelector<HTMLElement>('.tb-dropdown');

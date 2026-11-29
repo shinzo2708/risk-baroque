@@ -10,6 +10,7 @@ import * as events from './events.js';
 import * as diplo from './diplomacy.js';
 import * as naval from './naval.js';
 import * as court from './court.js';
+import * as lore from './lore.js';
 
 interface SocketData {
   user: PublicUser;
@@ -157,7 +158,10 @@ export function createRealtime(httpServer: HttpServer) {
     socket.on('country:update', (c, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       try {
+        const oldName = typeof c?.id === 'number' ? world.worldState().countries.get(c.id)?.name : undefined;
         world.updateCountry(c, { id: user.id, admin: user.role === 'admin' });
+        const newName = typeof c?.id === 'number' ? world.worldState().countries.get(c.id)?.name : undefined;
+        if (oldName && newName) lore.renameInLore(oldName, newName);
         reply({ ok: true });
         // Los cambios del rey pueden cobrar oro y bajar el contento de sus provincias.
         broadcast('both');
@@ -238,6 +242,49 @@ export function createRealtime(httpServer: HttpServer) {
     });
     playerAction('press:publish', (p: { kind: unknown; text: unknown }) => events.publishPress(user.id, p?.kind, p?.text), 'countries');
     playerAction('laws:set', (p: unknown) => events.setLaws(user.id, p), 'both');
+    // --- Rol de foro: historia, acción del turno, Mesa del Máster e informes ---
+    const isAdmin = () => user.role === 'admin';
+    const myCountryId = () => world.countryList().find((c) => c.ownerId === user.id)?.id ?? null;
+    function query<P, R>(event: keyof ClientToServerEvents, run: (p: P) => R) {
+      socket.on(event, ((p: unknown, ack?: unknown) => {
+        const reply = (typeof ack === 'function' ? ack : typeof p === 'function' ? p : () => {}) as Ack<R>;
+        try {
+          reply({ ok: true, data: run((typeof p === 'function' ? undefined : p) as P) });
+        } catch (err) {
+          if (!(err instanceof world.WorldError)) console.error('[lore] Error en ' + String(event) + ':', err);
+          reply({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' });
+        }
+      }) as never);
+    }
+    const ownOrAdmin = (country: unknown): number => {
+      if (isAdmin() && typeof country === 'number') return country;
+      const mine = myCountryId();
+      if (mine === null) throw new world.WorldError('No tienes reino.');
+      if (country !== undefined && country !== mine) throw new world.WorldError('Ese informe no es tuyo.');
+      return mine;
+    };
+    query('nation:sheet', (p: { country?: unknown }) => lore.nationSheet(p?.country, isAdmin() || p?.country === myCountryId()));
+    adminAction(socket, 'lore:get', (p: { country: unknown }) => {
+      const c = typeof p?.country === 'number' ? world.worldState().countries.get(p.country) : undefined;
+      if (!c) throw new world.WorldError('Ese reino no existe.');
+      return lore.loreOf(c);
+    }, null);
+    adminAction(socket, 'lore:save', (p: { country: unknown; lore: unknown }) => lore.saveLore(p?.country, p?.lore), null);
+    adminAction(socket, 'lore:regenerate', (p: { country: unknown }) => lore.regenerateLore(p?.country), null);
+    query('action:mine', () => lore.myActions(user.id));
+    query('action:set', (p: { title?: unknown; text?: unknown }) => lore.setAction(user.id, p?.title, p?.text));
+    adminAction(socket, 'master:list', () => lore.masterList(), null);
+    adminAction(socket, 'master:draft', (p: { country: unknown; effects: unknown }) => lore.draftResult(p?.country, p?.effects), null);
+    adminAction(socket, 'master:save', (p: unknown) => void lore.saveResolution(p), null);
+    adminAction(socket, 'master:clear', (p: { country: unknown }) => lore.clearResolution(p?.country), null);
+    query('report:years', (p: { country?: unknown }) => lore.reportYears(ownOrAdmin(p?.country)));
+    query('report:get', (p: { country?: unknown; year?: unknown }) => lore.getReport(ownOrAdmin(p?.country), typeof p?.year === 'number' ? p.year : undefined));
+    adminAction(socket, 'report:save', (r: unknown) => lore.saveReport(r), null);
+    query('dispatch:get', (p: { year?: unknown }) => {
+      const mine = myCountryId();
+      if (mine === null || typeof p?.year !== 'number') return { action: null, report: null };
+      return { action: lore.publishedAction(mine, p.year), report: lore.getReport(mine, p.year) };
+    });
     socket.on('gazette:years', (ack) => typeof ack === 'function' && ack({ ok: true, data: turns.gazetteYears() }));
 
     // Acciones del jugador: la comprobación de permisos está en world.ts.
@@ -257,7 +304,12 @@ export function createRealtime(httpServer: HttpServer) {
     const actor = () => ({ id: user.id, admin: user.role === 'admin' });
     playerAction('raffle:join', () => world.raffleJoin(user.id), 'meta');
     playerAction('raffle:leave', () => world.raffleLeave(user.id), 'meta');
-    playerAction('ruler:update', (p: { countryId: unknown; ruler: unknown }) => world.updateRuler(p?.countryId, p?.ruler, actor()), 'countries');
+    playerAction('ruler:update', (p: { countryId: unknown; ruler: unknown }) => {
+      const c = typeof p?.countryId === 'number' ? world.worldState().countries.get(p.countryId) : undefined;
+      const oldName = c?.ruler?.name;
+      world.updateRuler(p?.countryId, p?.ruler, actor());
+      if (oldName && c?.ruler?.name) lore.renameInLore(oldName, c.ruler.name);
+    }, 'countries');
     playerAction('province:rename', (p: { id: unknown; name?: unknown; city?: unknown }) => world.renameProvince(p, actor()), 'all');
     socket.on('raffle:draw', (ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
