@@ -89,7 +89,7 @@ export function canAttack(a: number, b: number): boolean {
 
 // --- propuestas ---
 
-export function propose(userId: string, p: { to?: unknown; kind?: unknown; gold?: unknown; heirFrom?: unknown; heirTo?: unknown; papal?: boolean }) {
+export function propose(userId: string, p: { to?: unknown; kind?: unknown; gold?: unknown; heirFrom?: unknown; heirTo?: unknown; mediated?: boolean }) {
   const s = st();
   const me = myCountry(userId);
   const other = needCountry(p?.to);
@@ -99,7 +99,7 @@ export function propose(userId: string, p: { to?: unknown; kind?: unknown; gold?
   if (!(kind in TREATY_KINDS)) throw new WorldError('Pacto no válido.');
   if (kind !== 'tribute' && kind !== 'marriage' && treatiesBetween(me.id, other.id).some((t) => t.kind === kind)) throw new WorldError('Ya tenéis ese pacto.');
   if (s.d.proposals.some((x) => x.from === me.id && x.to === other.id && x.kind === kind)) throw new WorldError('Ya le has propuesto eso; espera su respuesta.');
-  const prop: Proposal = { id: s.data.nextTreatyId!++, kind, from: me.id, to: other.id, year: year(), ...(p.papal && kind === 'peace' ? { papal: true } : {}) };
+  const prop: Proposal = { id: s.data.nextTreatyId!++, kind, from: me.id, to: other.id, year: year(), ...(p.mediated && kind === 'peace' ? { mediated: true } : {}) };
   if (kind === 'tribute') {
     const g = p.gold;
     if (typeof g !== 'number' || !Number.isInteger(g) || g < 10 || g > 5000) throw new WorldError('El tributo va de 10 a 5000 oro al año.');
@@ -126,7 +126,7 @@ export function answer(userId: string, id: unknown, accept: unknown): string | n
   const from = s.countries.get(p.from);
   if (!accept || !from) {
     if (from) addRelation(from.id, me.id, -5);
-    if (p.papal) mediationAnswered(me.id);
+    if (p.mediated) mediationAnswered(me.id);
     s.save();
     return null;
   }
@@ -145,7 +145,7 @@ export function answer(userId: string, id: unknown, accept: unknown): string | n
   const blessing = p.kind === 'marriage' ? marriageBlessing(p.from, me.id) : '';
   addRelation(p.from, me.id, p.kind === 'marriage' ? 25 : p.kind === 'alliance' ? 20 : 10);
   s.save();
-  return `${from.name} y ${me.name} firman: ${TREATY_KINDS[p.kind].name.toLowerCase()}${t.spouses ? ` (${t.spouses[0]} y ${t.spouses[1]})` : ''}${t.gold ? ` de ${t.gold} oro al año` : ''}.${p.papal ? ' El Papa bendice la paz.' : ''}${blessing}`;
+  return `${from.name} y ${me.name} firman: ${TREATY_KINDS[p.kind].name.toLowerCase()}${t.spouses ? ` (${t.spouses[0]} y ${t.spouses[1]})` : ''}${t.gold ? ` de ${t.gold} oro al año` : ''}.${p.mediated ? ' Los sacerdotes bendicen la paz.' : ''}${blessing}`;
 }
 
 export function breakTreaty(userId: string, treatyId: unknown): string {

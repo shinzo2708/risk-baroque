@@ -79,7 +79,7 @@ const WAR_CAUSES = [
   'por la herencia de un condado fronterizo que los dos reclamaban',
   'después de que una boda real terminara a cuchilladas en el banquete',
   'por el control de las minas de sal de la frontera',
-  'porque los obispos de los dos reinos se excomulgaron mutuamente',
+  'porque los sacerdotes de los dos reinos se maldijeron mutuamente',
   'por unas reses robadas que acabaron costando diez mil vidas',
 ];
 const WAR_ENDS_WIN = [
@@ -410,7 +410,7 @@ export function nationSheet(countryId: unknown, full: boolean): NationSheet {
   };
   {
     const ch = churchView(c.id);
-    sheet.church = { standing: ch.standing, favor: full ? ch.favor : null, excommunicated: ch.excommunicated };
+    sheet.church = { standing: ch.standing, favor: full ? ch.favor : null, excommunicated: ch.excommunicated, faith: ch.authority.faith, leader: `${ch.authority.title} ${ch.authority.leader}`, seatName: ch.authority.seatName };
     sheet.reputation = reputationOf(c.id);
     const got = powersState().achievements[c.id] ?? {};
     sheet.achievements = ACHIEVEMENTS.filter((a) => got[a.id] !== undefined).map((a) => ({ icon: a.icon, name: a.name, year: got[a.id]! }));
@@ -636,7 +636,7 @@ function effectLines(c: Country, e: MasterEffects): string[] {
     if (law && opt) lines.push(`Nueva ley: ${law.name.toLowerCase()}, ${opt.name.toLowerCase()}.`);
   }
   if (e.prestige) lines.push(`Prestigio del rey ${e.prestige > 0 ? '+' : '−'}${Math.abs(e.prestige)}.`);
-  if (e.churchFavor) lines.push(`Favor de la Iglesia ${e.churchFavor > 0 ? '+' : '−'}${Math.abs(e.churchFavor)}.`);
+  if (e.churchFavor) lines.push(`Favor de su fe ${e.churchFavor > 0 ? '+' : '−'}${Math.abs(e.churchFavor)}.`);
   for (const r of e.relations ?? []) lines.push(`Relación con ${s.countries.get(r.country)?.name ?? '?'} ${r.delta > 0 ? '+' : '−'}${Math.abs(r.delta)}.`);
   if (e.declareWar !== undefined) lines.push(`Estado de guerra con ${s.countries.get(e.declareWar)?.name}.`);
   if (e.makePeace !== undefined) lines.push(`Paz firmada con ${s.countries.get(e.makePeace)?.name} por cinco años.`);
@@ -667,7 +667,7 @@ export function draftResult(countryId: unknown, rawEffects: unknown, override?: 
   const location = has(/parlament|cortes|consejo|nobles|ley/) ? `Las Cortes de ${capital}`
     : has(/puerto|flota|barco|naval|\bmar\b|galeon|galeón/) ? `El puerto de ${coast?.city || coast?.name || capital}`
     : has(/frontera|ejército|ejercito|tropa|marcha|ataque|campaña|asedio|soldad/) ? (army ? `El campamento de «${army.name}», en ${s.provinces.get(army.province)?.name}` : `La plaza de armas de ${capital}`)
-    : has(/iglesia|obispo|fe\b|templo|catedral|misa|religi/) ? `La catedral de ${capital}`
+    : has(/iglesia|obispo|fe\b|templo|catedral|misa|religi/) ? `El templo mayor de ${capital}`
     : has(/mercado|comercio|oro|impuesto|banco|hacienda|deuda/) ? `La Casa de Contratación de ${capital}`
     : has(/espía|espia|secreto|asesin|veneno|intriga/) ? `Un sótano sin nombre de ${capital}`
     : has(/merceneri|mercenari|contrat/) ? `La posada del Cuervo, a las afueras de ${capital}`

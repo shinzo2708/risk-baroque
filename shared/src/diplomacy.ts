@@ -35,8 +35,8 @@ export interface Proposal {
   /** Boda: índice del heredero de cada casa. */
   heirFrom?: number;
   heirTo?: number;
-  /** Paz propuesta con la mediación del Papa: rechazarla cuesta favor. */
-  papal?: boolean;
+  /** Paz propuesta con la mediación de su fe: rechazarla cuesta favor. */
+  mediated?: boolean;
 }
 
 export interface ChatMessage {

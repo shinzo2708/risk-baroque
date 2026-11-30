@@ -1,29 +1,48 @@
-// Poderes que no son jugadores (la Iglesia y la amenaza exterior), coaliciones,
-// llamadas a las armas, reputación, objetivos secretos y logros.
+// Poderes que no son jugadores (las autoridades de cada fe y la amenaza
+// exterior), coaliciones, llamadas a las armas, reputación, motivos y logros.
 
-// --- La Iglesia ---
+// --- Las fes: una autoridad religiosa por cada religión del mundo ---
 
-/** Favor de la Iglesia con un reino: de −100 a 100. */
+/** Favor de su fe con un reino: de −100 a 100. */
 export const FAVOR_BLESS = 50;
 export const FAVOR_EXCOMMUNICATE = -50;
-/** Por encima de esto se levanta la excomunión. */
+/** Por encima de esto se levanta el anatema. */
 export const FAVOR_LIFT = -20;
 
 export interface ChurchDemand {
   id: number;
   country: number;
-  kind: 'diezmo' | 'cruzada';
+  kind: 'diezmo' | 'guerraSanta';
   gold: number;
   year: number;
+  /** Guerra santa: contra qué fe (religión) o contra la amenaza. */
+  against?: string;
+}
+
+/** La autoridad de una fe: su institución, su líder, su título y su sede sagrada. */
+export interface FaithAuthority {
+  /** Id de la religión (RELIGIONS). */
+  religion: string;
+  /** Nombre de la institución ("el Círculo de los Robles"). */
+  faith: string;
+  /** Título del líder ("Archidruida", "Gran Patriarca"…). */
+  title: string;
+  leader: string;
+  /** Provincia de la sede sagrada. */
+  seat: number | null;
+  seatName: string;
 }
 
 export interface ChurchState {
-  /** "la Santa Sede". */
-  name: string;
-  /** El Papa de turno. */
-  pope: string;
-  /** Favor por reino (clave: id del país). */
+  /** Autoridad de cada religión (clave: id de la religión). */
+  faiths: Record<string, FaithAuthority>;
+  /** Tolerancia entre fes (clave "a|b" ordenada): de −100 (odio) a 100. */
+  relations: Record<string, number>;
+  /** Favor por reino con la autoridad de SU religión (clave: id del país). */
   favor: Record<string, number>;
+  /** Con qué religión se cuenta el favor (si el rey cambia de fe, empieza de cero). */
+  favorFaith: Record<string, string>;
+  /** Reinos en anatema (repudiados por su propia fe). */
   excommunicated: number[];
   /** Reino → último año con bendición. */
   blessed: Record<string, number>;
@@ -35,26 +54,39 @@ export interface ChurchState {
 export const DENOUNCE_COST = 150;
 export const MEDIATION_COST = 100;
 
-export type FavorStanding = 'excomulgado' | 'en desgracia' | 'tibio' | 'en gracia' | 'bendecido';
+export function faithKey(a: string, b: string): string {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+export function toleranceLabel(v: number): string {
+  if (v >= 40) return 'hermanas';
+  if (v >= 10) return 'se toleran';
+  if (v > -30) return 'se recelan';
+  if (v > -60) return 'hostiles';
+  return 'enemigas a muerte';
+}
+
+export type FavorStanding = 'anatema' | 'en desgracia' | 'tibio' | 'en gracia' | 'bendecido';
 export function favorStanding(favor: number, excommunicated: boolean): FavorStanding {
-  if (excommunicated) return 'excomulgado';
+  if (excommunicated) return 'anatema';
   if (favor >= FAVOR_BLESS) return 'bendecido';
   if (favor >= 15) return 'en gracia';
   if (favor > -15) return 'tibio';
   return 'en desgracia';
 }
 
-/** Lo que ve cada reino de la Iglesia (su favor y lo que le pide). */
+/** Lo que ve cada reino de su fe (su favor, lo que le pide y cómo se lleva con las otras). */
 export interface ChurchView {
-  name: string;
-  pope: string;
+  authority: FaithAuthority;
   favor: number;
   standing: FavorStanding;
   excommunicated: boolean;
   blessedThisYear: boolean;
   demands: ChurchDemand[];
-  /** Todos los reinos excomulgados (es público). */
+  /** Reinos de su misma fe en anatema (es público). */
   excommunicatedRealms: number[];
+  /** Las demás fes y cómo se lleva la suya con ellas. */
+  others: { religion: string; faith: string; title: string; leader: string; seatName: string; tolerance: number }[];
 }
 
 // --- La amenaza exterior ---
@@ -78,13 +110,15 @@ export interface ThreatState {
   defeated: boolean;
   /** Hombres con los que llega cada oleada (crece cada año). */
   wave: number;
+  /** Su propia fe (para la guerra santa y la Gaceta). */
+  faith?: string;
 }
 
 export const THREAT_PRESETS = [
-  { name: 'la Horda del Este', leader: 'Temur el Cojo', color: '#2b2b2b' },
-  { name: 'el Imperio de la Media Luna Negra', leader: 'el Gran Visir Kara Mehmed', color: '#3b2416' },
-  { name: 'los Hombres del Norte', leader: 'Ulfric Mano Roja', color: '#37474f' },
-  { name: 'la Peste Gris de los Desiertos', leader: 'el Profeta sin Rostro', color: '#5c2a1e' },
+  { name: 'la Horda del Este', leader: 'Temur el Cojo', color: '#2b2b2b', faith: 'el Cielo Azul Eterno' },
+  { name: 'el Imperio del Sol Negro', leader: 'el Gran Visir Kara Melek', color: '#3b2416', faith: 'el Culto del Sol Negro' },
+  { name: 'los Hombres del Norte', leader: 'Ulfric Mano Roja', color: '#37474f', faith: 'los Dioses del Hielo' },
+  { name: 'la Peste Gris de los Desiertos', leader: 'el Profeta sin Rostro', color: '#5c2a1e', faith: 'la Llama sin Rostro' },
 ];
 
 // --- Coaliciones, llamadas a las armas y reputación ---
@@ -132,7 +166,8 @@ export const OBJECTIVE_KINDS = {
   conquer: { name: 'Reclamación dinástica', goal: 'Recuperar la provincia reclamada a', coop: false, years: 6 },
   vengeance: { name: 'Agravio histórico', goal: 'Vengar el agravio de', coop: false, years: 6 },
   tribute: { name: 'Deuda pendiente', goal: 'Que pague lo que debe', coop: false, years: 5 },
-  excommunicate: { name: 'Encargo de la Iglesia', goal: 'Que Roma excomulgue a', coop: false, years: 5 },
+  excommunicate: { name: 'Encargo de tu fe', goal: 'Que tu fe declare anatema a', coop: false, years: 5 },
+  holyWar: { name: 'Guerra santa', goal: 'Vencer a los infieles de', coop: false, years: 6 },
   trade: { name: 'Ruta necesaria', goal: 'Abrir una ruta comercial con', coop: true, years: 4 },
   ally: { name: 'Pacto antiguo', goal: 'Renovar la vieja alianza con', coop: true, years: 6 },
   marry: { name: 'Matrimonio prometido', goal: 'Casar a tu casa con la de', coop: true, years: 6 },
@@ -195,7 +230,7 @@ export function rewardText(r: ObjectiveReward): string {
   if (r.province) out.push('la provincia reclamada');
   if (r.happiness) out.push(`+${r.happiness} de contento en todo el reino`);
   if (r.prestige) out.push(`+${r.prestige} de prestigio`);
-  if (r.favor) out.push(`+${r.favor} de favor de la Iglesia`);
+  if (r.favor) out.push(`+${r.favor} de favor de vuestra fe`);
   if (r.gold) out.push(`${r.gold} de oro`);
   if (r.reputation) out.push(`+${r.reputation} de reputación`);
   if (r.title) out.push(`el título «${r.title}»`);
@@ -208,8 +243,8 @@ export const ACHIEVEMENTS = [
   { id: 'firstConquest', icon: '⚔', name: 'Primera conquista' },
   { id: 'conqueror', icon: '🗡', name: 'Conquistador (5 provincias)' },
   { id: 'builder', icon: '🏛', name: 'Constructor de maravillas' },
-  { id: 'blessed', icon: '✝', name: 'Bendecido por el Papa' },
-  { id: 'excommunicated', icon: '🔥', name: 'Excomulgado' },
+  { id: 'blessed', icon: '✨', name: 'Bendecido por su fe' },
+  { id: 'excommunicated', icon: '🔥', name: 'Anatema de su propia fe' },
   { id: 'matchmaker', icon: '💍', name: 'Casamentero (2 bodas)' },
   { id: 'merchant', icon: '⚖', name: 'Príncipe mercader (3 rutas)' },
   { id: 'peacemaker', icon: '🕊', name: 'Pacificador' },

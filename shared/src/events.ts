@@ -68,7 +68,7 @@ export const EVENTS: EventDef[] = [
   ] },
   { id: 'catedral', scope: 'country', title: 'Una catedral para {provincia}', text: 'El obispo propone levantar una catedral que sería la envidia de los reinos vecinos.', minGold: 300, options: [
     { id: 'construir', label: 'Financiarla (−300 oro)', effect: { gold: -300, happiness: 5, development: 1 } },
-    { id: 'modesta', label: 'Una iglesia más modesta (−80 oro)', effect: { gold: -80, provinceHappiness: 4 } },
+    { id: 'modesta', label: 'Un templo más modesto (−80 oro)', effect: { gold: -80, provinceHappiness: 4 } },
     { id: 'no', label: 'No hay dinero para templos', effect: { provinceHappiness: -4 } },
   ] },
   { id: 'motin', scope: 'country', title: 'Motín en el ejército', text: 'Los soldados se quejan de la paga y la comida. Un sargento habla en nombre de todos.', options: [
@@ -98,6 +98,11 @@ export const EVENTS: EventDef[] = [
     { id: 'tasas', label: 'Cobrar tasas a los feriantes', effect: { gold: 100, provinceHappiness: -2 } },
     { id: 'libre', label: 'Feria franca, sin impuestos', effect: { provinceHappiness: 6, development: 1 } },
   ] },
+  { id: 'misioneros', scope: 'country', title: 'Misioneros de otra fe', text: 'Predicadores de una fe extranjera llegan a {provincia} y ganan adeptos en los mercados. Los sacerdotes del reino piden a {rey} que actúe.', options: [
+    { id: 'tolerar', label: 'Tolerarlos: que cada cual crea en lo suyo', effect: { provinceHappiness: 3, development: 1 } },
+    { id: 'expulsar', label: 'Expulsarlos del reino', effect: { provinceHappiness: -2 } },
+    { id: 'debate', label: 'Un gran debate público (−60 oro)', effect: { gold: -60, provinceHappiness: 2 } },
+  ] },
   { id: 'hereje', scope: 'country', title: 'Un predicador incendiario', text: 'Un predicador recorre {provincia} y llena las plazas. Sus sermones atacan a la corona.', options: [
     { id: 'tolerar', label: 'Dejarle hablar', effect: { provinceHappiness: -3 } },
     { id: 'expulsar', label: 'Expulsarlo del reino', effect: { provinceHappiness: 2, happiness: -1 } },
@@ -113,7 +118,7 @@ export const EVENTS: EventDef[] = [
   { id: 'plata', scope: 'global', title: 'Llega la plata de ultramar', text: 'Una flota cargada de plata inunda los mercados. Los precios suben y los mercaderes se frotan las manos.', options: [
     { id: 'ok', label: 'Aprovechar', effect: { gold: 120, happiness: -1 } },
   ] },
-  { id: 'paz_dios', scope: 'global', title: 'Año santo', text: 'El Papa proclama un año santo. Peregrinos de todos los reinos recorren los caminos.', options: [
+  { id: 'paz_dios', scope: 'global', title: 'Año santo', text: 'Los sumos sacerdotes de todas las fes proclaman un año santo. Peregrinos de todos los reinos recorren los caminos.', options: [
     { id: 'ok', label: 'Celebrar', effect: { happiness: 4 } },
   ] },
   // --- votaciones (todos los reyes votan; gana la mayoría y se aplica a todos) ---
@@ -203,6 +208,8 @@ export const EVENT_SCENES: Record<string, import('./marks').SceneId | null> = {
   'nobles.regalos': 'banquete',
   'murallas.reforzar': 'obras',
   feria: 'feria',
+  'misioneros.expulsar': 'emigracion',
+  'misioneros.debate': 'procesion',
 };
 
 export function eventScene(def: string, option: string): import('./marks').SceneId | null {
@@ -261,7 +268,7 @@ export function describeEffect(e: Effect): string {
   return parts.join(', ') || 'Sin efecto';
 }
 
-/** Cuánto gusta a la Iglesia cada decisión (def.opción). */
+/** Cuánto gusta a la fe del reino cada decisión (def.opción). */
 export const EVENT_FAVOR: Record<string, number> = {
   'catedral.construir': 8,
   'catedral.modesta': 4,
@@ -273,4 +280,7 @@ export const EVENT_FAVOR: Record<string, number> = {
   'cruzada.si': 8,
   'cruzada.no': -4,
   'nobles.arrestar': -1,
+  'misioneros.tolerar': -4,
+  'misioneros.expulsar': 4,
+  'misioneros.debate': 2,
 };

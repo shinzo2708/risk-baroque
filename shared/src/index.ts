@@ -183,7 +183,7 @@ export interface ClientToServerEvents {
   'master:annul': (p: { country: number; annulled: boolean }, ack: Ack) => void;
   /** Resolver de nuevo, automáticamente, todas las acciones que el Máster no ha retocado. */
   'master:autoAll': (ack: Ack<number>) => void;
-  /** Poderes: la Iglesia, la amenaza, coaliciones, llamadas a las armas, reputación y logros. */
+  /** Poderes: las fes, la amenaza, coaliciones, llamadas a las armas, reputación y logros. */
   'powers:get': (ack: Ack<import('./powers').PowersView>) => void;
   'church:answer': (p: { id: number; pay: boolean }, ack: Ack) => void;
   'church:denounce': (p: { target: number }, ack: Ack) => void;
@@ -197,10 +197,10 @@ export interface ClientToServerEvents {
   'objectives:get': (ack: Ack<import('./powers').ObjectivesView>) => void;
   /** Lo que aconseja cada consejero este año. */
   'counsel:get': (p: { refresh?: boolean }, ack: Ack<import('./counsel').Counsel>) => void;
-  /** Admin: la Iglesia, la amenaza, coaliciones y motivos de todos. */
+  /** Admin: las fes, la amenaza, coaliciones y motivos de todos. */
   'master:powers': (ack: Ack<unknown>) => void;
-  'master:church': (p: { country?: number; delta?: number; excommunicate?: boolean; pope?: string }, ack: Ack) => void;
-  'master:threat': (p: { active?: boolean; preset?: number; side?: string; arrival?: number; name?: string; leader?: string }, ack: Ack) => void;
+  'master:church': (p: { country?: number; delta?: number; excommunicate?: boolean; religion?: string; faith?: string; title?: string; leader?: string; seat?: number; other?: string; tolerance?: number }, ack: Ack) => void;
+  'master:threat': (p: { active?: boolean; preset?: number; side?: string; arrival?: number; name?: string; leader?: string; faith?: string }, ack: Ack) => void;
   'master:dissolve': (p: { id: number }, ack: Ack) => void;
   'master:objectives': (ack: Ack<import('./powers').Objective[]>) => void;
   'master:objective': (p: { op: 'edit' | 'delete' | 'new'; id?: number; country?: number; text?: string; goal?: string; deadline?: number }, ack: Ack) => void;

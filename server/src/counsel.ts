@@ -4,7 +4,7 @@
 // motivos secretos); si no, plantillas. Se guarda por año para no cargar la
 // tarjeta gráfica.
 import { z } from 'zod';
-import { armySize, COUNCIL_ROLES, OBJECTIVE_KINDS, type Counsel, type CounselLine, type CounselRole, type Country, type Councillor } from '@risk/shared';
+import { armySize, COUNCIL_ROLES, councilRoleName, OBJECTIVE_KINDS, toleranceLabel, type Counsel, type CounselLine, type CounselRole, type Country, type Councillor } from '@risk/shared';
 import { db } from './db.js';
 import { worldState } from './world.js';
 import { courtOf } from './court.js';
@@ -39,7 +39,8 @@ function hint(c: Country): string {
     conquer: `para recuperar lo que es nuestro hará falta un ejército en la frontera de ${t}`,
     vengeance: `una sola victoria contra ${t} lavaría la afrenta`,
     tribute: `si ${t} se ve débil o amenazado, aceptará pagar tributo; proponédselo en Diplomacia`,
-    excommunicate: `denunciad a ${t} ante Roma; con nuestro favor alto, el Papa escuchará`,
+    excommunicate: `denunciad a ${t} ante nuestra sede sagrada; con nuestro favor alto, nos escucharán`,
+    holyWar: `reunid un ejército en la frontera de ${t}: una sola victoria contentaría a nuestra fe`,
     trade: `proponed a ${t} una ruta comercial en Diplomacia, aunque haya que endulzarla`,
     ally: `ofreced a ${t} una alianza o un pacto defensivo, y cumplidlo`,
     marry: `buscad entre sus herederos y los nuestros una buena pareja y proponed la boda`,
@@ -67,13 +68,13 @@ function templates(c: Country): CounselLine[] {
   const lines: CounselLine[] = [];
   const add = (role: CounselRole, text: string, stance: CounselLine['stance']) => {
     const x = who(role);
-    lines.push({ role, who: x?.name ?? `el ${roleName(role).toLowerCase()}`, title: roleName(role), text, stance });
+    lines.push({ role, who: x?.name ?? `el ${councilRoleName(role, c.religion).toLowerCase()}`, title: councilRoleName(role, c.religion), text, stance });
   };
 
   // Canciller: diplomacia, llamadas a las armas y motivos.
   {
     let t = calls.length
-      ? `Majestad, ${st.countries.get(calls[0].caller)?.name} nos llama a las armas por nuestro ${calls[0].bond}. Si no acudimos, toda la cristiandad sabrá que nuestra palabra no vale nada.`
+      ? `Majestad, ${st.countries.get(calls[0].caller)?.name} nos llama a las armas por nuestro ${calls[0].bond}. Si no acudimos, todas las cortes sabrán que nuestra palabra no vale nada.`
       : wars.length
         ? `Majestad, la guerra con ${wars.map((id) => st.countries.get(id)?.name).join(' y ')} nos aísla. Buscad aliados antes que enemigos: una paz a tiempo vale más que una victoria tarde.`
         : worst && worst.value < -20
@@ -99,7 +100,7 @@ function templates(c: Country): CounselLine[] {
           : `Tenemos ${ctx.men.toLocaleString('es-ES')} hombres bajo las armas. Mantenedlos pagados y entrenados: la paz se guarda con la mano en la espada.`;
     add('marshal', t, brave && !wars.length ? 'discrepa' : 'advierte');
   }
-  // Tesorero: oro, ingresos y peticiones de la Iglesia.
+  // Tesorero: oro, ingresos y peticiones de la fe.
   {
     const tr = who('treasurer');
     const greedy = has(tr, 'codicioso');
@@ -109,18 +110,21 @@ function templates(c: Country): CounselLine[] {
         ? `Tenemos ${ctx.gold.toLocaleString('es-ES')} de oro guardados. El oro quieto no da intereses: invertid en caminos, mercados o en una buena boda.`
         : `Ingresamos unos ${ctx.income.toLocaleString('es-ES')} de oro al año. Las cuentas cuadran, pero una guerra larga las desbarataría.`;
     const demand = ch.demands[0];
-    add('treasurer', t + (demand ? ` Y Roma pide ${demand.gold} de oro ${demand.kind === 'diezmo' ? 'de diezmo' : 'para la cruzada'}: ${greedy ? 'yo daría largas' : 'pagar es caro, negarse sale más caro'}.` : ''), greedy && demand ? 'discrepa' : 'advierte');
+    add('treasurer', t + (demand ? ` Y ${ch.authority.faith} pide ${demand.gold} de oro ${demand.kind === 'diezmo' ? 'de diezmo' : 'para la guerra santa'}: ${greedy ? 'yo daría largas' : 'pagar es caro, negarse sale más caro'}.` : ''), greedy && demand ? 'discrepa' : 'advierte');
   }
-  // Obispo: la Iglesia y el ánimo del pueblo.
+  // El consejero de la fe (obispo, druida, cadí…): su fe y el ánimo del pueblo.
   {
+    const au = ch.authority;
+    const foe = ch.others.filter((o) => o.tolerance <= -50).sort((a, b) => a.tolerance - b.tolerance)[0];
     const t = ch.excommunicated
-      ? `Majestad, estamos excomulgados. Las iglesias cierran y el pueblo tiene miedo. Haced penitencia: pagad lo que pida Roma, levantad templos, mostrad piedad, y el Papa acabará perdonando.`
+      ? `Majestad, ${au.faith} nos ha declarado anatema. Los templos cierran y el pueblo tiene miedo. Haced penitencia: pagad lo que pida ${au.seatName}, levantad templos, mostrad piedad, y el ${au.title} acabará perdonando.`
       : ch.favor >= 30
-        ? `El Papa ${ch.pope} nos tiene en gran estima. Aprovechadlo: Roma puede bendecir vuestras bodas y escuchar vuestras quejas contra otros reyes.`
+        ? `El ${au.title} ${au.leader} nos tiene en gran estima. Aprovechadlo: puede bendecir vuestras bodas y escuchar vuestras quejas contra otros reyes de nuestra fe.`
         : ch.favor <= -20
-          ? `Roma está disgustada con nosotros, majestad. Si seguimos así, el Papa podría excomulgarnos. Una procesión o una catedral calmarían los ánimos.`
-          : `El pueblo reza y paga el diezmo; Roma ni nos ama ni nos odia. Un gesto de piedad no nos vendría mal.`;
-    add('bishop', t + (ctx.stability < 40 ? ' Y el pueblo está descontento: una fiesta religiosa lo calmaría.' : ''), ch.favor < 0 ? 'advierte' : 'apoya');
+          ? `En ${au.seatName} están disgustados con nosotros, majestad. Si seguimos así, el ${au.title} podría declararnos anatema. Una procesión o un templo calmarían los ánimos.`
+          : `El pueblo reza y paga el diezmo; ${au.faith} ni nos ama ni nos odia. Un gesto de piedad no nos vendría mal.`;
+    const extra = foe ? ` Y no os fiéis de los fieles de ${foe.faith}: nuestra fe y la suya ${toleranceLabel(foe.tolerance)}.` : '';
+    add('bishop', t + extra + (ctx.stability < 40 ? ' Y el pueblo está descontento: una fiesta religiosa lo calmaría.' : ''), ch.favor < 0 ? 'advierte' : 'apoya');
   }
   return lines;
 }
@@ -134,15 +138,15 @@ async function aiCounsel(c: Country, y: number) {
     const court = courtOf(c);
     const people = ROLES.map((r) => {
       const x = court.council.find((k) => k.role === r);
-      return `${roleName(r)}: ${x ? `${x.name} (${x.traits.join(', ')}; ambición: ${x.ambition}; lealtad ${x.loyalty})` : 'vacante'}`;
+      return `${councilRoleName(r, c.religion)}: ${x ? `${x.name} (${x.traits.join(', ')}; ambición: ${x.ambition}; lealtad ${x.loyalty})` : 'vacante'}`;
     }).join('\n');
     const motives = motiveHints(c.id).map((o) => `- ${OBJECTIVE_KINDS[o.kind].name}: ${o.goal} (plazo: ${o.deadline})`).join('\n') || '- ninguno';
     const ch = churchView(c.id);
     const p = powers();
     const out = await ollamaJson(
       z.object({ lines: z.array(z.object({ role: z.enum(['chancellor', 'marshal', 'treasurer', 'bishop']), text: z.string(), stance: z.enum(['apoya', 'advierte', 'discrepa']) })) }),
-      'Eres el consejo real de un reino barroco inventado (siglo XVII) en un juego de rol por turnos. Cuatro consejeros (canciller, mariscal, tesorero y obispo) dan cada uno un consejo breve al rey en primera persona, en español, con tratamiento de majestad: 2-3 frases, máximo 60 palabras cada uno. Cada uno habla según su cargo y su carácter, y pueden discrepar entre ellos. Se basan en la situación real del reino (guerras, oro, ejército, Iglesia, vecinos, sucesos, amenaza exterior). El canciller da además una pista discreta para avanzar en los motivos secretos. Sin cifras de juego inventadas. Responde solo con el JSON.',
-      `CONTEXTO DEL REINO:\n${realmContextText(buildRealmContext(c))}\n\nCONSEJEROS:\n${people}\n\nIGLESIA: favor ${ch.favor} (${ch.standing})${ch.demands.length ? `, pide ${ch.demands.map((d) => `${d.gold} de oro (${d.kind})`).join(', ')}` : ''}.\nAMENAZA EXTERIOR: ${p.threat.active && !p.threat.defeated ? `${p.threat.name}, de ${p.threat.leader}, por el ${p.threat.side}` : 'ninguna'}.\nREPUTACIÓN DEL REINO: ${reputation(c.id)}/100.\nMOTIVOS SECRETOS:\n${motives}\n\nEscribe los cuatro consejos.`,
+      'Eres el consejo real de un reino barroco inventado (siglo XVII) en un juego de rol por turnos. Cuatro consejeros (canciller, mariscal, tesorero y el consejero de la fe del reino) dan cada uno un consejo breve al rey en primera persona, en español, con tratamiento de majestad: 2-3 frases, máximo 60 palabras cada uno. Cada uno habla según su cargo y su carácter, y pueden discrepar entre ellos. Se basan en la situación real del reino (guerras, oro, ejército, su fe, vecinos, sucesos, amenaza exterior). El mundo es inventado: no menciones lugares, religiones ni personajes del mundo real (nada de Roma, Papa, Cristo, Meca…); usa solo los nombres del contexto. El canciller da además una pista discreta para avanzar en los motivos secretos. Sin cifras de juego inventadas. Responde solo con el JSON.',
+      `CONTEXTO DEL REINO:\n${realmContextText(buildRealmContext(c))}\n\nCONSEJEROS:\n${people}\n\nFE DEL REINO: ${ch.authority.faith}, guiada por el ${ch.authority.title} ${ch.authority.leader} desde ${ch.authority.seatName}; favor ${ch.favor} (${ch.standing}); otras fes: ${ch.others.map((o) => `${o.faith} (${toleranceLabel(o.tolerance)})`).join(', ') || 'ninguna'}${ch.demands.length ? `, pide ${ch.demands.map((d) => `${d.gold} de oro (${d.kind})`).join(', ')}` : ''}.\nAMENAZA EXTERIOR: ${p.threat.active && !p.threat.defeated ? `${p.threat.name}, de ${p.threat.leader}, por el ${p.threat.side}` : 'ninguna'}.\nREPUTACIÓN DEL REINO: ${reputation(c.id)}/100.\nMOTIVOS SECRETOS:\n${motives}\n\nEscribe los cuatro consejos.`,
       c.id,
     );
     const base = templates(c);

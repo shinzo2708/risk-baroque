@@ -247,7 +247,7 @@ export function createRealtime(httpServer: HttpServer) {
     playerAction('festival:hold', (p: { guests: unknown }) => diplo.addNews('Fiestas reales', diplo.holdFestival(user.id, p?.guests), []), 'all');
     playerAction('king:travel', (p: { to: unknown }) => diplo.travel(user.id, p?.to), 'countries');
     playerAction('king:release', (p: { country: unknown }) => diplo.addNews('Un rey recupera la libertad', diplo.release(user.id, p?.country), []), 'countries');
-    // Poderes: la Iglesia, coaliciones y llamadas a las armas.
+    // Poderes: las fes, coaliciones y llamadas a las armas.
     const answerWith = <T>(ack: unknown, fn: () => T) => {
       if (typeof ack !== 'function') return;
       try { ack({ ok: true, data: fn() }); } catch (err) { ack({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' }); if (!(err instanceof world.WorldError)) console.error('[poderes]', err); }
@@ -264,7 +264,7 @@ export function createRealtime(httpServer: HttpServer) {
     playerAction('church:denounce', (p: { target: unknown }) => powers.denounce(user.id, p?.target), 'countries');
     playerAction('church:mediate', (p: { target: unknown }) => {
       const target = powers.requestMediation(user.id, p?.target);
-      diplo.propose(user.id, { to: target, kind: 'peace', papal: true });
+      diplo.propose(user.id, { to: target, kind: 'peace', mediated: true });
     }, 'diplomacy');
     playerAction('coalition:create', (p: { name: unknown; against: unknown }) => void powers.createCoalition(user.id, p?.name, p?.against), 'diplomacy');
     playerAction('coalition:invite', (p: { id: unknown; country: unknown }) => powers.inviteCoalition(user.id, p?.id, p?.country), 'diplomacy');

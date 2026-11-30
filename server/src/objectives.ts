@@ -1,5 +1,5 @@
 // Motivos secretos: cada rey tiene dos o tres razones dentro del mundo
-// (reclamaciones, agravios, deudas, encargos de la Iglesia, rutas, pactos
+// (reclamaciones, agravios, deudas, encargos de su fe, guerras santas, rutas, pactos
 // antiguos, bodas prometidas) que le obligan a tratar con reyes concretos.
 // No hay marcador: cumplirlos da recompensas de verdad y no cumplirlos a
 // tiempo trae disgustos. Algunos chocan a propósito entre reinos.
@@ -8,7 +8,7 @@ import { COUNCIL_ROLES, OBJECTIVE_KINDS, rewardText, type Country, type Objectiv
 import { WorldError, worldState } from './world.js';
 import { diplomacyState, relation } from './diplomacy.js';
 import { courtOf } from './court.js';
-import { addFavor, addReputation, grant, isExcommunicated, powers } from './powers.js';
+import { addFavor, addReputation, authorityOf, grant, isExcommunicated, powers, tolerance } from './powers.js';
 import { loreOf } from './lore.js';
 import { provinceAdjacency } from './turns.js';
 import { buildRealmContext, realmContextText } from './realmContext.js';
@@ -26,6 +26,7 @@ const pick = <T>(a: readonly T[], rand: () => number) => a[Math.floor(rand() * a
 const COUNTER: Partial<Record<ObjectiveKind, ObjectiveKind>> = {
   conquer: 'ally',
   vengeance: 'vengeance',
+  holyWar: 'holyWar',
   tribute: 'vengeance',
   excommunicate: 'excommunicate',
   trade: 'tribute',
@@ -38,11 +39,12 @@ const REWARDS: Record<ObjectiveKind, ObjectiveReward> = {
   vengeance: { prestige: 10, happiness: 5, title: 'el Vengador' },
   tribute: { gold: 300, prestige: 5 },
   excommunicate: { favor: 15, happiness: 4 },
+  holyWar: { favor: 20, prestige: 10, title: 'el Defensor de la Fe' },
   trade: { gold: 200, happiness: 3 },
   ally: { reputation: 10, happiness: 4 },
   marry: { favor: 8, prestige: 10 },
   visit: { reputation: 8, prestige: 5 },
-  coalitionThreat: { favor: 20, prestige: 20, title: 'Defensor de la Fe' },
+  coalitionThreat: { favor: 20, prestige: 20, title: 'el Escudo de los Reinos' },
 };
 
 const PENALTIES = [
@@ -52,7 +54,7 @@ const PENALTIES = [
 ];
 
 const RESOURCES = ['la sal', 'el hierro', 'la madera de sus bosques', 'el trigo', 'la lana', 'el vino', 'la plata', 'los caballos'];
-const SAINTS = ['San Leandro', 'Santa Engracia', 'San Fructuoso', 'Santa Eulalia', 'San Ildefonso'];
+const SEERS = ['la vidente Ismera', 'el ermitaño de los Cuervos', 'la Sibila del Lago', 'el profeta ciego Orlam', 'la anciana de las Piedras'];
 
 /** Provincia del rival que reclamar: mejor una que toque con nuestra tierra. */
 function claimProvince(c: Country, target: Country, rand: () => number): number | null {
@@ -80,17 +82,19 @@ function story(c: Country, kind: ObjectiveKind, target: Country | null, province
     case 'tribute':
       return `En el archivo del tesoro hay pagarés firmados por la casa de ${t}: ${(800 + Math.floor(rand() * 12) * 100).toLocaleString('es-ES')} ducados que nunca devolvieron. Que paguen tributo, por las buenas o por las malas.`;
     case 'excommunicate':
-      return `El obispo trae una carta lacrada de Roma: el Papa sospecha de la piedad de ${t} y nos pide pruebas. Si ${t} cae en desgracia ante la Iglesia y acaba excomulgado, Roma sabrá a quién agradecérselo.`;
+      return `Llega una carta lacrada desde ${authorityOf(c).seatName}: el ${authorityOf(c).title} ${authorityOf(c).leader} sospecha de la piedad de ${t} y nos pide pruebas. Si ${t} cae en desgracia ante nuestra fe y acaba en anatema, ${authorityOf(c).faith} sabrá a quién agradecérselo.`;
+    case 'holyWar':
+      return `El ${authorityOf(c).title} ${authorityOf(c).leader} ha hablado desde ${authorityOf(c).seatName}: los fieles de ${target ? authorityOf(target).faith : 'la otra fe'} que siguen a ${t} profanan nuestros santuarios de la frontera. Nos pide la espada: una victoria contra ${t} sería una obra santa.`;
     case 'trade':
       return `Nos falta ${pick(RESOURCES, rand)} y ${t} la tiene de sobra. Sin una ruta comercial con ellos, nuestros talleres se paran y los precios suben. Hay que firmarla, aunque haya que tragarse el orgullo.`;
     case 'ally':
-      return `Hace cien años nuestra casa y la de ${t} firmaron el Pacto de ${pick(['las Dos Coronas', 'la Concordia', 'San Leandro', 'los Tres Ríos'], rand)}. Se ha dejado morir, y los enemigos lo saben. Renovad la alianza con ${t} y mantenedla unos años: el reino dormirá tranquilo.`;
+      return `Hace cien años nuestra casa y la de ${t} firmaron el Pacto de ${pick(['las Dos Coronas', 'la Concordia', 'la Piedra Partida', 'los Tres Ríos'], rand)}. Se ha dejado morir, y los enemigos lo saben. Renovad la alianza con ${t} y mantenedla unos años: el reino dormirá tranquilo.`;
     case 'marry':
       return `${ancestor} prometió a la casa de ${t} un matrimonio entre nuestras familias, y una promesa real no se rompe. Casad a un heredero nuestro con uno suyo, o ellos lo tomarán como una ofensa.`;
     case 'visit':
       return `Cuando nuestra casa pasó apuros, la corte de ${t} nos dio cobijo. Es una deuda de honor: el rey debe ir en persona a su capital a dar las gracias.`;
     case 'coalitionThreat':
-      return `Una vieja profecía de ${pick(SAINTS, rand)} dice que vendrán del ${powers().threat.side} hombres sin fe, y que solo el rey que una a los demás reinos bajo su estandarte los detendrá. El pueblo cree que sois vos.`;
+      return `Una vieja profecía de ${pick(SEERS, rand)} dice que vendrán del ${powers().threat.side} hombres sin fe, y que solo el rey que una a los demás reinos bajo su estandarte los detendrá. El pueblo cree que sois vos.`;
   }
 }
 
@@ -100,7 +104,8 @@ function goalText(kind: ObjectiveKind, target: Country | null, province: number 
     case 'conquer': return `Que ${province ? st.provinces.get(province)?.name : 'la provincia reclamada'} (hoy de ${target?.name}) sea vuestra.`;
     case 'vengeance': return `Vencer a ${target?.name} en una batalla o arrebatarle una provincia.`;
     case 'tribute': return `Que ${target?.name} os pague tributo (pacto de tributo).`;
-    case 'excommunicate': return `Que la Iglesia excomulgue a ${target?.name}.`;
+    case 'excommunicate': return `Que vuestra fe declare anatema a ${target?.name}.`;
+    case 'holyWar': return `Vencer a ${target?.name} en una batalla o arrebatarle una provincia.`;
     case 'trade': return `Firmar una ruta comercial con ${target?.name}.`;
     case 'ally': return `Alianza militar o pacto defensivo con ${target?.name} durante 2 años.`;
     case 'marry': return `Una boda real con la casa de ${target?.name}.`;
@@ -150,7 +155,8 @@ function rollMotive(c: Country, rand: () => number): Objective | null {
     if (!pool.length) continue;
     const target = pick(pool, rand);
     if (kind === 'marry' && !(c.ruler?.heirs.length && target.ruler?.heirs.length) && rand() < 0.7) continue;
-    if (kind === 'excommunicate' && isExcommunicated(target.id)) continue;
+    if (kind === 'excommunicate' && (isExcommunicated(target.id) || target.religion !== c.religion)) continue;
+    if (kind === 'holyWar' && (target.religion === c.religion || tolerance(c.religion, target.religion) > -30)) continue;
     const m = newMotive(c, kind, target, rand);
     if (m) return m;
   }
@@ -220,6 +226,7 @@ function isMet(o: Objective, battles: BattleLog[], conquests: { province: number
     case 'conquer':
       return o.province != null && st.provinces.get(o.province)?.countryId === c.id;
     case 'vengeance':
+    case 'holyWar':
       return battles.some((b) => (b.attackerWins ? b.attacker === c.id && b.defender === o.target : b.defender === c.id && b.attacker === o.target)) || conquests.some((q) => q.to === c.id && q.from === o.target);
     case 'tribute':
       return d.treaties.some((t) => t.kind === 'tribute' && t.a === o.target && t.b === c.id);

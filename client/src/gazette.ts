@@ -21,7 +21,7 @@ const KIND_LABEL: Record<string, string> = {
   chronicle: 'Crónica',
   master: 'Crónicas de los reinos',
   communique: 'Por todas las cortes',
-  church: 'Noticias de Roma',
+  church: 'Templos y fes',
   threat: 'La amenaza',
 };
 

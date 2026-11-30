@@ -162,7 +162,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
             <label>Oro ± <input type="number" class="fx-gold" step="50" value="${e.gold ?? ''}"></label>
             ${UNITS.map(([id, n]) => `<label>${n} ± <input type="number" class="fx-tr" data-t="${id}" step="100" value="${tr(id)}"></label>`).join('')}
             <label>Estabilidad ± % <input type="number" class="fx-stab" min="-50" max="50" value="${e.stability ?? ''}"></label>
-            <label>Favor de la Iglesia ± <input type="number" class="fx-favor" min="-40" max="40" value="${e.churchFavor ?? ''}"></label>
+            <label>Favor de su fe ± <input type="number" class="fx-favor" min="-40" max="40" value="${e.churchFavor ?? ''}"></label>
             <label>Infraestructura ± <input type="number" class="fx-infra" min="-5" max="5" value="${e.infrastructure ?? ''}"></label>
             <label>Prestigio ± <input type="number" class="fx-prest" min="-50" max="50" value="${e.prestige ?? ''}"></label>
             <label>Relación con <select class="fx-relc"><option value="">—</option>${others.map((c) => `<option value="${c.id}" ${e.relations?.[0]?.country === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>

@@ -166,3 +166,16 @@ export interface ChronicleEntry {
   kind: 'auto' | 'diary';
   text: string;
 }
+
+/** El consejero religioso se llama según la fe del reino (obispo, druida, cadí…). */
+const FAITH_COUNSELLOR: Record<string, string> = {
+  catolica: 'Obispo',
+  ortodoxa: 'Metropolita',
+  reformada: 'Pastor mayor',
+  islamica: 'Cadí',
+  pagana: 'Druida',
+};
+export function councilRoleName(role: CouncilRole, religion?: string): string {
+  if (role === 'bishop' && religion && FAITH_COUNSELLOR[religion]) return FAITH_COUNSELLOR[religion];
+  return COUNCIL_ROLES.find((r) => r.id === role)?.name ?? role;
+}

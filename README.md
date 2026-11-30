@@ -285,15 +285,22 @@ Todo vive en `server/src/lore.ts` (tipos en `shared/src/lore.ts`).
 
 ### Poderes, corte y motivos
 
-- **La Iglesia** (`server/src/powers.ts`) es «la Santa Sede», con su Papa.
-  - Tiene un **favor** con cada reino, de −100 a 100. Los reinos de otra fe ganan favor a la mitad.
-  - **Sube** con la fe en la acción del año (reglas o IA; el campo «Favor de la Iglesia» de la Mesa), las procesiones y monumentos del mapa, sucesos piadosos y pagar diezmos.
-  - **Baja** con los saqueos, desaires, traiciones y romper pactos.
-  - Al pasar el año, con 50 o más **bendice** (contento y prestigio, como mucho cada 3 años). Con −50 o menos **excomulga** (contento −4 al año en las provincias de su fe y relación −10 con los reyes fieles). Perdona al superar −20.
-  - A veces pide un **diezmo o una cruzada**; el bot lo avisa. Sin respuesta, −15 de favor.
-  - Un rey puede **denunciar** a otro (150 de oro) o pedir la **mediación** del Papa en una guerra (100 de oro): manda una paz papal, y quien la rechace pierde favor.
-  - Bendice las **bodas** (+5 de prestigio) salvo que un contrayente esté excomulgado.
-  - La excomunión es pública en la ficha del reino; el favor exacto solo lo ven su rey y el admin.
+- **Las fes** (`server/src/powers.ts`): el mundo es inventado, así que no hay Roma ni Papa. **Cada religión del mundo** tiene su autoridad, que se genera sola:
+  - una institución («el Círculo de los Robles», «la Cátedra de la Luz Perpetua»…);
+  - un líder con título según la fe (Gran Patriarca, Archidruida, Gran Muftí, Primer Predicador…);
+  - una **sede sagrada** en la provincia más poblada de esa fe.
+
+  El admin lo edita todo en la Mesa (⛪ Poderes y motivos → 🕯 Fes), incluidas las **tolerancias** entre fes (de hermanas a enemigas a muerte). El consejero religioso cambia de nombre según la fe: obispo, metropolita, pastor mayor, cadí o druida.
+  - Cada reino tiene **favor** solo con la autoridad de **su religión oficial**, de −100 a 100. Si cambia de religión, cambia de autoridad y el favor empieza de cero.
+  - **Sube** con la fe en la acción del año (reglas o IA; el campo «Favor de su fe» de la Mesa), las procesiones y monumentos del mapa, sucesos piadosos y pagar diezmos.
+  - **Baja** con saqueos, desaires, traiciones y romper pactos.
+  - Al pasar el año, con 50 o más **bendice** (contento y prestigio, como mucho cada 3 años). Con −50 o menos declara **anatema** (contento −4 al año en las provincias de esa fe y relación −10 con los reyes de la misma fe). Perdona al superar −20.
+  - A veces pide un **diezmo** o oro para una **guerra santa** contra una fe enemiga (tolerancia −50 o menos) o contra la amenaza; el bot lo avisa. Sin respuesta, −15 de favor.
+  - **Denunciar** (150 de oro) y pedir **mediación** de paz (100 de oro) solo valen entre reyes de la misma fe. Quien rechaza la paz mediada pierde favor.
+  - **Bodas:** cada fe bendice a los suyos (+5 de prestigio). Entre fes enfrentadas (−30 o menos) nadie la bendice, y con un contrayente en anatema tampoco.
+  - Las fes enfrentadas dan **motivos** («Guerra santa» contra un rey de fe hostil) y hay un suceso nuevo, «Misioneros de otra fe».
+  - El anatema es público en la ficha; el favor exacto solo lo ven su rey y el admin.
+  - La amenaza exterior trae **su propia fe** (por ejemplo, «el Cielo Azul Eterno»).
 - **La amenaza exterior** es un país NPC (`npc: 'threat'`) que se despierta desde la Mesa (⛪ Poderes y motivos → 🔥 Amenaza), con nombre, caudillo, lado y año.
   - El año antes hay presagios. Luego entra por la provincia más extrema de su lado y recibe oleadas cada dos años, un 25 % mayores (como mucho 4 ejércitos).
   - Marcha hacia la tierra de reyes más cercana y no paga mantenimiento.
@@ -311,16 +318,16 @@ Todo vive en `server/src/lore.ts` (tipos en `shared/src/lore.ts`).
   - Los hechos del rey (batallas, conquistas, fiestas, piedad, obras, intrigas, lealtad, traiciones) le dan un **apodo**.
   - Hay 14 **logros** visibles en la ficha.
 - **Motivos secretos** (`server/src/objectives.ts`). No hay marcador ni ganador.
-  - Cada rey tiene 2-3 motivos dentro del mundo: reclamación dinástica sobre una provincia vecina, agravio histórico, deuda, encargo de la Iglesia, ruta necesaria, pacto antiguo, matrimonio prometido, deuda de honor o una profecía contra la amenaza.
+  - Cada rey tiene 2-3 motivos dentro del mundo: reclamación dinástica sobre una provincia vecina, agravio histórico, deuda, encargo de tu fe, guerra santa, ruta necesaria, pacto antiguo, matrimonio prometido, deuda de honor o una profecía contra la amenaza.
   - Todos apuntan a reyes concretos, y a veces el otro reino recibe un motivo que choca con el primero.
-  - Cumplirlo da **recompensas de verdad**: contento, favor, oro, reputación, prestigio o un título como «el Restaurador» o «Defensor de la Fe».
+  - Cumplirlo da **recompensas de verdad**: contento, favor, oro, reputación, prestigio o un título como «el Restaurador», «el Defensor de la Fe» o «el Escudo de los Reinos».
   - Si se pasa el plazo, hay castigo: descontento, nobleza inquieta o un pretendiente. Al cerrarse uno, llega otro.
   - Con la IA encendida, el canciller reescribe la historia del motivo.
   - Los espías (carta de espía y espionaje en la acción del año) pueden descubrir motivos ajenos.
   - El admin los ve y edita en la Mesa.
 - **El Salón del trono** (`client/src/throne.ts`, botón 🏰 Salón) es la corte en pixel art animado: el rey en el trono, banderas, consejeros (se pinchan para la audiencia), cortesanos y peticionarios.
   - Cambia con el reino: fiesta, luto, guerra, pobreza, riqueza, excomunión o amenaza.
-  - Tiene pestañas de Consejo, Motivos, Iglesia, Alianzas y Logros, y botones a la acción del año, sucesos, ficha y diplomacia.
+  - Tiene pestañas de Consejo, Motivos, Fe, Alianzas y Logros, y botones a la acción del año, sucesos, ficha y diplomacia.
 - **Consejeros con voz** (`server/src/counsel.ts`): el canciller, el mariscal, el tesorero y el obispo dan un consejo breve en primera persona.
   - Con la IA encendida lo escriben ellos, con la historia, personajes, sucesos, vecinos y motivos (en segundo plano y guardado por año en `counsel_cache`). Si no, son plantillas según el estado del reino.
   - El canciller da pistas para los motivos.

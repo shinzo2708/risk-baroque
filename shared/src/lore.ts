@@ -74,7 +74,7 @@ export interface MasterEffects {
   migration?: { amount: number; realm?: number };
   /** Prestigio del rey (±). */
   prestige?: number;
-  /** Favor de la Iglesia (±). */
+  /** Favor de la fe del reino (±). */
   churchFavor?: number;
   /** Relación con otros reinos (±). */
   relations?: { country: number; delta: number }[];
@@ -137,8 +137,8 @@ export interface NationSheet {
   stability: { value: number; note: string };
   diplomacy: string[];
   notables: Notable[];
-  /** La Iglesia: la excomunión es pública; el favor exacto, solo para su rey y el admin. */
-  church?: { standing: string; favor: number | null; excommunicated: boolean };
+  /** Su fe: el anatema es público; el favor exacto, solo para su rey y el admin. */
+  church?: { standing: string; favor: number | null; excommunicated: boolean; faith: string; leader: string; seatName: string };
   /** Reputación (pública): si cumple su palabra. */
   reputation?: number;
   /** Logros (públicos). */

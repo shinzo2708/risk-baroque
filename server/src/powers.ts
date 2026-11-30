@@ -1,4 +1,4 @@
-// Poderes que no son jugadores: la Iglesia (favor, bendiciones, diezmos,
+// Poderes que no son jugadores: una autoridad por cada fe (favor, bendiciones, diezmos,
 // excomuniones, mediación y bodas) y la amenaza exterior (un país NPC que
 // llega por un borde del mapa y crece cada año). También coaliciones,
 // llamadas a las armas, reputación, hechos del rey (apodos), logros y crisis
@@ -12,6 +12,7 @@ import {
   FAVOR_EXCOMMUNICATE,
   FAVOR_LIFT,
   favorStanding,
+  faithKey,
   MAP_W,
   MEDIATION_COST,
   nicknameFor,
@@ -23,6 +24,7 @@ import {
   type Army,
   type CallToArms,
   type ChurchView,
+  type FaithAuthority,
   type Coalition,
   type Country,
   type PowersState,
@@ -41,18 +43,11 @@ import type { BattleLog } from './gazette.js';
 type News = { title: string; lines: string[]; countries: number[] };
 type Data = ReturnType<typeof worldState>['data'] & { powers?: PowersState };
 
-const POPES = ['Inocencio', 'Clemente', 'Urbano', 'Gregorio', 'Pío', 'Alejandro', 'Benedicto', 'Sixto', 'Paulo', 'León'];
-const ROMAN = ['II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII'];
-
-function newPope(rand: () => number) {
-  return `${POPES[Math.floor(rand() * POPES.length)]} ${ROMAN[Math.floor(rand() * ROMAN.length)]}`;
-}
-
 /** Estado de los poderes (se crea con valores por defecto la primera vez). */
 export function powers(): PowersState {
   const d = worldState().data as Data;
   d.powers ??= {
-    church: { name: 'la Santa Sede', pope: newPope(Math.random), favor: {}, excommunicated: [], blessed: {}, demands: [], denunciations: [] },
+    church: { faiths: {}, relations: {}, favor: {}, favorFaith: {}, excommunicated: [], blessed: {}, demands: [], denunciations: [] },
     threat: { active: false, name: THREAT_PRESETS[0].name, leader: THREAT_PRESETS[0].leader, side: 'este', arrival: 0, countryId: null, quietYears: 0, defeated: false, wave: 3000 },
     coalitions: [],
     calls: [],
@@ -62,6 +57,16 @@ export function powers(): PowersState {
     successions: {},
     nextId: 1,
   };
+  // Datos de antes (una sola autoridad para todos): pasan a una autoridad por religión.
+  const ch = d.powers.church as typeof d.powers.church & { name?: string; pope?: string };
+  if (!ch.faiths) {
+    ch.faiths = {};
+    ch.relations = {};
+    ch.favorFaith = {};
+    delete ch.name;
+    delete ch.pope;
+    for (const dm of ch.demands) if ((dm.kind as string) === 'cruzada') dm.kind = 'guerraSanta';
+  }
   return d.powers;
 }
 
@@ -109,128 +114,236 @@ const SCENE_DEEDS: Partial<Record<SceneId, string>> = {
 export function sceneDeed(c: Country, scene: SceneId) {
   const k = SCENE_DEEDS[scene];
   if (k) deed(c, k);
-  // La Iglesia ve con buenos ojos las procesiones y mal los saqueos.
+  // Su fe ve con buenos ojos las procesiones y mal los saqueos.
   if (scene === 'procesion') addFavor(c.id, 4);
   if (scene === 'saqueo') addFavor(c.id, -4);
   if (scene === 'monumento') addFavor(c.id, 2);
 }
 
-// --- La Iglesia ---
+// --- Las fes: una autoridad por cada religión del mundo ---
 
-/** La fe de la Iglesia: la más extendida entre los reinos con rey. */
-export function churchFaith(): string {
-  const n = new Map<string, number>();
-  for (const c of kings()) n.set(c.religion, (n.get(c.religion) ?? 0) + 1);
-  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? RELIGIONS[0].id;
+/** Cómo se llaman las instituciones y los líderes de cada religión (inventado, nada del mundo real). */
+const FAITH_STYLE: Record<string, { faiths: string[]; titles: string[]; names: string[] }> = {
+  catolica: { faiths: ['la Cátedra de la Luz Perpetua', 'la Santa Asamblea del Alba', 'el Trono de las Siete Lámparas'], titles: ['Gran Patriarca', 'Primado de la Luz', 'Custodio de las Lámparas'], names: ['Teodaro', 'Aurelio', 'Casimiro', 'Leandro', 'Benito', 'Severo', 'Ambrosio'] },
+  ortodoxa: { faiths: ['el Sínodo de los Iconos Dorados', 'la Casa de las Cúpulas', 'el Concilio del Incienso'], titles: ['Gran Metropolita', 'Archimandrita Mayor', 'Patriarca de las Cúpulas'], names: ['Basilio', 'Atanasio', 'Gregorio', 'Kyrill', 'Demetrio', 'Focio'] },
+  reformada: { faiths: ['la Asamblea de los Justos', 'la Congregación del Libro', 'la Hermandad de la Palabra Desnuda'], titles: ['Gran Moderador', 'Primer Predicador', 'Guardián del Libro'], names: ['Joris', 'Adalberto', 'Matías', 'Esdras', 'Calixto', 'Ulrico'] },
+  islamica: { faiths: ['el Diván de la Fe Verdadera', 'la Casa de la Media Luna Blanca', 'el Consejo de los Sabios del Pozo'], titles: ['Gran Muftí', 'Señor de los Sabios', 'Guardián del Pozo Sagrado'], names: ['Harun', 'Yusuf', 'Ismail', 'Tarik', 'Selim', 'Rashid'] },
+  pagana: { faiths: ['el Círculo de los Robles', 'el Templo de los Mil Dioses', 'la Hermandad de las Piedras que Hablan'], titles: ['Archidruida', 'Oráculo de las Piedras', 'Gran Vidente'], names: ['Bran', 'Morvana', 'Cadoc', 'Elowen', 'Taranis', 'Gwyneth'] },
+};
+const GENERIC_STYLE = { faiths: ['el Templo Mayor', 'la Orden de la Llama'], titles: ['Sumo Sacerdote', 'Archimago del Templo'], names: ['Ostrav', 'Meliad', 'Torvin', 'Ilsa'] };
+const EPITHETS = ['el Sabio', 'el Severo', 'el Ciego', 'el Joven', 'el Penitente', 'el Elocuente', 'el Viejo', 'de la Montaña'];
+
+function pickR<T>(a: readonly T[], rand: () => number): T {
+  return a[Math.floor(rand() * a.length)];
+}
+
+function religionName(id: string): string {
+  return RELIGIONS.find((r) => r.id === id)?.name ?? id;
+}
+
+function newLeader(religion: string, rand: () => number): string {
+  const st = FAITH_STYLE[religion] ?? GENERIC_STYLE;
+  return rand() < 0.5 ? `${pickR(st.names, rand)} ${pickR(['II', 'III', 'IV', 'V', 'VI', 'VII'], rand)}` : `${pickR(st.names, rand)} ${pickR(EPITHETS, rand)}`;
+}
+
+/** Sede sagrada: la provincia más poblada de esa fe. */
+function seatFor(religion: string): { seat: number | null; seatName: string } {
+  const p = [...worldState().provinces.values()].filter((x) => x.religion === religion).sort((a, b) => b.population - a.population)[0];
+  return p ? { seat: p.id, seatName: p.city || p.name } : { seat: null, seatName: 'una ermita perdida' };
+}
+
+/** Las religiones que hay en el mundo (en provincias o reinos). */
+function religionsInWorld(): string[] {
+  const st = worldState();
+  return [...new Set([...[...st.provinces.values()].map((p) => p.religion), ...kings().map((c) => c.religion)])].filter(Boolean);
+}
+
+/** Crea (o completa) la autoridad de cada religión y las tolerancias entre ellas. */
+export function ensureFaiths(rand: () => number = Math.random) {
+  const ch = powers().church;
+  const list = religionsInWorld();
+  const family = new Set(['catolica', 'ortodoxa', 'reformada']);
+  for (const r of list) {
+    if (ch.faiths[r]) continue;
+    const st = FAITH_STYLE[r] ?? GENERIC_STYLE;
+    ch.faiths[r] = { religion: r, faith: pickR(st.faiths, rand), title: pickR(st.titles, rand), leader: newLeader(r, rand), ...seatFor(r) };
+  }
+  for (const a of list) for (const b of list) {
+    if (a >= b) continue;
+    const k = faithKey(a, b);
+    if (ch.relations[k] !== undefined) continue;
+    ch.relations[k] = family.has(a) && family.has(b) ? Math.round(-40 + rand() * 60) : Math.round(-70 + rand() * 80);
+  }
+}
+
+/** La autoridad de la fe de un reino. */
+export function authorityOf(c: Country): FaithAuthority {
+  ensureFaiths();
+  return powers().church.faiths[c.religion] ?? { religion: c.religion, faith: `la fe ${religionName(c.religion).toLowerCase()}`, title: 'Sumo Sacerdote', leader: 'un anciano', seat: null, seatName: '' };
+}
+
+const authName = (c: Country) => {
+  const a = authorityOf(c);
+  return `${a.title} ${a.leader}`;
+};
+
+export function tolerance(a: string, b: string): number {
+  if (a === b) return 100;
+  ensureFaiths();
+  return powers().church.relations[faithKey(a, b)] ?? 0;
+}
+
+/** Si el reino ha cambiado de religión, su favor empieza de cero con su nueva fe (y sin anatema). */
+function syncFaith(id: number) {
+  const ch = powers().church;
+  const c = worldState().countries.get(id);
+  if (!c) return;
+  if (ch.favorFaith[id] !== c.religion) {
+    if (ch.favorFaith[id] !== undefined) {
+      ch.favor[id] = 0;
+      ch.excommunicated = ch.excommunicated.filter((x) => x !== id);
+      delete ch.blessed[id];
+    }
+    ch.favorFaith[id] = c.religion;
+  }
 }
 
 export function favor(id: number): number {
+  syncFaith(id);
   return powers().church.favor[id] ?? 0;
 }
 
 export function addFavor(id: number, d: number) {
   const ch = powers().church;
-  // Los de otra fe ganan favor a la mitad (pero lo pierden igual).
-  const c = worldState().countries.get(id);
-  const k = d > 0 && c && c.religion !== churchFaith() ? 0.5 : 1;
-  ch.favor[id] = Math.max(-100, Math.min(100, Math.round((favor(id) + d * k) * 10) / 10));
+  ch.favor[id] = Math.max(-100, Math.min(100, Math.round((favor(id) + d) * 10) / 10));
 }
 
 export function isExcommunicated(id: number): boolean {
+  syncFaith(id);
   return powers().church.excommunicated.includes(id);
 }
 
 export function churchView(id: number): ChurchView {
   const ch = powers().church;
+  const c = worldState().countries.get(id)!;
+  const auth = authorityOf(c);
   return {
-    name: ch.name,
-    pope: ch.pope,
+    authority: auth,
     favor: Math.round(favor(id)),
     standing: favorStanding(favor(id), isExcommunicated(id)),
     excommunicated: isExcommunicated(id),
     blessedThisYear: ch.blessed[id] === year() - 1,
     demands: ch.demands.filter((x) => x.country === id),
-    excommunicatedRealms: [...ch.excommunicated],
+    excommunicatedRealms: ch.excommunicated.filter((x) => worldState().countries.get(x)?.religion === c.religion),
+    others: Object.values(ch.faiths).filter((f) => f.religion !== c.religion).map((f) => ({ religion: f.religion, faith: f.faith, title: f.title, leader: f.leader, seatName: f.seatName, tolerance: tolerance(c.religion, f.religion) })),
   };
 }
 
-/** El rey paga (o no) lo que pide la Iglesia. */
+/** El rey paga (o no) lo que pide su fe. */
 export function answerDemand(userId: string, id: unknown, pay: unknown) {
   const c = myCountry(userId);
   const ch = powers().church;
   const dm = ch.demands.find((x) => x.id === id && x.country === c.id);
   if (!dm) throw new WorldError('Esa petición ya no está.');
   ch.demands = ch.demands.filter((x) => x !== dm);
+  const a = authorityOf(c);
   if (pay) {
     if (c.treasury < dm.gold) throw new WorldError(`Hacen falta ${dm.gold} de oro.`);
     c.treasury -= dm.gold;
-    addFavor(c.id, dm.kind === 'cruzada' ? 15 : 10);
+    addFavor(c.id, dm.kind === 'guerraSanta' ? 15 : 10);
     deed(c, 'piety');
-    if (dm.kind === 'cruzada') addNews('Oro para la cruzada', `${kingName(c)} envía ${dm.gold} de oro a ${ch.name} para la cruzada. El Papa ${ch.pope} le bendice desde el balcón.`, [c.id]);
+    if (dm.kind === 'guerraSanta') addNews('Oro para la guerra santa', `${kingName(c)} envía ${dm.gold} de oro a ${a.faith} para la guerra santa. El ${a.title} ${a.leader} le bendice desde ${a.seatName}.`, [c.id]);
   } else {
     addFavor(c.id, -12);
-    addNews(`${c.name} desaira a ${ch.name}`, `${kingName(c)} se niega a pagar ${dm.kind === 'diezmo' ? 'el diezmo' : 'la cruzada'}. En Roma no gusta nada.`, [c.id]);
+    addNews(`${c.name} desaira a ${a.faith}`, `${kingName(c)} se niega a pagar ${dm.kind === 'diezmo' ? 'el diezmo' : 'la guerra santa'}. En ${a.seatName} no gusta nada.`, [c.id]);
   }
   save();
 }
 
-/** Denunciar a otro rey ante el Papa: si tu favor es bueno, el suyo baja. */
+/** Denunciar a otro rey de tu misma fe ante tu autoridad religiosa. */
 export function denounce(userId: string, target: unknown) {
   const c = myCountry(userId);
   const t = typeof target === 'number' ? worldState().countries.get(target) : undefined;
   if (!t || t.id === c.id) throw new WorldError('Elige a quién denunciar.');
+  const a = authorityOf(c);
+  if (t.religion !== c.religion) throw new WorldError(`El ${a.title} no tiene autoridad sobre los fieles de otra fe.`);
   const ch = powers().church;
   if (ch.denunciations.some((x) => x.from === c.id && x.year === year())) throw new WorldError('Ya has denunciado a alguien este año.');
-  if (c.treasury < DENOUNCE_COST) throw new WorldError(`Denunciar cuesta ${DENOUNCE_COST} de oro (en regalos para los cardenales).`);
+  if (c.treasury < DENOUNCE_COST) throw new WorldError(`Denunciar cuesta ${DENOUNCE_COST} de oro (en ofrendas para la sede).`);
   c.treasury -= DENOUNCE_COST;
   ch.denunciations.push({ from: c.id, to: t.id, year: year() });
   save();
 }
 
-/** Pedir la mediación del Papa en una guerra: propone la paz al enemigo; si la rechaza, pierde favor. */
+/** Pedir que tu autoridad religiosa medie en una guerra con un rey de tu misma fe. */
 export function requestMediation(userId: string, target: unknown): number {
   const c = myCountry(userId);
   const t = typeof target === 'number' ? worldState().countries.get(target) : undefined;
   if (!t || !atWarWith(c.id).includes(t.id)) throw new WorldError('Solo se pide mediación en una guerra declarada.');
-  if (favor(c.id) < 10 || isExcommunicated(c.id)) throw new WorldError('El Papa no media por quien no goza de su favor (hace falta 10 o más).');
+  const a = authorityOf(c);
+  if (t.religion !== c.religion) throw new WorldError(`El ${a.title} solo media entre reyes de su fe.`);
+  if (favor(c.id) < 10 || isExcommunicated(c.id)) throw new WorldError(`El ${a.title} no media por quien no goza de su favor (hace falta 10 o más).`);
   if (c.treasury < MEDIATION_COST) throw new WorldError(`La mediación cuesta ${MEDIATION_COST} de oro.`);
   c.treasury -= MEDIATION_COST;
-  addNews('El Papa media', `A petición de ${kingName(c)}, ${powers().church.name} pide a ${t.name} que firme la paz.`, [c.id, t.id]);
+  addNews(`${a.faith[0].toUpperCase() + a.faith.slice(1)} media`, `A petición de ${kingName(c)}, el ${a.title} ${a.leader} pide a ${t.name} que firme la paz.`, [c.id, t.id]);
   save();
   return t.id;
 }
 
-/** Al responder una paz con mediación papal: quien la rechaza pierde favor. */
+/** Al responder una paz con mediación religiosa: quien la rechaza pierde favor con su fe. */
 export function mediationAnswered(refuser: number) {
   addFavor(refuser, -15);
   addReputation(refuser, -5);
 }
 
-/** Boda real: la Iglesia la reconoce (prestigio) o no (si alguno está excomulgado). */
+/** Boda real: cada fe bendice a los suyos; entre fes que se odian, nadie la bendice. */
 export function marriageBlessing(a: number, b: number): string {
   const st = worldState();
-  if (isExcommunicated(a) || isExcommunicated(b)) {
-    return ` ${powers().church.name} no reconoce la boda: uno de los contrayentes es de casa excomulgada.`;
+  const ca = st.countries.get(a);
+  const cb = st.countries.get(b);
+  if (!ca || !cb) return '';
+  if (isExcommunicated(a) || isExcommunicated(b)) return ' Ninguna fe bendice la boda: uno de los contrayentes es de casa en anatema.';
+  if (ca.religion !== cb.religion && tolerance(ca.religion, cb.religion) < -30) {
+    addFavor(a, -3);
+    addFavor(b, -3);
+    return ` ${authorityOf(ca).faith[0].toUpperCase() + authorityOf(ca).faith.slice(1)} y ${authorityOf(cb).faith} miran con recelo una boda entre fieles de credos enfrentados: no la bendicen.`;
   }
-  for (const id of [a, b]) {
-    const c = st.countries.get(id);
-    if (c) courtOf(c).prestige += 5;
-    addFavor(id, 3);
+  for (const c of [ca, cb]) {
+    courtOf(c).prestige += 5;
+    addFavor(c.id, 3);
   }
-  const both = treatiesBetweenCount(a, 'marriage') + 0;
-  if (both >= 2) grant(a, 'matchmaker');
+  if (treatiesBetweenCount(a, 'marriage') >= 2) grant(a, 'matchmaker');
   if (treatiesBetweenCount(b, 'marriage') >= 2) grant(b, 'matchmaker');
-  return ` El Papa ${powers().church.pope} reconoce la unión y la bendice (+5 de prestigio para las dos casas).`;
+  return ca.religion === cb.religion
+    ? ` El ${authorityOf(ca).title} ${authorityOf(ca).leader} bendice la unión (+5 de prestigio para las dos casas).`
+    : ` Cada fe bendice a los suyos: ${authName(ca)} y ${authName(cb)} dan su visto bueno (+5 de prestigio para las dos casas).`;
 }
 
 function treatiesBetweenCount(id: number, kind: string): number {
   return diplomacyState().treaties.filter((t) => t.kind === kind && (t.a === id || t.b === id)).length;
 }
 
-/** El admin ajusta el favor o excomulga/perdona. */
-export function masterChurch(p: { country?: unknown; delta?: unknown; excommunicate?: unknown; pope?: unknown }) {
+/** El admin ajusta el favor, el anatema, la autoridad de una fe o la tolerancia entre dos. */
+export function masterChurch(p: { country?: unknown; delta?: unknown; excommunicate?: unknown; religion?: unknown; faith?: unknown; title?: unknown; leader?: unknown; seat?: unknown; tolerance?: unknown; other?: unknown }) {
+  ensureFaiths();
   const ch = powers().church;
-  if (typeof p.pope === 'string' && p.pope.trim()) ch.pope = p.pope.trim().slice(0, 40);
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 60) : null);
+  if (typeof p.religion === 'string' && ch.faiths[p.religion]) {
+    const f = ch.faiths[p.religion];
+    if (str(p.faith)) f.faith = str(p.faith)!;
+    if (str(p.title)) f.title = str(p.title)!;
+    if (str(p.leader)) f.leader = str(p.leader)!;
+    if (typeof p.seat === 'number') {
+      const pr = worldState().provinces.get(p.seat);
+      if (pr) {
+        f.seat = pr.id;
+        f.seatName = pr.city || pr.name;
+      }
+    }
+    if (typeof p.other === 'string' && ch.faiths[p.other] && typeof p.tolerance === 'number' && Number.isFinite(p.tolerance)) {
+      ch.relations[faithKey(p.religion, p.other)] = Math.max(-100, Math.min(100, Math.round(p.tolerance)));
+    }
+  }
   const c = typeof p.country === 'number' ? worldState().countries.get(p.country) : undefined;
   if (c) {
     if (typeof p.delta === 'number' && Number.isFinite(p.delta)) ch.favor[c.id] = Math.max(-100, Math.min(100, favor(c.id) + p.delta));
@@ -245,20 +358,21 @@ function excommunicate(c: Country) {
   ch.excommunicated.push(c.id);
   grant(c.id, 'excommunicated');
   addReputation(c.id, -10);
-  for (const o of kings()) if (o.id !== c.id && o.religion === churchFaith()) masterRelation(c.id, o.id, -10);
+  for (const o of kings()) if (o.id !== c.id && o.religion === c.religion) masterRelation(c.id, o.id, -10);
 }
 
-/** Lo que hace la Iglesia al acabar el año. */
+/** Lo que hacen las fes al acabar el año. */
 export function resolveChurch(rand: () => number): News[] {
+  ensureFaiths(rand);
   const st = worldState();
   const ch = powers().church;
   const y = year();
   const out: News[] = [];
-  const faith = churchFaith();
-  // Diezmos y cruzadas sin respuesta: desaire.
+  // Diezmos y guerras santas sin respuesta: desaire.
   for (const dm of ch.demands) {
     addFavor(dm.country, -15);
-    out.push({ title: `${cname(dm.country)} ignora a Roma`, lines: [`${ch.name} pidió ${dm.gold} de oro ${dm.kind === 'diezmo' ? 'de diezmo' : 'para la cruzada'} y no recibió respuesta. El Papa toma nota.`], countries: [dm.country] });
+    const c = st.countries.get(dm.country);
+    if (c) out.push({ title: `${c.name} ignora a ${authorityOf(c).faith}`, lines: [`El ${authName(c)} pidió ${dm.gold} de oro ${dm.kind === 'diezmo' ? 'de diezmo' : 'para la guerra santa'} y no recibió respuesta. En ${authorityOf(c).seatName} toman nota.`], countries: [dm.country] });
   }
   ch.demands = [];
   // Denuncias: pesan según el favor de quien denuncia.
@@ -266,45 +380,53 @@ export function resolveChurch(rand: () => number): News[] {
     const hit = favor(dn.from) >= 30 ? -15 : favor(dn.from) >= 0 ? -6 : 0;
     addFavor(dn.to, hit);
     if (hit < 0) addFavor(dn.from, -2);
-    out.push({ title: `Denuncia ante ${ch.name}`, lines: [`${cname(dn.from)} ha acusado a ${cname(dn.to)} ante el Papa. ${hit <= -15 ? 'En Roma le creen.' : hit < 0 ? 'Algunos cardenales le escuchan.' : 'Nadie le hace caso: su propia fama le precede.'}`], countries: [dn.from, dn.to] });
+    const c = st.countries.get(dn.from);
+    out.push({ title: `Denuncia ante ${c ? authorityOf(c).faith : 'la fe'}`, lines: [`${cname(dn.from)} ha acusado a ${cname(dn.to)} ante el ${c ? authName(c) : 'sumo sacerdote'}. ${hit <= -15 ? 'En la sede le creen.' : hit < 0 ? 'Algunos sacerdotes le escuchan.' : 'Nadie le hace caso: su propia fama le precede.'}`], countries: [dn.from, dn.to] });
   }
   ch.denunciations = [];
+  const t = powers().threat;
   for (const c of kings()) {
-    // Con el tiempo, el favor vuelve poco a poco al centro.
+    const a = authorityOf(c);
     const f = favor(c.id);
     if (Math.abs(f) > 2) addFavor(c.id, f > 0 ? -2 : 2);
     const own = [...st.provinces.values()].filter((p) => p.countryId === c.id);
     if (isExcommunicated(c.id)) {
       if (favor(c.id) > FAVOR_LIFT) {
         ch.excommunicated = ch.excommunicated.filter((x) => x !== c.id);
-        out.push({ title: `Se levanta la excomunión de ${c.name}`, lines: [`Tras mucha penitencia, ${ch.name} acoge de nuevo a ${kingName(c)}.`], countries: [c.id] });
+        out.push({ title: `Se levanta el anatema de ${c.name}`, lines: [`Tras mucha penitencia, ${a.faith} acoge de nuevo a ${kingName(c)}.`], countries: [c.id] });
       } else {
-        for (const p of own) if (p.religion === faith) p.happiness = Math.max(0, p.happiness - 4);
+        for (const p of own) if (p.religion === c.religion) p.happiness = Math.max(0, p.happiness - 4);
       }
     } else if (favor(c.id) <= FAVOR_EXCOMMUNICATE) {
       excommunicate(c);
-      out.push({ title: `¡${kingName(c)}, excomulgado!`, lines: [`El Papa ${ch.pope} ha excomulgado a ${kingName(c)} y a todo ${c.name}. Las campanas callan y los fieles murmuran.`], countries: [c.id] });
+      out.push({ title: `¡Anatema sobre ${kingName(c)}!`, lines: [`Desde ${a.seatName}, el ${a.title} ${a.leader} declara anatema a ${kingName(c)} y a todo ${c.name}. Los templos callan y los fieles murmuran.`], countries: [c.id] });
     } else if (favor(c.id) >= FAVOR_BLESS && (ch.blessed[c.id] ?? -99) <= y - 3) {
       ch.blessed[c.id] = y;
       for (const p of own) p.happiness = Math.min(100, p.happiness + 5);
       courtOf(c).prestige += 5;
       deed(c, 'piety', 2);
       grant(c.id, 'blessed');
-      out.push({ title: `El Papa bendice a ${c.name}`, lines: [`${ch.name} concede su bendición solemne a ${kingName(c)}. Hay procesiones y el pueblo se siente protegido.`], countries: [c.id] });
+      out.push({ title: `${a.faith[0].toUpperCase() + a.faith.slice(1)} bendice a ${c.name}`, lines: [`El ${a.title} ${a.leader} concede su bendición solemne a ${kingName(c)}. Hay procesiones y el pueblo se siente protegido.`], countries: [c.id] });
     }
-    // Peticiones nuevas: diezmo (o cruzada si hay amenaza).
+    // Peticiones nuevas: diezmo, o guerra santa contra una fe enemiga o contra la amenaza.
     if (rand() < 0.25 && c.treasury >= 150) {
-      const crusade = powers().threat.active && !powers().threat.defeated && rand() < 0.5;
-      const gold = Math.max(50, Math.round((c.treasury * (crusade ? 0.12 : 0.08)) / 10) * 10);
-      ch.demands.push({ id: powers().nextId++, country: c.id, kind: crusade ? 'cruzada' : 'diezmo', gold, year: y + 1 });
-      pushAlerts([{ countries: [c.id], type: 'anio', title: `⛪ Roma os pide ${gold} de oro`, text: `${ch.name} pide ${crusade ? 'oro para la cruzada' : 'el diezmo'}. Respondedle este año en el Salón del trono (⛪ Iglesia): pagar sube su favor y callar o negarse lo baja.` }]);
+      const enemies = Object.keys(ch.faiths).filter((r) => r !== c.religion && tolerance(c.religion, r) <= -50);
+      const vsThreat = t.active && !t.defeated && rand() < 0.5;
+      const holy = vsThreat || (enemies.length > 0 && rand() < 0.3);
+      const against = vsThreat ? 'amenaza' : holy ? pickR(enemies, rand) : undefined;
+      const gold = Math.max(50, Math.round((c.treasury * (holy ? 0.12 : 0.08)) / 10) * 10);
+      ch.demands.push({ id: powers().nextId++, country: c.id, kind: holy ? 'guerraSanta' : 'diezmo', gold, year: y + 1, ...(against ? { against } : {}) });
+      const vs = against === 'amenaza' ? (t.faith ? `los de ${t.faith}` : t.name) : against ? `los fieles de ${ch.faiths[against]?.faith ?? religionName(against)}` : '';
+      pushAlerts([{ countries: [c.id], type: 'anio', title: `🕯 ${a.faith[0].toUpperCase() + a.faith.slice(1)} os pide ${gold} de oro`, text: `El ${a.title} ${a.leader} pide ${holy ? `oro para la guerra santa contra ${vs}` : 'el diezmo'}. Respondedle este año en el Salón del trono (🕯 Fe): pagar sube su favor y callar o negarse lo baja.` }]);
     }
   }
-  // De vez en cuando muere el Papa.
-  if (rand() < 0.06) {
-    const old = ch.pope;
-    ch.pope = newPope(rand);
-    out.push({ title: 'Habemus papam', lines: [`Ha muerto el Papa ${old}. Tras un largo cónclave, el humo blanco anuncia a ${ch.pope}.`], countries: [] });
+  // De vez en cuando muere el líder de una fe.
+  for (const f of Object.values(ch.faiths)) {
+    if (rand() < 0.05) {
+      const old = f.leader;
+      f.leader = newLeader(f.religion, rand);
+      out.push({ title: `Nuevo ${f.title}`, lines: [`Ha muerto ${old}, ${f.title} de ${f.faith}. En ${f.seatName} eligen a ${f.leader}.`], countries: [] });
+    }
   }
   return out;
 }
@@ -370,14 +492,16 @@ function ensureThreatCountry(createCountry: () => number): Country {
 }
 
 /** El admin despierta (o duerme) la amenaza. */
-export function masterThreat(p: { active?: unknown; preset?: unknown; side?: unknown; arrival?: unknown; name?: unknown; leader?: unknown }) {
+export function masterThreat(p: { active?: unknown; preset?: unknown; side?: unknown; arrival?: unknown; name?: unknown; leader?: unknown; faith?: unknown }) {
   const t = powers().threat;
   if (typeof p.preset === 'number' && THREAT_PRESETS[p.preset]) {
     t.name = THREAT_PRESETS[p.preset].name;
     t.leader = THREAT_PRESETS[p.preset].leader;
+    t.faith = THREAT_PRESETS[p.preset].faith;
   }
   if (typeof p.name === 'string' && p.name.trim()) t.name = p.name.trim().slice(0, 50);
   if (typeof p.leader === 'string' && p.leader.trim()) t.leader = p.leader.trim().slice(0, 50);
+  if (typeof p.faith === 'string' && p.faith.trim()) t.faith = p.faith.trim().slice(0, 60);
   if (typeof p.side === 'string' && (THREAT_SIDES as readonly string[]).includes(p.side)) t.side = p.side as ThreatSide;
   if (typeof p.arrival === 'number' && Number.isInteger(p.arrival)) t.arrival = Math.max(year() + 1, p.arrival);
   if (typeof p.active === 'boolean') {
@@ -447,7 +571,7 @@ export function planThreat(rand: () => number, createCountry: () => number, newG
       const n = Math.round(t.wave);
       const units = { ...emptyUnits(), infantry: Math.round(n * 0.45 / 100) * 100, cavalry: Math.round(n * 0.35 / 100) * 100, levies: Math.round(n * 0.2 / 100) * 100 };
       armies.push({ id: st.data.nextArmyId!++, countryId: c.id, province: where, name: `${['Vanguardia', 'Hueste', 'Ala', 'Tumen'][mine.length % 4]} de ${t.leader.split(' ')[0]}`, general: newGeneral(rand), units, morale: 80 });
-      news.push({ title: y === t.arrival ? `¡Llega ${t.name}!` : `${t.name} recibe refuerzos`, lines: [y === t.arrival ? `${t.leader} cruza la frontera del ${t.side} con unos ${n.toLocaleString('es-ES')} hombres y acampa en ${prov.name}. Ningún rey puede mirar hacia otro lado.` : `Una nueva oleada de ${n.toLocaleString('es-ES')} hombres se une a ${t.name} en ${prov.name}.`], countries: [] });
+      news.push({ title: y === t.arrival ? `¡Llega ${t.name}!` : `${t.name} recibe refuerzos`, lines: [y === t.arrival ? `${t.leader} cruza la frontera del ${t.side} con unos ${n.toLocaleString('es-ES')} hombres y acampa en ${prov.name}.${t.faith ? ` Sus estandartes llevan los signos de ${t.faith}.` : ''} Ningún rey puede mirar hacia otro lado.` : `Una nueva oleada de ${n.toLocaleString('es-ES')} hombres se une a ${t.name} en ${prov.name}.`], countries: [] });
       t.wave = Math.round(t.wave * 1.25);
     }
   }
@@ -790,11 +914,11 @@ export function powersView(user: PublicUser): PowersView {
   };
 }
 
-/** Para el admin: la Iglesia y la amenaza enteras. */
+/** Para el admin: las fes y la amenaza enteras. */
 export function masterPowers() {
   const p = powers();
   return {
-    church: { ...p.church, faith: churchFaith(), rows: kings().map((c) => ({ id: c.id, name: c.name, favor: Math.round(favor(c.id)), excommunicated: isExcommunicated(c.id), reputation: reputation(c.id) })) },
+    church: { faiths: (ensureFaiths(), Object.values(p.church.faiths)), relations: p.church.relations, rows: kings().map((c) => ({ id: c.id, name: c.name, religion: c.religion, favor: Math.round(favor(c.id)), excommunicated: isExcommunicated(c.id), reputation: reputation(c.id) })) },
     threat: p.threat,
     presets: THREAT_PRESETS,
     coalitions: p.coalitions,

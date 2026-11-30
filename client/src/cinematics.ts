@@ -111,7 +111,7 @@ function drawIllustration(cv: HTMLCanvasElement, defId: string) {
     : ['peste', 'invierno'].includes(defId) ? 'calavera'
     : ['bandidos', 'motin', 'nobles', 'concilio'].includes(defId) ? 'espadas'
     : ['mercaderes', 'plata', 'moneda'].includes(defId) ? 'monedas'
-    : ['catedral', 'hereje', 'paz_dios', 'cruzada'].includes(defId) ? 'iglesia'
+    : ['catedral', 'hereje', 'paz_dios', 'cruzada', 'misioneros'].includes(defId) ? 'iglesia'
     : ['murallas'].includes(defId) ? 'torre'
     : ['cometa'].includes(defId) ? 'cometa'
     : 'corona';

@@ -1,14 +1,15 @@
 // El Salón del trono: la corte del rey en pixel art animado (retrato, banderas,
 // consejeros de pie, cortesanos y peticionarios) que cambia con el reino
 // (fiesta, luto, guerra, pobreza, riqueza, excomunión, amenaza). Desde aquí se
-// escucha al consejo y se llevan los motivos, la Iglesia, las alianzas y los logros.
+// escucha al consejo y se llevan los motivos, la fe, las alianzas y los logros.
 import {
   ACHIEVEMENTS,
-  COUNCIL_ROLES,
+  councilRoleName,
   OBJECTIVE_KINDS,
   PALACE_STYLES,
   relationKey,
   reputationLabel,
+  toleranceLabel,
   rewardText,
   type Coalition,
   type Counsel,
@@ -38,7 +39,7 @@ const MOOD_TEXT: Record<Mood, string> = {
   guerra: 'Hay guerra: soldados en las puertas y mapas sobre la mesa.',
   pobreza: 'Las arcas están vacías: peticionarios y mendigos esperan audiencia.',
   riqueza: 'El tesoro rebosa: cofres de oro junto al trono y cortesanos que adulan.',
-  excomunion: 'Roma os ha excomulgado: la capilla está cerrada y la corte, en penumbra.',
+  excomunion: 'Vuestra fe os ha declarado anatema: la capilla está cerrada y la corte, en penumbra.',
   amenaza: 'Arden hogueras en el horizonte: la amenaza exterior está cerca.',
   calma: 'Un año tranquilo en la corte: audiencias, chismes y algún peticionario.',
 };
@@ -229,7 +230,7 @@ export async function openThrone(socket: GameSocket, world: WorldModel, countryI
         <div class="le-actions th-go"><button class="th-action">✍ Acción del año</button><button class="th-dec">⚖ Sucesos</button><button class="th-sheet">📜 Ficha del reino</button><button class="th-diplo">✉ Diplomacia</button></div>
       </div>
       <div class="th-side">
-        <div class="ns-tabs"><button data-tab="consejo" class="on">🗣 Consejo</button><button data-tab="motivos">🎯 Motivos</button><button data-tab="iglesia">⛪ Iglesia</button><button data-tab="alianzas">🤝 Alianzas</button><button data-tab="logros">🏆 Logros</button></div>
+        <div class="ns-tabs"><button data-tab="consejo" class="on">🗣 Consejo</button><button data-tab="motivos">🎯 Motivos</button><button data-tab="iglesia">🕯 Fe</button><button data-tab="alianzas">🤝 Alianzas</button><button data-tab="logros">🏆 Logros</button></div>
         <div class="th-body"><p class="hint">Cargando…</p></div>
       </div>
     </div></div>`;
@@ -303,7 +304,7 @@ export async function openThrone(socket: GameSocket, world: WorldModel, countryI
     btn.style.top = `${(92 / H) * 100}%`;
     btn.style.width = `${(16 / W) * 100}%`;
     btn.style.height = `${(40 / H) * 100}%`;
-    btn.title = `${COUNCIL_ROLES.find((r) => r.id === x.role)?.name}: ${x.name}`;
+    btn.title = `${councilRoleName(x.role, c.religion)}: ${x.name}`;
     btn.addEventListener('click', () => openCouncillor(socket, world, c, x, () => {}));
     hot.append(btn);
   }
@@ -375,18 +376,22 @@ export async function openThrone(socket: GameSocket, world: WorldModel, countryI
   };
   const tabIglesia = () => {
     const ch = pw?.church;
-    if (!ch) return '<p class="hint">La Iglesia no os conoce.</p>';
-    const wars = kingsList().filter((o) => (world.diplomacy.relations[relationKey(countryId, o.id)] ?? 0) <= -100);
+    if (!ch) return '<p class="hint">Vuestra fe aún no os conoce.</p>';
+    const au = ch.authority;
+    const faithful = kingsList().filter((o) => o.religion === c.religion);
+    const wars = faithful.filter((o) => (world.diplomacy.relations[relationKey(countryId, o.id)] ?? 0) <= -100);
     const pct = (ch.favor + 100) / 2;
-    return `<p>${esc(ch.name[0].toUpperCase() + ch.name.slice(1))}, bajo el Papa <b>${esc(ch.pope)}</b>. ${helpButton('iglesia')}</p>
+    const vs = (d: (typeof ch.demands)[number]) => (d.against === 'amenaza' ? ` contra ${esc(pw?.threat?.name ?? 'la amenaza')}` : d.against ? ` contra los fieles de ${esc(ch.others.find((o) => o.religion === d.against)?.faith ?? 'otra fe')}` : '');
+    return `<p>Vuestra fe es <b>${esc(au.faith)}</b>, guiada por el <b>${esc(au.title)} ${esc(au.leader)}</b> desde su sede sagrada de <b>${esc(au.seatName)}</b>. ${helpButton('iglesia')}</p>
       <div class="th-favor"><i style="width:${pct}%;background:${ch.favor >= 15 ? '#5d8a3a' : ch.favor > -15 ? '#c9921e' : '#b3402e'}"></i></div>
-      <p>Favor: <b>${ch.favor}</b> · <b>${esc(ch.standing)}</b>${ch.blessedThisYear ? ' · ✝ os bendijo el año pasado' : ''}</p>
-      ${ch.demands.map((d) => `<div class="th-demand">Roma pide <b>${d.gold} de oro</b> ${d.kind === 'diezmo' ? 'de diezmo' : 'para la cruzada'}. <button data-pay="${d.id}">Pagar</button> <button data-deny="${d.id}" class="danger">Negarse</button></div>`).join('')}
-      <div class="hud-label">Denunciar a otro rey ante el Papa (150 de oro)</div>
-      <div class="le-actions"><select class="th-den">${kingsList().map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select><button class="th-den-go">Denunciar</button></div>
-      <div class="hud-label">Pedir la mediación del Papa para firmar la paz (100 de oro)</div>
-      ${wars.length ? `<div class="le-actions"><select class="th-med">${wars.map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select><button class="th-med-go">Pedir mediación</button></div>` : '<p class="hint">No estáis en guerra con nadie.</p>'}
-      ${ch.excommunicatedRealms.length ? `<p class="hint">Excomulgados: ${ch.excommunicatedRealms.map((id) => esc(cname(id))).join(', ')}.</p>` : ''}
+      <p>Favor: <b>${ch.favor}</b> · <b>${esc(ch.standing)}</b>${ch.blessedThisYear ? ' · ✨ os bendijo el año pasado' : ''}</p>
+      ${ch.demands.map((d) => `<div class="th-demand">El ${esc(au.title)} pide <b>${d.gold} de oro</b> ${d.kind === 'diezmo' ? 'de diezmo' : `para la guerra santa${vs(d)}`}. <button data-pay="${d.id}">Pagar</button> <button data-deny="${d.id}" class="danger">Negarse</button></div>`).join('')}
+      <div class="hud-label">Denunciar a un rey de vuestra fe ante el ${esc(au.title)} (150 de oro)</div>
+      ${faithful.length ? `<div class="le-actions"><select class="th-den">${faithful.map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select><button class="th-den-go">Denunciar</button></div>` : '<p class="hint">Ningún otro rey comparte vuestra fe.</p>'}
+      <div class="hud-label">Pedir al ${esc(au.title)} que medie la paz con un rey de vuestra fe (100 de oro)</div>
+      ${wars.length ? `<div class="le-actions"><select class="th-med">${wars.map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select><button class="th-med-go">Pedir mediación</button></div>` : '<p class="hint">No estáis en guerra con ningún rey de vuestra fe.</p>'}
+      ${ch.excommunicatedRealms.length ? `<p class="hint">En anatema: ${ch.excommunicatedRealms.map((id) => esc(cname(id))).join(', ')}.</p>` : ''}
+      ${ch.others.length ? `<div class="hud-label">Las otras fes</div>${ch.others.map((o) => `<p>${esc(o.faith)} <small>(${esc(o.title)} ${esc(o.leader)}, en ${esc(o.seatName)})</small> · <b>${esc(toleranceLabel(o.tolerance))}</b></p>`).join('')}` : ''}
       <p class="th-msg hint"></p>`;
   };
   const tabAlianzas = () => {
@@ -418,11 +423,11 @@ export async function openThrone(socket: GameSocket, world: WorldModel, countryI
     box.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === t));
     body.innerHTML = t === 'consejo' ? tabConsejo() : t === 'motivos' ? tabMotivos() : t === 'iglesia' ? tabIglesia() : t === 'alianzas' ? tabAlianzas() : tabLogros();
     const on = (sel: string, fn: (el: HTMLElement) => void) => body.querySelectorAll<HTMLElement>(sel).forEach((el) => el.addEventListener('click', () => fn(el)));
-    on('[data-pay]', (el) => void act('church:answer', { id: Number(el.dataset.pay), pay: true }, 'Pagado. Roma lo agradece.'));
-    on('[data-deny]', (el) => void act('church:answer', { id: Number(el.dataset.deny), pay: false }, 'Os habéis negado. Roma toma nota.'));
-    on('.th-den-go', () => void act('church:denounce', { target: Number(body.querySelector<HTMLSelectElement>('.th-den')!.value) }, 'La denuncia viaja a Roma; se sabrá al acabar el año.'));
-    on('.th-med-go', () => void act('church:mediate', { target: Number(body.querySelector<HTMLSelectElement>('.th-med')!.value) }, 'El Papa propone la paz en vuestro nombre.'));
-    on('[data-acudir]', (el) => void act('call:answer', { id: Number(el.dataset.acudir), accept: true }, 'Acudís a la llamada: la cristiandad lo verá.'));
+    on('[data-pay]', (el) => void act('church:answer', { id: Number(el.dataset.pay), pay: true }, 'Pagado. Vuestra fe lo agradece.'));
+    on('[data-deny]', (el) => void act('church:answer', { id: Number(el.dataset.deny), pay: false }, 'Os habéis negado. En la sede sagrada toman nota.'));
+    on('.th-den-go', () => void act('church:denounce', { target: Number(body.querySelector<HTMLSelectElement>('.th-den')!.value) }, 'La denuncia viaja a la sede sagrada; se sabrá al acabar el año.'));
+    on('.th-med-go', () => void act('church:mediate', { target: Number(body.querySelector<HTMLSelectElement>('.th-med')!.value) }, 'Vuestra fe propone la paz en vuestro nombre.'));
+    on('[data-acudir]', (el) => void act('call:answer', { id: Number(el.dataset.acudir), accept: true }, 'Acudís a la llamada: todas las cortes lo verán.'));
     on('[data-negar]', (el) => void act('call:answer', { id: Number(el.dataset.negar), accept: false }, 'Os habéis negado. Habrá consecuencias.'));
     on('[data-join]', (el) => void act('coalition:answer', { id: Number(el.dataset.join), accept: true }, 'Os habéis unido a la coalición.'));
     on('[data-nojoin]', (el) => void act('coalition:answer', { id: Number(el.dataset.nojoin), accept: false }, 'Invitación rechazada.'));

@@ -39,7 +39,7 @@ export function sceneOf(a: Article): Scene {
   if (has('cosecha', 'granero', 'abundante', 'próspero', 'prospero')) return 'harvest';
   if (has('festival', 'fiesta', 'banquete', 'torneo', 'feria')) return 'festival';
   if (has('cometa', 'eclipse', 'estrella', 'astrólog')) return 'comet';
-  if (has('predicador', 'obispo', 'iglesia', 'cruzada', 'catedral', 'hereje', 'papa', 'fe ')) return 'church';
+  if (has('predicador', 'obispo', 'iglesia', 'cruzada', 'catedral', 'hereje', 'templo', 'anatema', 'sacerdote', 'guerra santa', 'fe ')) return 'church';
   if (has('pacto', 'alianza', 'firman', 'tratado', 'paz')) return has('paz', 'calma') ? 'peace' : 'pact';
   if (has('rey', 'reina', 'corona', 'corte', 'trono')) return 'crown';
   if (a.kind === 'decree') return 'decree';

@@ -11,7 +11,7 @@ export const KITS = {
   militar: { name: 'Tradición guerrera', desc: 'Guardia Real, cuartel en la capital y un arma legendaria.' },
   naval: { name: 'Potencia naval', desc: 'Una armada con galeones y galeras, puerto y un portulano.' },
   mercantil: { name: 'Casa de comercio', desc: 'Mercados en sus mejores ciudades, joyas y más oro.' },
-  devoto: { name: 'Reino devoto', desc: 'Iglesias en sus provincias y una reliquia sagrada.' },
+  devoto: { name: 'Reino devoto', desc: 'Templos en sus provincias y una reliquia sagrada.' },
   fortificado: { name: 'Reino fortificado', desc: 'Fortalezas en la capital y la frontera, y una reliquia.' },
 } as const;
 export type KitId = keyof typeof KITS;

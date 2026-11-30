@@ -69,7 +69,7 @@ export function happinessTarget(p: Province, country: Country | undefined): { ta
   }
   if (p.buildings.market) factors.push({ label: 'Mercado', value: RULES.marketBonus * p.buildings.market });
   if (p.buildings.walls) factors.push({ label: 'Fortaleza', value: RULES.wallsBonus });
-  if (p.buildings.church) factors.push({ label: 'Iglesia', value: RULES.churchBonus });
+  if (p.buildings.church) factors.push({ label: 'Templo', value: RULES.churchBonus });
   const target = Math.max(0, Math.min(100, factors.reduce((s, f) => s + f.value, 0)));
   return { target, factors };
 }

@@ -62,7 +62,7 @@ export async function openNationSheet(socket: GameSocket, countryId: number, isA
       <p class="ns-note">${esc(s.production.use)}</p>
       ${row('Estabilidad social', `${s.stability.value} %`)}
       <p class="ns-note">${esc(s.stability.note)}</p>` : '<p class="hint">El tesoro, los ejércitos y la estabilidad de este reino son secretos de su corte. Lo que sabes de él está en su historia y en los informes de tus espías.</p>'}
-      ${s.church ? row('Iglesia', `${s.church.excommunicated ? '🔥 excomulgado' : esc(s.church.standing)}${s.church.favor !== null ? ` (favor ${s.church.favor})` : ''}`) : ''}
+      ${s.church ? row('Fe', `${esc(s.church.faith)}, guiada por el ${esc(s.church.leader)} desde ${esc(s.church.seatName)} · ${s.church.excommunicated ? '🔥 en anatema' : esc(s.church.standing)}${s.church.favor !== null ? ` (favor ${s.church.favor})` : ''}`) : ''}
       ${s.reputation !== undefined ? row('Reputación', `${s.reputation}/100 · ${esc(reputationLabel(s.reputation))}`) : ''}
       ${s.achievements?.length ? row('Logros', s.achievements.map((a) => `<span class="ns-ach" title="Año ${a.year}">${a.icon} ${esc(a.name)}</span>`).join(' ')) : ''}
       ${s.motives?.length ? `${row('🎯 Motivos secretos', '<small class="hint">(solo los ve su rey)</small>')}<ul class="ns-list">${s.motives.map((o) => `<li><b>${esc(OBJECTIVE_KINDS[o.kind].name)}:</b> ${esc(o.goal)} <small>(plazo ${o.deadline})</small></li>`).join('')}</ul>` : ''}

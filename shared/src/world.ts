@@ -137,7 +137,7 @@ export type BuildingId = (typeof BUILDINGS)[number];
 export const BUILDING_NAMES: Record<BuildingId, string> = {
   market: 'Mercado',
   barracks: 'Cuartel',
-  church: 'Iglesia',
+  church: 'Templo',
   walls: 'Fortaleza',
   port: 'Puerto',
 };

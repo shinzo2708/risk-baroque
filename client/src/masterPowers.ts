@@ -1,7 +1,7 @@
-// Mesa del Máster → ⛪ Poderes y motivos (admin): la Iglesia (favor,
-// excomuniones, Papa), la amenaza exterior (despertarla, nombre, lado y año),
+// Mesa del Máster → ⛪ Poderes y motivos (admin): las fes (una autoridad por
+// religión: nombre, líder, título, sede, tolerancias; favor y anatema), la amenaza exterior (despertarla, nombre, lado y año),
 // coaliciones y llamadas a las armas, y los motivos secretos de todos.
-import { OBJECTIVE_KINDS, rewardText, THREAT_SIDES, type Coalition, type CallToArms, type Objective, type ThreatState } from '@risk/shared';
+import { faithKey, OBJECTIVE_KINDS, RELIGIONS, toleranceLabel, type FaithAuthority, rewardText, THREAT_SIDES, type Coalition, type CallToArms, type Objective, type ThreatState } from '@risk/shared';
 import { request, type GameSocket } from './net';
 import type { WorldModel } from './world';
 import { helpButton } from './wiki';
@@ -9,7 +9,7 @@ import { helpButton } from './wiki';
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 interface MasterPowers {
-  church: { name: string; pope: string; faith: string; rows: { id: number; name: string; favor: number; excommunicated: boolean; reputation: number }[] };
+  church: { faiths: FaithAuthority[]; relations: Record<string, number>; rows: { id: number; name: string; religion: string; favor: number; excommunicated: boolean; reputation: number }[] };
   threat: ThreatState;
   presets: { name: string; leader: string; color: string }[];
   coalitions: Coalition[];
@@ -24,6 +24,7 @@ export async function openMasterPowers(socket: GameSocket, world: WorldModel) {
   const box = overlay.querySelector<HTMLElement>('.modal-box')!;
   const close = () => overlay.remove();
   overlay.addEventListener('click', (e) => e.target === overlay && close());
+  const rel = (id: string) => RELIGIONS.find((r) => r.id === id)?.name ?? id;
   const cname = (id: number | null) => (id !== null ? world.countries.get(id)?.name ?? '¿?' : '—');
   let tab = 'iglesia';
   let realm = '';
@@ -44,15 +45,19 @@ export async function openMasterPowers(socket: GameSocket, world: WorldModel) {
     const kings = [...world.countries.values()].filter((c) => c.ownerId && !c.npc);
     box.innerHTML = `
       <div class="re-head"><div class="hud-title">⛪ PODERES Y MOTIVOS</div>${helpButton('mesa')}<button class="close" aria-label="Cerrar">✕</button></div>
-      <div class="ns-tabs">${[['iglesia', '⛪ Iglesia'], ['amenaza', '🔥 Amenaza'], ['coaliciones', '🤝 Coaliciones'], ['motivos', '🎯 Motivos']].map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="ns-tabs">${[['iglesia', '🕯 Fes'], ['amenaza', '🔥 Amenaza'], ['coaliciones', '🤝 Coaliciones'], ['motivos', '🎯 Motivos']].map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <p class="mp-msg hint">${esc(msg)}</p>
       <div class="mp-body" ${tab === 'iglesia' ? '' : 'hidden'}>
-        <div class="le-actions"><label>Papa <input class="mp-pope" value="${esc(p.church.pope)}" maxlength="40"></label><button class="mp-pope-go">Cambiar</button><span class="hint">Fe de Roma: ${esc(p.church.faith)}</span></div>
-        <table class="mp-table"><tr><th>Reino</th><th>Favor</th><th>Reputación</th><th></th></tr>
-        ${p.church.rows.map((r) => `<tr><td>${esc(r.name)}${r.excommunicated ? ' 🔥' : ''}</td><td>${r.favor}</td><td>${r.reputation}</td><td>
+        <p class="hint">Una autoridad por cada religión del mundo. Cada reino trata solo con la de su fe oficial.</p>
+        ${p.church.faiths.map((f) => `<div class="th-coal mp-faith" data-rel="${esc(f.religion)}"><b>${esc(rel(f.religion))}</b>
+          <div class="le-actions"><label>Institución <input class="mf-faith" value="${esc(f.faith)}" maxlength="60"></label><label>Título <input class="mf-title" value="${esc(f.title)}" maxlength="60"></label><label>Líder <input class="mf-leader" value="${esc(f.leader)}" maxlength="60"></label></div>
+          <div class="le-actions"><label>Sede <select class="mf-seat">${[...world.provinces.values()].filter((pr) => pr.religion === f.religion).sort((a, b) => b.population - a.population).map((pr) => `<option value="${pr.id}" ${pr.id === f.seat ? 'selected' : ''}>${esc(pr.city || pr.name)}</option>`).join('')}</select></label><button class="mf-save">Guardar</button></div>
+          <small>${p.church.faiths.filter((o) => o.religion !== f.religion).map((o) => `${esc(rel(o.religion))}: <input type="number" class="mf-tol" data-other="${esc(o.religion)}" min="-100" max="100" value="${p.church.relations[faithKey(f.religion, o.religion)] ?? 0}" style="width:56px"> (${esc(toleranceLabel(p.church.relations[faithKey(f.religion, o.religion)] ?? 0))})`).join(' · ')}</small></div>`).join('')}
+        <table class="mp-table"><tr><th>Reino</th><th>Fe</th><th>Favor</th><th>Reputación</th><th></th></tr>
+        ${p.church.rows.map((r) => `<tr><td>${esc(r.name)}${r.excommunicated ? ' 🔥' : ''}</td><td>${esc(rel(r.religion))}</td><td>${r.favor}</td><td>${r.reputation}</td><td>
           <button data-fav="${r.id}" data-d="-10">−10</button><button data-fav="${r.id}" data-d="10">+10</button>
-          ${r.excommunicated ? `<button data-exc="${r.id}" data-v="0">Perdonar</button>` : `<button data-exc="${r.id}" data-v="1" class="danger">Excomulgar</button>`}</td></tr>`).join('')}</table>
-        <p class="hint">Al pasar el año: bendición con favor ≥ 50 (cada 3 años como mucho), excomunión con ≤ −50 y perdón al superar −20. Los diezmos sin respuesta y las denuncias se aplican entonces.</p>
+          ${r.excommunicated ? `<button data-exc="${r.id}" data-v="0">Levantar anatema</button>` : `<button data-exc="${r.id}" data-v="1" class="danger">Anatema</button>`}</td></tr>`).join('')}</table>
+        <p class="hint">Al pasar el año: bendición con favor ≥ 50 (cada 3 años como mucho), anatema con ≤ −50 y perdón al superar −20. Los diezmos sin respuesta y las denuncias se aplican entonces.</p>
       </div>
       <div class="mp-body" ${tab === 'amenaza' ? '' : 'hidden'}>
         <p>${t.active ? (t.defeated ? '✓ Vencida.' : y >= t.arrival ? `🔥 <b>${esc(t.name)}</b> está en el mapa (desde ${t.arrival}). Próxima oleada: ${t.wave.toLocaleString('es-ES')} hombres.` : `⏳ Despierta: llega en ${t.arrival} por el ${t.side} (presagios el año antes).`) : 'Dormida: no aparece hasta que la despiertes.'}</p>
@@ -96,8 +101,16 @@ export async function openMasterPowers(socket: GameSocket, world: WorldModel) {
       }
     };
     box.querySelectorAll<HTMLElement>('[data-fav]').forEach((b) => b.addEventListener('click', () => void call('master:church', { country: Number(b.dataset.fav), delta: Number(b.dataset.d) }, 'Favor cambiado.')));
-    box.querySelectorAll<HTMLElement>('[data-exc]').forEach((b) => b.addEventListener('click', () => void call('master:church', { country: Number(b.dataset.exc), excommunicate: b.dataset.v === '1' }, b.dataset.v === '1' ? 'Excomulgado.' : 'Perdonado.')));
-    q('.mp-pope-go')?.addEventListener('click', () => void call('master:church', { pope: q<HTMLInputElement>('.mp-pope')!.value }, 'Nuevo Papa.'));
+    box.querySelectorAll<HTMLElement>('[data-exc]').forEach((b) => b.addEventListener('click', () => void call('master:church', { country: Number(b.dataset.exc), excommunicate: b.dataset.v === '1' }, b.dataset.v === '1' ? 'Anatema declarado.' : 'Anatema levantado.')));
+    box.querySelectorAll<HTMLElement>('.mp-faith').forEach((row) => {
+      const religion = row.dataset.rel!;
+      row.querySelector('.mf-save')?.addEventListener('click', async () => {
+        const v = (c: string) => row.querySelector<HTMLInputElement>(c)!.value;
+        await request(socket, 'master:church', { religion, faith: v('.mf-faith'), title: v('.mf-title'), leader: v('.mf-leader'), seat: Number(row.querySelector<HTMLSelectElement>('.mf-seat')?.value) || undefined }).catch(() => {});
+        for (const inp of row.querySelectorAll<HTMLInputElement>('.mf-tol')) await request(socket, 'master:church', { religion, other: inp.dataset.other!, tolerance: Number(inp.value) }).catch(() => {});
+        await render('Fe guardada.');
+      });
+    });
     const threatPayload = (active?: boolean) => ({
       ...(active !== undefined ? { active } : {}),
       side: q<HTMLSelectElement>('.mp-side')!.value,

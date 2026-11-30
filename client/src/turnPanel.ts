@@ -328,7 +328,7 @@ export class TurnPanel {
     const started = w.meta.started;
     const admin = this.admin;
     this.bar.innerHTML = `
-      ${mine !== null && started ? `<button class="tb-throne" title="Tu corte: el consejo, tus motivos secretos, la Iglesia, alianzas y logros">🏰 Salón</button>` : ''}
+      ${mine !== null && started ? `<button class="tb-throne" title="Tu corte: el consejo, tus motivos secretos, tu fe, alianzas y logros">🏰 Salón</button>` : ''}
       ${mine !== null && started ? `<button class="tb-action${glow('action')}" title="Cuenta en texto libre qué hace tu reino este año: leyes, impuestos, obras, intrigas… El Máster lo resuelve">✍ Acción del año${bubble(pend.action)}</button>` : ''}
       ${admin ? `<button class="tb-master" title="Resolver las acciones de los reyes">⚖ Mesa del Máster</button>
       <button class="tb-gm ${this.gmOn?.() ? 'on' : ''}" title="Verlo todo y tocar el mapa: ejércitos, dueños, sucesos y oro">👁 Ojo del Máster</button>` : ''}
@@ -338,7 +338,7 @@ export class TurnPanel {
       <button class="tb-gazette" title="El periódico de todos los reinos">📰 Gaceta${bubble(pend.gazette)}</button>
       ${mine !== null ? `<button class="tb-inv" title="Tu tesoro real: reliquias, joyas, mapas, cartas secretas y armas legendarias; y el mercader del año">🎒 Inventario</button>` : ''}
       <button class="tb-history" title="Cómo ha cambiado el mapa año a año">📜 Historia</button>
-      <button class="tb-guide" title="Guía del reino: cómo se juega, la Iglesia, la amenaza, los motivos…">📖 Guía</button>
+      <button class="tb-guide" title="Guía del reino: cómo se juega, las fes, la amenaza, los motivos…">📖 Guía</button>
       ${mine !== null && started ? `<button class="tb-dec${glow('decisions')}" title="Los sucesos del año que esperan tu decisión">⚖ Sucesos${bubble(nDec)}</button>
       <button class="tb-ready ${ready ? 'on' : ''}${glow('ready')}" title="Cuando todos los reyes estén listos, pasa el año">${ready ? 'Listo ✓' : 'Pasar el año ⏳'}</button>` : ''}`;
     this.bar.querySelector('.tb-gazette')!.addEventListener('click', () => openGazette(this.socket));

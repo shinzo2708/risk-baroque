@@ -1,4 +1,4 @@
-import { armySize, COUNCIL_ROLES, COURTIER_TRAITS, relationKey, RELIGIONS, type Councillor, type Counsel, type Country } from '@risk/shared';
+import { armySize, COUNCIL_ROLES, councilRoleName, COURTIER_TRAITS, relationKey, RELIGIONS, type Councillor, type Counsel, type Country } from '@risk/shared';
 import type { WorldModel } from './world';
 import { request, type GameSocket } from './net';
 import { drawAvatar } from './avatar';
@@ -85,12 +85,12 @@ export function councilBlock(socket: GameSocket, world: WorldModel, c: Country, 
   for (const x of court.council) {
     const b = document.createElement('button');
     b.className = 'councillor';
-    b.title = `${roleName(x.role)}: ${x.name} · lealtad ${x.loyalty}`;
+    b.title = `${councilRoleName(x.role, c.religion)}: ${x.name} · lealtad ${x.loyalty}`;
     const cv = document.createElement('canvas');
     cv.className = 'avatar';
     drawAvatar(cv, x.avatar, 'idle0', 1);
     const r = document.createElement('small');
-    r.textContent = roleName(x.role);
+    r.textContent = councilRoleName(x.role, c.religion);
     const bar = document.createElement('span');
     bar.className = 'bar';
     bar.innerHTML = `<i style="width:${x.loyalty}%;background:${x.loyalty < 25 ? '#b3402e' : x.loyalty < 50 ? '#c9921e' : '#5d8a3a'}"></i>`;
@@ -115,7 +115,7 @@ export function openCouncillor(socket: GameSocket, world: WorldModel, c: Country
   </div>`;
   document.body.append(overlay);
   drawAvatar(overlay.querySelector('canvas')!, x.avatar, 'idle0', 3);
-  overlay.querySelector('.ca-name')!.textContent = `${x.name}, ${roleName(x.role).toLowerCase()}`;
+  overlay.querySelector('.ca-name')!.textContent = `${x.name}, ${councilRoleName(x.role, c.religion).toLowerCase()}`;
   overlay.querySelector('.ca-meta')!.textContent = `${x.age} años · ${x.traits.map((t) => COURTIER_TRAITS.find((k) => k.id === t)?.name).join(', ')} · habilidad ${x.skill}/10 · lealtad ${x.loyalty}/100`;
   const lines = overlay.querySelector<HTMLElement>('.ca-lines')!;
   for (const l of advice(x, c, world)) {
