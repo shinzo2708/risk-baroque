@@ -163,7 +163,7 @@ export async function decisionsCinematic(socket: GameSocket, world: WorldModel, 
     world.events.filter((e) => {
       const def = EVENTS.find((d) => d.id === e.def);
       return def && ((def.scope === 'country' && e.countryId === countryId && !e.choice) || (def.scope === 'vote' && !e.votes[countryId]));
-    });
+    }).sort((x, y) => Number(!!y.major) - Number(!!x.major));
   const fill = (text: string, e: GameEvent) => {
     const c = e.countryId !== null ? world.countries.get(e.countryId) : undefined;
     const p = e.province !== null ? world.provinces.get(e.province)?.name ?? 'la provincia' : 'la provincia';
@@ -179,7 +179,7 @@ export async function decisionsCinematic(socket: GameSocket, world: WorldModel, 
       el.className = 'cine decision';
       el.innerHTML = `
         <div class="cine-parchment">
-          <div class="cine-small">${def.scope === 'vote' ? 'Los reyes votan' : 'Un asunto para su majestad'}</div>
+          <div class="cine-small">${def.scope === 'vote' ? 'Los reyes votan' : e.major ? '⚜ El gran asunto del año ⚜' : 'Un asunto menor para su majestad'}</div>
           <canvas class="cine-art" width="128" height="80"></canvas>
           <h2></h2>
           <p class="cine-text"></p>

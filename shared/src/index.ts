@@ -17,6 +17,7 @@ export * from './naval';
 export * from './court';
 export * from './lore';
 export * from './routes';
+export * from './marks';
 export * from './goods';
 export * from './weather';
 export * from './gm';
@@ -77,6 +78,8 @@ export interface ServerToClientEvents {
   'world:armies': (armies: Army[]) => void;
   'world:diplomacy': (d: DiplomacyState) => void;
   'world:naval': (n: NavalState) => void;
+  /** Escenas del mapa (banquetes, obras, migraciones…) que ve este jugador. */
+  'world:marks': (m: import('./marks').MapMark[]) => void;
   /** Niebla de guerra (provincias que ve este rey) y clima del año. */
   'world:visible': (v: { visible: number[] | null; weather: import('./weather').WeatherState | null }) => void;
   /** Mensaje nuevo en la plaza pública. */
@@ -178,6 +181,8 @@ export interface ClientToServerEvents {
   'master:annul': (p: { country: number; annulled: boolean }, ack: Ack) => void;
   /** Resolver de nuevo, automáticamente, todas las acciones que el Máster no ha retocado. */
   'master:autoAll': (ack: Ack<number>) => void;
+  /** Registro de sucesos resueltos (admin). */
+  'master:eventLog': (ack: Ack<import('./events').EventLogEntry[]>) => void;
   /** Estado de la IA local de la Mesa (Ollama): si está activa, si responde, modelo y tiempos. */
   /** Admin: encender la IA local (Ollama) desde la Mesa. */
   'master:aiStart': (ack: Ack<boolean>) => void;

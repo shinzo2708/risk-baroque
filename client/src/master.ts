@@ -1,4 +1,4 @@
-import { LAWS, type LawId, type MasterDraft, type MasterEffects, type MasterRow } from '@risk/shared';
+import { LAWS, SCENES, defaultYears, describeEffect, type EventLogEntry, type LawId, type SceneOrder, type MasterDraft, type MasterEffects, type MasterRow } from '@risk/shared';
 import { request, type GameSocket } from './net';
 import type { WorldModel } from './world';
 import { openLoreEditor, openNationSheet } from './nation';
@@ -65,6 +65,66 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
             : `🧠 IA local activa (${esc(ai.model)}) · ${ai.calls} consultas este año · ${ai.avgSeconds} s de media${ai.failed ? ` · ${ai.failed} fallidas` : ''}`;
   const aiBusy = () => ai?.phase === 'arrancando' || ai?.phase === 'cargando';
 
+  /** Filas del editor de escenas: escena, provincia, años y quitar. */
+  const sceneRows = (list: SceneOrder[], country: number) => {
+    const provs = [...world.provinces.values()].filter((p) => p.countryId === country).sort((a, b) => a.name.localeCompare(b.name));
+    return list
+      .map((o, i) => `<div class="ms-scene" data-i="${i}">
+        <select class="sc-kind">${SCENES.map((d) => `<option value="${d.id}" ${d.id === o.scene ? 'selected' : ''}>${d.icon} ${d.name}</option>`).join('')}</select>
+        <select class="sc-prov"><option value="">Capital / lo más lógico</option>${provs.map((p) => `<option value="${p.id}" ${p.id === o.province ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+        <label class="sc-years">años <input type="number" min="1" max="20" value="${o.years ?? defaultYears(o.scene) ?? ''}" placeholder="siempre"></label>
+        <button class="sc-del" title="Quitar">✕</button>
+      </div>`)
+      .join('') || '<p class="hint">Sin escenas.</p>';
+  };
+
+  /** Pestaña de registro: cada suceso resuelto, por año y reino, con filtros. */
+  let logYear = '';
+  let logRealm = '';
+  const openLog = async () => {
+    window.clearTimeout(timer);
+    box.innerHTML = '<p class="hint">Cargando el registro…</p>';
+    let list: EventLogEntry[];
+    try {
+      list = await request<EventLogEntry[]>(socket, 'master:eventLog');
+    } catch (err) {
+      box.innerHTML = `<p class="hint">${esc((err as Error).message)}</p>`;
+      return;
+    }
+    const years = [...new Set(list.map((x) => x.year))];
+    const realms = [...new Set(list.map((x) => x.countryName))].sort();
+    const when = (t?: number) => (t ? new Date(t).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+    const draw = () => {
+      const shown = list.filter((x) => (!logYear || String(x.year) === logYear) && (!logRealm || x.countryName === logRealm));
+      const byYear = new Map<number, EventLogEntry[]>();
+      for (const x of shown) byYear.set(x.year, [...(byYear.get(x.year) ?? []), x]);
+      box.innerHTML = `
+        <div class="re-head"><div class="hud-title">📜 REGISTRO DE SUCESOS</div><button class="close" aria-label="Cerrar">✕</button></div>
+        <div class="le-actions"><button class="lg-back">← Volver a la Mesa</button>
+          <label>Año <select class="lg-year"><option value="">Todos</option>${years.map((y) => `<option ${String(y) === logYear ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+          <label>Reino <select class="lg-realm"><option value="">Todos</option>${realms.map((r) => `<option ${r === logRealm ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+        </div>
+        <div class="lg-list">${[...byYear].map(([y, xs]) => `<h3 class="lg-y">Año ${y}</h3>${xs.map((x) => `
+          <div class="lg-ev${x.major ? ' major' : ''}">
+            <div class="lg-top"><b>${esc(x.countryName)}</b> · ${x.major ? '⚜ Gran asunto · ' : ''}${esc(x.title)}${x.provinceName ? ` <small>(${esc(x.provinceName)})</small>` : ''}</div>
+            <ul>${x.options.map((o) => `<li class="${o.id === x.choice ? 'on' : ''}">${o.id === x.choice ? '►' : '·'} ${esc(o.label)} <small>${esc(describeEffect(o.effect))}</small></li>`).join('')}</ul>
+            <div class="lg-who">${
+              x.scope === 'global' ? 'Suceso para todos: no se elige.'
+              : x.scope === 'vote' ? `Votación · ${x.votes && Object.keys(x.votes).length ? Object.entries(x.votes).map(([k, v]) => `${esc(k)}: ${esc(x.options.find((o) => o.id === v)?.label ?? v)}`).join(' · ') : 'nadie votó'}`
+              : x.auto ? '⚠ No eligió: la corte aplicó la primera opción.'
+              : x.chosenBy ? `Elegido por <b>${esc(x.chosenBy)}</b>${x.chosenAt ? ` el ${when(x.chosenAt)}` : ''}${x.via ? ` desde ${x.via === 'discord' ? 'Discord' : 'la web'}` : ''}.`
+              : 'Elegido por el rey.'
+            }</div>
+            <div class="lg-fx">Aplicado: <b>${esc(describeEffect(x.applied) || 'nada')}</b>${x.major ? ' (×1,5 por ser el gran asunto)' : ''}${x.reconstructed ? ' <small>· rehecho desde la Gaceta</small>' : ''}</div>
+          </div>`).join('')}`).join('') || '<p class="hint">Aún no hay sucesos resueltos con esos filtros.</p>'}</div>`;
+      box.querySelector('.close')!.addEventListener('click', close);
+      box.querySelector('.lg-back')!.addEventListener('click', () => void load());
+      box.querySelector<HTMLSelectElement>('.lg-year')!.addEventListener('change', (e) => { logYear = (e.target as HTMLSelectElement).value; draw(); });
+      box.querySelector<HTMLSelectElement>('.lg-realm')!.addEventListener('change', (e) => { logRealm = (e.target as HTMLSelectElement).value; draw(); });
+    };
+    draw();
+  };
+
   const render = () => {
     const r = rows.find((x) => x.country === sel);
     const others = [...world.countries.values()].filter((c) => c.id !== sel);
@@ -78,7 +138,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
         <div class="le-actions"><label>Canal público para la Gaceta (ID) <input class="ms-chan" maxlength="22" placeholder="123456789012345678" value=""></label><button class="ms-chan-save">Guardar canal</button><button class="ms-bot-test">Mandarme un mensaje de prueba</button><span class="ms-bot-msg hint"></span></div>
         <p class="hint">Para el ID: en Discord, Ajustes → Avanzado → Modo desarrollador; luego clic derecho en el canal → Copiar ID. El bot necesita permiso para escribir en ese canal.</p>
       </details>
-      <div class="le-actions"><button class="ms-all">⚡ Recalcular todas las automáticas</button><span class="ms-ai ${ai?.enabled && ai.alive ? 'on' : ''}">${aiLine()}</span>${ai?.enabled && !aiBusy() ? (ai.alive && ai.phase === 'activa' ? '<button class="ms-ai-stop" title="Descarga el modelo y cierra Ollama para liberar la tarjeta gráfica">⏻ Apagar IA</button>' : '<button class="ms-ai-start">⚡ Encender IA</button>') : ''}</div>
+      <div class="le-actions"><button class="ms-log">📜 Registro de sucesos</button><button class="ms-all">⚡ Recalcular todas las automáticas</button><span class="ms-ai ${ai?.enabled && ai.alive ? 'on' : ''}">${aiLine()}</span>${ai?.enabled && !aiBusy() ? (ai.alive && ai.phase === 'activa' ? '<button class="ms-ai-stop" title="Descarga el modelo y cierra Ollama para liberar la tarjeta gráfica">⏻ Apagar IA</button>' : '<button class="ms-ai-start">⚡ Encender IA</button>') : ''}</div>
       <div class="ms-wrap">
         <ul class="ms-list">${rows
           .map((x) => {
@@ -120,6 +180,9 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
             <label>hombres <input type="number" class="fx-amen" step="100" value="${e.newArmy?.amount ?? ''}"></label>
             <label>Disolver unidad <select class="fx-adis"><option value="">—</option>${r.armies.map((a) => `<option value="${a.id}" ${e.removeArmy === a.id ? 'selected' : ''}>${esc(a.name)} (${a.men})</option>`).join('')}</select></label>
           </div>
+          <div class="hud-label">En el mapa (escenas que deja la acción)</div>
+          <div class="ms-scenes">${sceneRows(e.scenes ?? [], r.country)}</div>
+          <div class="le-actions"><button class="ms-scene-add">+ Añadir escena</button>${e.migration ? `<span class="hint">Migración: ${e.migration.amount > 0 ? '+' : ''}${e.migration.amount} personas</span>` : ''}</div>
           ${r.armies.length ? `<div class="hud-label">Ejércitos (ocultos o a la vista de los demás reyes)</div>
           <div class="ms-armies">${r.armies.map((a) => `<button data-hidearmy="${a.id}" data-h="${a.hidden ? 0 : 1}" class="${a.hidden ? 'on' : ''}" title="${a.hidden ? 'Oculto: pulsa para revelarlo' : 'A la vista: pulsa para ocultarlo'}">${a.hidden ? '🌫' : '👁'} ${esc(a.name)} (${a.men})</button>`).join('')}</div>` : ''}
           <div class="le-actions"><button class="ms-draft">✍ Redactar borrador con estos efectos</button></div>
@@ -174,6 +237,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
       await request(socket, 'master:aiStop').catch(() => {});
       await load();
     });
+    box.querySelector('.ms-log')?.addEventListener('click', () => void openLog());
     box.querySelector('.ms-all')?.addEventListener('click', async () => {
       try {
         const n = await request<number>(socket, 'master:autoAll');
@@ -214,6 +278,19 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
       if (q<HTMLSelectElement>('.fx-mdis').value) out.dismissMercenary = Number(q<HTMLSelectElement>('.fx-mdis').value);
       if (q<HTMLInputElement>('.fx-aname').value.trim() && num('.fx-amen')) out.newArmy = { name: q<HTMLInputElement>('.fx-aname').value, type: q<HTMLSelectElement>('.fx-atype').value as 'infantry', amount: num('.fx-amen') };
       if (q<HTMLSelectElement>('.fx-adis').value) out.removeArmy = Number(q<HTMLSelectElement>('.fx-adis').value);
+      const scenes = [...box.querySelectorAll<HTMLElement>('.ms-scene')].map((row) => {
+        const o: SceneOrder = { scene: row.querySelector<HTMLSelectElement>('.sc-kind')!.value as SceneOrder['scene'] };
+        const p = Number(row.querySelector<HTMLSelectElement>('.sc-prov')!.value);
+        if (p) o.province = p;
+        const y = Number(row.querySelector<HTMLInputElement>('.sc-years input')!.value);
+        if (y) o.years = y;
+        const prev = e.scenes?.[Number(row.dataset.i)];
+        if (prev?.realm !== undefined) o.realm = prev.realm;
+        if (prev?.intensity !== undefined) o.intensity = prev.intensity;
+        return o;
+      });
+      if (scenes.length) out.scenes = scenes;
+      if (e.migration) out.migration = e.migration;
       return out;
     };
     box.querySelectorAll<HTMLButtonElement>('[data-hidearmy]').forEach((b) =>
@@ -226,6 +303,17 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
         }
       }),
     );
+    box.querySelectorAll<HTMLButtonElement>('.sc-del').forEach((b) => b.addEventListener('click', () => b.closest('.ms-scene')?.remove()));
+    box.querySelector('.ms-scene-add')?.addEventListener('click', () => {
+      const wrap = box.querySelector<HTMLElement>('.ms-scenes')!;
+      wrap.querySelector('.hint')?.remove();
+      const tmp = document.createElement('div');
+      tmp.innerHTML = sceneRows([{ scene: 'fiesta' }], r.country);
+      const row = tmp.firstElementChild as HTMLElement;
+      row.dataset.i = '-1';
+      row.querySelector('.sc-del')!.addEventListener('click', () => row.remove());
+      wrap.append(row);
+    });
     q('.ms-sheet').addEventListener('click', () => void openNationSheet(socket, r.country, true));
     q('.ms-lore').addEventListener('click', () => void openLoreEditor(socket, r.country, r.name));
     q('.ms-rep').addEventListener('click', () => void openReports(socket, world, r.country, true));

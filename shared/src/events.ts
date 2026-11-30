@@ -136,6 +136,68 @@ export interface GameEvent {
   choice: string | null;
   /** Votos por reino (votaciones). */
   votes: Record<string, string>;
+  /** El gran asunto del año para ese reino: efectos más fuertes. */
+  major?: boolean;
+  /** Quién eligió (id de Discord), cuándo y desde dónde. */
+  chosenBy?: string;
+  chosenAt?: number;
+  via?: 'web' | 'discord';
+}
+
+/** Registro de sucesos (Mesa del Máster): cada suceso ya resuelto. */
+export interface EventLogEntry {
+  uid: number;
+  year: number;
+  def: string;
+  scope: EventDef['scope'];
+  title: string;
+  country: number | null;
+  countryName: string;
+  province: number | null;
+  provinceName: string;
+  major: boolean;
+  options: { id: string; label: string; effect: Effect }[];
+  /** Opción aplicada (o la ganadora en votaciones). */
+  choice: string;
+  /** true si nadie eligió y la corte aplicó la primera. */
+  auto: boolean;
+  chosenBy?: string;
+  chosenAt?: number;
+  via?: 'web' | 'discord';
+  /** Efecto aplicado de verdad (con el x1,5 del gran asunto). */
+  applied: Effect;
+  votes?: Record<string, string>;
+  /** Sacado de la Gaceta (años de antes del registro): sin provincia ni hora. */
+  reconstructed?: boolean;
+}
+
+/** Escena del mapa que deja cada decisión de un suceso (def.opción o def). */
+export const EVENT_SCENES: Record<string, import('./marks').SceneId | null> = {
+  'cosecha.fiesta': 'fiesta',
+  'cosecha.vender': 'mercado',
+  'cosecha.guardar': null,
+  peste: 'peste',
+  'bandidos.tropas': 'leva',
+  'mercaderes.aceptar': 'mercado',
+  'mercaderes.impuesto': 'mercado',
+  'catedral.construir': 'monumento',
+  'catedral.modesta': 'obras',
+  'catedral.no': null,
+  'motin.castigar': 'desfile',
+  'inventor.apoyar': 'obras',
+  sequia: 'hambruna',
+  'sequia.canales': 'obras',
+  'nobles.arrestar': 'desfile',
+  'nobles.dialogo': 'banquete',
+  'nobles.regalos': 'banquete',
+  'murallas.reforzar': 'obras',
+  feria: 'feria',
+};
+
+export function eventScene(def: string, option: string): import('./marks').SceneId | null {
+  const k = `${def}.${option}`;
+  if (k in EVENT_SCENES) return EVENT_SCENES[k];
+  return EVENT_SCENES[def] ?? null;
 }
 
 // --- Leyes / edictos de cada reino ---

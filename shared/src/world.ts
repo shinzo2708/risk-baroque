@@ -248,6 +248,8 @@ export interface WorldSnapshot {
   naval: NavalState;
   /** Caminos (listas de provincias) de las rutas comerciales por tierra, para las caravanas. */
   tradeRoutes?: number[][];
+  /** Escenas del mapa que ve este jugador. */
+  marks?: import('./marks').MapMark[];
   /** Clima del año en cada reino. */
   weather?: import('./weather').WeatherState;
   /** Niebla de guerra: provincias que ve este rey (sin campo = lo ve todo). */

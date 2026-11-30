@@ -21,6 +21,7 @@ import {
   type Country,
   type IntelReport,
   type Lore,
+  sceneDef,
   type MasterAction,
   type MasterEffects,
   type MasterRow,
@@ -33,6 +34,7 @@ import { addSnapshotHook, WorldError, worldState } from './world.js';
 import { rng } from './worldgen.js';
 import { atWarWith, diplomacyState, masterRelation, masterWarState, relation, treatiesBetween } from './diplomacy.js';
 import { analyzeAction } from './autoMaster.js';
+import { addMarks, applyMigration, sanitizeScenes } from './marks.js';
 import { activeProvider, analysisInput, analyzeWithFallback, rulesProvider, type AnalysisOutput } from './analysisProvider.js';
 import { courtOf } from './court.js';
 import type { YearLog } from './gazette.js';
@@ -586,6 +588,11 @@ function sanitizeEffects(raw: unknown): MasterEffects {
   if (rels.length) out.relations = rels.map((r) => ({ country: r.country, delta: int(r.delta, -100, 100) }));
   if (typeof e.declareWar === 'number' && worldState().countries.has(e.declareWar)) out.declareWar = e.declareWar;
   if (typeof e.makePeace === 'number' && worldState().countries.has(e.makePeace)) out.makePeace = e.makePeace;
+  const scenes = sanitizeScenes(e.scenes);
+  if (scenes.length) out.scenes = scenes;
+  if (e.migration && int(e.migration.amount, -200000, 200000)) {
+    out.migration = { amount: int(e.migration.amount, -200000, 200000), ...(typeof e.migration.realm === 'number' && worldState().countries.has(e.migration.realm) ? { realm: e.migration.realm } : {}) };
+  }
   return out;
 }
 
@@ -620,6 +627,11 @@ function effectLines(c: Country, e: MasterEffects): string[] {
   for (const r of e.relations ?? []) lines.push(`Relación con ${s.countries.get(r.country)?.name ?? '?'} ${r.delta > 0 ? '+' : '−'}${Math.abs(r.delta)}.`);
   if (e.declareWar !== undefined) lines.push(`Estado de guerra con ${s.countries.get(e.declareWar)?.name}.`);
   if (e.makePeace !== undefined) lines.push(`Paz firmada con ${s.countries.get(e.makePeace)?.name} por cinco años.`);
+  if (e.migration) lines.push(`${e.migration.amount > 0 ? 'Llegan' : 'Se marchan'} unas ${fmt(Math.abs(e.migration.amount))} personas por la frontera${e.migration.realm !== undefined ? ` ${e.migration.amount > 0 ? 'desde' : 'hacia'} ${s.countries.get(e.migration.realm)?.name}` : ''}.`);
+  for (const o of e.scenes ?? []) {
+    const def = sceneDef(o.scene);
+    if (def) lines.push(`En el mapa: ${def.icon} ${def.name}${o.province !== undefined ? ` en ${s.provinces.get(o.province)?.name}` : ''}${def.secret ? ' (solo lo ves tú)' : ''}.`);
+  }
   return lines;
 }
 
@@ -878,6 +890,8 @@ export function applyMasterResults(y: number): MasterArticle[] {
     if (!a.result) autoResolve(c, a);
     const res = a.result!;
     applyEffects(c, a.effects ?? {});
+    if (a.effects?.migration) applyMigration(c, a.effects.migration);
+    addMarks(c, a.effects ?? {}, a.title, y);
     a.published = true;
     res.appliedAt = Date.now();
     writeAction(a);

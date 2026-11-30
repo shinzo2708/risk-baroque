@@ -111,6 +111,7 @@ function renderLobby(me: PublicUser) {
   socket.on('world:events', (e) => world.setEvents(e));
   socket.on('world:diplomacy', (d) => world.setDiplomacy(d));
   socket.on('world:naval', (n) => world.setNaval(n));
+  socket.on('world:marks', (m) => world.setMarks(m));
   socket.on('world:visible', (v) => world.setVisible(v));
   setTreeWorld(world);
   socket.on('turn:resolved', (s) => world.resolved(s));

@@ -68,6 +68,10 @@ export interface MasterEffects {
   newArmy?: { name: string; type: 'levies' | 'infantry' | 'cavalry' | 'artillery'; amount: number };
   /** Disolver un ejército (por id). */
   removeArmy?: number;
+  /** Escenas que deja la acción en el mapa. */
+  scenes?: import('./marks').SceneOrder[];
+  /** Gente que llega (+) o se marcha (−) por las fronteras; realm = reino concreto. */
+  migration?: { amount: number; realm?: number };
   /** Prestigio del rey (±). */
   prestige?: number;
   /** Relación con otros reinos (±). */

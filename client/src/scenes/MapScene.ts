@@ -18,6 +18,7 @@ import type { WorldModel } from '../world';
 import { armySize, type TurnSummary } from '@risk/shared';
 import { avatarImageData } from '../avatar';
 import { DETAIL_ZOOM, MapDetail } from './mapDetail';
+import { MapMarks } from './mapMarks';
 import { animateBattles, drawDiplomacyLines, goodsLabels, WeatherFx } from './mapEffects';
 import { GOODS, revoltRisk } from '@risk/shared';
 import { ambient } from '../ambient';
@@ -39,6 +40,8 @@ export interface MapController {
   /** true: el botón izquierdo arrastra el mapa en vez de usar la herramienta. */
   leftDragPans(): boolean;
   onCellDown?(cell: number, sub: { fx: number; fy: number; shift?: boolean }): void;
+  /** La última Gaceta (para los rumores que comenta la gente). */
+  fetchGazette?(): Promise<import('@risk/shared').Gazette | null>;
   /** ¿Se puede arrastrar este ejército (es del rey que mira)? */
   canDragArmy?(armyId: number): boolean;
   /** Se ha soltado un ejército arrastrado sobre una casilla. */
@@ -146,6 +149,7 @@ export class MapScene extends Phaser.Scene {
   private routeLabels: Phaser.GameObjects.Text[] = [];
   private details!: Phaser.GameObjects.Graphics;
   private caravans: Phaser.GameObjects.Container[] = [];
+  private marks?: MapMarks;
   private tokenScale = 1;
   private detail: MapDetail | null = null;
   private overlayImgs: Phaser.GameObjects.Image[] = [];
@@ -209,7 +213,10 @@ export class MapScene extends Phaser.Scene {
     this.detail = new MapDetail(this, this.world, (ctx, tier, capital, walled, flag) => this.settlement(ctx, 0, 0, tier, capital, walled, flag));
     this.drawArmies();
     this.drawDetails();
+    this.marks = new MapMarks(this, this.world, () => this.ctrl.fetchGazette?.() ?? Promise.resolve(null));
     this.unsub = this.world.on((e) => {
+      if (e.type === 'marks' || e.type === 'snapshot') this.marks?.rebuild();
+      if (e.type === 'resolved') this.marks?.celebrate();
       if (e.type === 'snapshot' || e.type === 'provinces' || e.type === 'countries') {
         this.drawDetails();
         this.detail?.rebuild();
@@ -644,6 +651,7 @@ export class MapScene extends Phaser.Scene {
     // Con zoom aparece la capa de detalle, la vida de los caminos y las caravanas.
     const z = this.cameras.main.zoom;
     this.detail?.update(delta);
+    this.marks?.update(delta);
     this.weatherFx?.update(delta);
     this.ambientTimer -= delta;
     if (this.ambientTimer <= 0) {

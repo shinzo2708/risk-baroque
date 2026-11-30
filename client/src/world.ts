@@ -21,6 +21,7 @@ import {
   type WorldMeta,
   type WorldSnapshot,
   type Army,
+  type MapMark,
   type TurnState,
   type TurnSummary,
   type GameEvent,
@@ -44,7 +45,8 @@ export type WorldEvent =
   | { type: 'diplomacy' }
   | { type: 'naval' }
   | { type: 'visible' }
-  | { type: 'history' };
+  | { type: 'history' }
+  | { type: 'marks' };
 
 /** Copia local del mundo. El servidor manda; aquí solo se refleja y se pinta. */
 export class WorldModel {
@@ -57,6 +59,8 @@ export class WorldModel {
   armies: Army[] = [];
   /** Caminos de las rutas comerciales por tierra (para las caravanas). */
   tradeRoutes: number[][] = [];
+  /** Escenas del mapa (banquetes, obras, migraciones…). */
+  marks: MapMark[] = [];
   /** Clima del año en cada reino. */
   weather: WeatherState | null = null;
   /** Niebla de guerra: provincias que ve este rey (null = todo). */
@@ -104,6 +108,7 @@ export class WorldModel {
     this.meta = s.meta;
     this.armies = s.armies ?? [];
     this.tradeRoutes = s.tradeRoutes ?? [];
+    this.marks = s.marks ?? [];
     this.weather = s.weather ?? null;
     this.visible = s.visible ? new Set(s.visible) : null;
     this.graphCache = null;
@@ -182,6 +187,11 @@ export class WorldModel {
   weatherOf(countryId: number | null | undefined): WeatherId {
     if (countryId === null || countryId === undefined || !this.weather || this.weather.year !== this.turn.year) return 'normal';
     return this.weather.byCountry[countryId] ?? 'normal';
+  }
+
+  setMarks(m: MapMark[]) {
+    this.marks = m;
+    this.emit({ type: 'marks' });
   }
 
   setNaval(n: NavalState) {

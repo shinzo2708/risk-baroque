@@ -112,6 +112,10 @@ export class WorldViewer implements MapController {
     return this.myCountry()?.id ?? null;
   }
 
+  fetchGazette() {
+    return request<import('@risk/shared').Gazette | null>(this.socket, 'gazette:get', {}).catch(() => null);
+  }
+
   leftDragPans() {
     return true;
   }

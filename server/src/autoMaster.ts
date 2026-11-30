@@ -48,7 +48,7 @@ const RULES: Rule[] = [
   { id: 'taxUp', label: 'Subir impuestos', keys: ['subir impuesto', 'subir los impuesto', 'aumentar impuesto', 'aumentar los impuesto', 'elevar impuesto', 'nuevo impuesto', 'impuesto extraordinario', 'tributo extraordinario', 'un impuesto', 'impuesto del', 'impuesto de un', 'nuevo tributo', 'un tributo', 'gravar', 'recaudar', 'recaudacion', 'diezmo', 'alcabala', 'confiscar', 'requisar'] },
   { id: 'taxDown', label: 'Bajar impuestos', keys: ['bajar impuesto', 'bajar los impuesto', 'reducir impuesto', 'reducir los impuesto', 'rebaj', 'condon', 'perdonar deudas', 'exim', 'exencion', 'reducir los tributo', 'bajar los tributo', 'eliminar impuesto', 'suprimir impuesto'] },
   { id: 'fest', label: 'Fiestas y propaganda', keys: ['fiesta', 'festival', 'torneo', 'justa', 'banquete', 'celebra', 'desfile', 'propaganda', 'pregon', 'proclama', 'discurso', 'coronacion', 'teatro', 'corrida'] },
-  { id: 'faith', label: 'Fe y religión', keys: ['iglesia', 'catedral', 'misa', ' fe ', 'obispo', 'clero', 'peregrin', 'santo', 'monasterio', 'convento', 'cruzada', 'conversion', 'inquisicion', 'reliquia', 'templo', 'mezquita', 'rezar', 'oracion'] },
+  { id: 'faith', label: 'Fe y religión', keys: ['iglesia', 'catedral', 'misa', ' fe ', 'obispo', 'clero', 'peregrin', 'santo', 'monasterio', 'convento', 'cruzada', 'conversion', 'inquisicion', 'reliquia', 'templo', 'mezquita', 'rezar', 'oracion', 'procesion', 'romeria', 'misa mayor'] },
   { id: 'spy', label: 'Espionaje e intriga', keys: ['espia', 'espiar', 'sabot', 'infiltr', 'asesin', 'envenen', 'conspir', 'intriga', 'complot', 'robar', 'soborn', 'chantaj', 'agentes secretos'] },
   { id: 'diplo', label: 'Diplomacia', keys: ['alianza', 'aliarnos', 'aliarse', 'pacto', 'embajad', 'embajador', 'matrimonio', 'boda', 'casar', 'regalo', 'amistad', 'negociar', 'diplomac', 'enviado'] },
   { id: 'peace', label: 'Paz', keys: ['paz', 'armisticio', 'tregua', 'rendicion', 'cese de hostilidades', 'reconcili'] },
@@ -58,6 +58,8 @@ const RULES: Rule[] = [
   { id: 'warEco', label: 'Economía de guerra', keys: ['economia de guerra', 'forja', 'fundicion', 'fabricar armas', 'produccion de armas', 'polvora', 'arsenal'] },
   { id: 'demob', label: 'Desmovilizar', keys: ['desmoviliz', 'licenciar', 'economia de paz', 'volver a casa', 'reducir el ejercito'] },
   { id: 'repress', label: 'Mano dura', keys: ['reprim', 'aplastar', 'ahorcar', 'castig', 'purga', 'ley marcial', 'mano dura', 'ejecutar', 'encarcel'] },
+  { id: 'immig', label: 'Abrir las fronteras', keys: ['inmigra', 'colonos', 'abrir las fronteras', 'abrir fronteras', 'abrimos las fronteras', 'acoger', 'refugiad', 'repoblar', 'atraer pobladores', 'nuevos pobladores'] },
+  { id: 'emig', label: 'Expulsar o cerrar fronteras', keys: ['expuls', 'destierr', 'desterrar', 'cerrar las fronteras', 'cerrar fronteras', 'deportar'] },
   { id: 'relief', label: 'Ayuda al pueblo', keys: ['hambruna', 'repartir pan', 'trigo para', 'grano', 'limosna', 'hospital', 'caridad', 'socorr', 'epidemia', 'peste', 'medicos'] },
 ];
 
@@ -452,6 +454,39 @@ export function analyzeAction(c: Country, title: string, body: string, seed = Da
     addStab(1);
     notes.push('No se ha reconocido ninguna intención clara: efecto neutro pequeño. Revisar.');
   }
+  // --- Migraciones ---
+  if (has('immig')) {
+    const people = Math.round(Math.min(30000, ctx.population * 0.012 * intensity * jitter()) / 100) * 100;
+    e.migration = { amount: people, ...(target ? { realm: target.id } : {}) };
+    addStab(-1);
+    notes.push('La llegada de forasteros trae brazos y oro, pero también recelos en los pueblos.');
+  }
+  if (has('emig')) {
+    const people = Math.round(Math.min(20000, ctx.population * 0.008 * intensity * jitter()) / 100) * 100;
+    e.migration = { amount: -people, ...(target ? { realm: target.id } : {}) };
+    addStab(1);
+    notes.push('Los que se van se llevan sus oficios; los que se quedan, más tranquilos.');
+  }
+  // --- Escenas en el mapa ---
+  const ownProv = [...s.provinces.values()].filter((p) => p.countryId === c.id);
+  const namedProv = ownProv.find((p) => p.name.length > 3 && text.includes(norm(p.name))) ?? ownProv.find((p) => p.city && p.city.length > 3 && text.includes(norm(p.city)));
+  const scenes: NonNullable<MasterEffects['scenes']> = [];
+  const add = (scene: NonNullable<MasterEffects['scenes']>[number]['scene'], extra: { realm?: number } = {}) => {
+    if (!scenes.some((x) => x.scene === scene)) scenes.push({ scene, ...(namedProv ? { province: namedProv.id } : {}), intensity: intensity > 1.2 ? 3 : intensity < 0.8 ? 1 : 2, ...extra });
+  };
+  if (has('immig')) add('inmigracion', target ? { realm: target.id } : {});
+  if (has('emig')) add('emigracion', target ? { realm: target.id } : {});
+  if (has('war') || has('recruit') || has('mercs')) add(/desfile|parada/.test(text) ? 'desfile' : 'leva');
+  if (has('build')) add(/catedral|palacio|monumento|basilica|gran obra|acueducto|universidad/.test(text) ? 'monumento' : 'obras');
+  if (has('fest')) add(/banquete|cena|festin/.test(text) ? 'banquete' : /torneo|justa/.test(text) ? 'torneo' : /feria/.test(text) ? 'feria' : /pregon|propaganda|proclama|cartel/.test(text) ? 'propaganda' : 'fiesta');
+  if (has('trade')) add(/feria/.test(text) ? 'feria' : 'mercado', target ? { realm: target.id } : {});
+  if (has('faith')) add('procesion');
+  if (has('diplo') && /boda|matrimonio|casar/.test(text)) add('banquete');
+  if (has('spy')) add(/conspir|complot|asesin/.test(text) ? 'conspiracion' : 'espionaje', target ? { realm: target.id } : {});
+  if (has('explore')) add('expedicion');
+  if (has('relief') && /peste|epidemia/.test(text)) add('peste');
+  else if (has('relief') && /hambr|sequia|grano|trigo/.test(text)) add('hambruna');
+  if (scenes.length) e.scenes = scenes.slice(0, 3);
   for (const k of Object.keys(e) as (keyof MasterEffects)[]) if (e[k] === 0) delete e[k];
   if (e.stability) e.stability = Math.max(-25, Math.min(25, e.stability));
   return { intents, effects: e, notes, review, flavor: flavor.slice(0, 5) };

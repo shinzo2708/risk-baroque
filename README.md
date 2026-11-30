@@ -254,6 +254,35 @@ Todo vive en `server/src/lore.ts` (tipos en `shared/src/lore.ts`).
 - **Avisos por tipo:** año nuevo, plazo, alarmas, cartas y pactos. Cada rey los apaga o enciende en la web (Ajustes del reino → 🔔 Avisos por Discord) o con `/avisos`.
 - **Usar los comandos en un servidor:** el bot tiene que estar invitado con permiso de comandos. Enlace: `https://discord.com/oauth2/authorize?client_id=<DISCORD_CLIENT_ID>&scope=bot%20applications.commands&permissions=19456` (ver canal, enviar mensajes e insertar enlaces). En los mensajes privados con el bot funcionan sin más.
 
+### Las decisiones se ven en el mapa
+
+- **Escenas** (`shared/src/marks.ts`, `server/src/marks.ts`, `client/src/scenes/mapMarks.ts`). Cada acción resuelta y cada suceso decidido deja escenas en el mapa. Hay 20 tipos:
+  - fiestas: banquete, fiesta, torneo, feria, procesión;
+  - poder: propaganda, desfile, leva, saqueo;
+  - obras: obras, monumento;
+  - gente: inmigración, emigración, refugiados;
+  - desgracias: peste, hambruna;
+  - otras: mercado, expedición, espionaje, conspiración.
+- **Cómo se ven:** de lejos, un icono animado con un bocadillo al pasar el ratón. Con zoom, una escena en pixel art, por ejemplo casitas nuevas en la frontera cuando llega gente.
+- **Cuánto duran:** los sucesos 1 año, los cambios 3 años y los monumentos siempre.
+- **Quién las ve:** espionaje y conspiración son secretas. Solo las ven su rey y el admin, y aparecen en la capital del reino espiado.
+- **Quién las elige:** las reglas o la IA eligen la escena y el sitio. En la Mesa del Máster se cambian, añaden o quitan (*En el mapa*).
+- **Migraciones:** abrir puertas o expulsar gente mueve población de verdad entre provincias de frontera, como mucho un 5 % de cada una.
+- **La gente habla:** con mucho zoom salen personas con bocadillos. Comentan las escenas, el contento y las leyes, y repiten los rumores de la última Gaceta, sean verdad o no. Los secretos no se cuentan.
+- **Paso de año:** al pasar el año, las escenas nuevas aparecen con un estallido.
+
+### Sucesos del año y registro
+
+- **Cuántos hay:** cada rey recibe un **gran asunto** y uno o dos menores al año. El gran asunto pesa un 50 % más, y la cinemática lo enseña primero.
+- **Si no elige:** al acabar el año, la corte aplica la primera opción.
+- **📜 Registro de sucesos:** está en la Mesa del Máster y solo lo ve el admin. Recoge, por año y reino:
+  - cada suceso y sus opciones;
+  - la opción aplicada;
+  - quién la eligió, cuándo y desde dónde (web o Discord), o si la puso la corte;
+  - los efectos de verdad.
+
+  Se filtra por año y por reino. Se guarda en la tabla `event_log`. Los años anteriores al registro se rehacen desde su Gaceta (sin hora ni quién).
+
 ### Lo naval
 
 - **Zonas marítimas:** el agua se divide sola en zonas con nombre (Golfo de…, Mar de las Sirenas, Océano Tenebroso…), con bordes discontinuos en el mapa. Las flotas saltan de una zona a otra vecina cada año. Las zonas sin costa son alta mar: allí hay más tormentas y las galeras rinden menos.

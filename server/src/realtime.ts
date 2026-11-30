@@ -14,6 +14,7 @@ import * as lore from './lore.js';
 import { aiStatus, ensureOllama, ollamaAlive, stopOllama } from './ollamaProvider.js';
 import * as vis from './visibility.js';
 import * as roads from './roads.js';
+import * as marks from './marks.js';
 import * as gm from './gm.js';
 import * as notify from './discord.js';
 import * as items from './items.js';
@@ -55,6 +56,7 @@ export function createRealtime(httpServer: HttpServer) {
     io.emit('world:provinces', world.provinceList());
     io.emit('world:countries', world.countryList());
     emitArmies();
+    for (const sk of io.sockets.sockets.values()) sk.emit('world:marks', marks.marksFor(sk.data.user));
     io.emit('turn:state', world.worldState().data.turn!);
     io.emit('world:events', events.currentEvents());
     io.emit('world:diplomacy', diplo.diplomacyState());
@@ -81,7 +83,7 @@ export function createRealtime(httpServer: HttpServer) {
   /** Cada jugador recibe los ejércitos tal como los ve su reino. */
   const snapshotFor = (u: PublicUser) => {
     const fog = vis.visibleProvinces(u);
-    return { ...world.snapshot(), armies: vis.armiesFor(u), tradeRoutes: roads.tradeRoutes(), ...(fog ? { visible: [...fog] } : {}) };
+    return { ...world.snapshot(), armies: vis.armiesFor(u), tradeRoutes: roads.tradeRoutes(), marks: marks.marksFor(u), ...(fog ? { visible: [...fog] } : {}) };
   };
   const emitArmies = () => {
     for (const sk of io.sockets.sockets.values()) {
@@ -355,6 +357,7 @@ export function createRealtime(httpServer: HttpServer) {
     adminAction(socket, 'master:recalc', (p: { country: unknown }) => lore.masterRecalc(p?.country), null);
     adminAction(socket, 'master:annul', (p: { country: unknown; annulled: unknown }) => lore.masterAnnul(p?.country, p?.annulled), null);
     adminAction(socket, 'master:autoAll', () => lore.masterAutoAll(), null);
+    adminAction(socket, 'master:eventLog', () => events.eventLog(), null);
     socket.on('master:aiStart', (ack) => {
       if (typeof ack !== 'function') return;
       if (user.role !== 'admin') return ack({ ok: false, error: 'Solo el admin.' });

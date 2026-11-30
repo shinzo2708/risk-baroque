@@ -551,7 +551,7 @@ async function onInteraction(i: Interaction) {
     }
     if (i.type === 3 && i.data?.custom_id?.startsWith('ev:')) {
       const [, uid, opt] = i.data.custom_id.split(':');
-      chooseOption(userId, Number(uid), opt);
+      chooseOption(userId, Number(uid), opt, 'discord');
       onChange('events');
       const e = currentEvents().find((x) => x.uid === Number(uid));
       const def = e ? EVENTS.find((d) => d.id === e.def) : undefined;
