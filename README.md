@@ -220,7 +220,7 @@ Todo vive en `server/src/lore.ts` (tipos en `shared/src/lore.ts`).
 - **Edificios:** hay cinco, de un solo nivel. El rey los construye con un clic desde la ficha de una provincia suya (🔨 *Construir*) y cuestan oro. Cada uno tiene su efecto explicado en una línea:
   - ⚖ Mercado (300): +50 % de oro;
   - ⚔ Cuartel (250): el doble de reclutas;
-  - ⛪ Iglesia (200): +10 de contento;
+  - ⛪ Templo (200): +10 de contento;
   - 🏰 Fortaleza (400): defensa mucho más dura y guarnición mayor;
   - ⚓ Puerto (300, solo en la costa): 6 barcos al año.
 
