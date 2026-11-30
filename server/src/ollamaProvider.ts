@@ -47,6 +47,8 @@ export type AiPhase = 'apagada' | 'arrancando' | 'cargando' | 'activa';
 let phase: AiPhase = 'apagada';
 /** El admin la ha apagado a mano: no se vuelve a encender sola hasta que la encienda. */
 let stoppedByAdmin = false;
+/** El admin la encendió con el botón (solo entonces se vigila). */
+let wanted = false;
 let wasAlive = false;
 
 export function aiPhase(): AiPhase {
@@ -66,13 +68,17 @@ function becameAlive() {
  * botón de la Mesa o cuando hace falta pensar una acción) y precarga el modelo.
  */
 export async function ensureOllama(force = false): Promise<boolean> {
-  if (force) stoppedByAdmin = false;
+  if (force) {
+    stoppedByAdmin = false;
+    wanted = true;
+  }
   if (await ollamaAlive()) {
     if (phase !== 'cargando') phase = 'activa';
     if (phase === 'activa') becameAlive();
     return true;
   }
   wasAlive = false;
+  if (phase === 'activa') phase = 'apagada';
   if (stoppedByAdmin) {
     phase = 'apagada';
     return false;
@@ -118,6 +124,7 @@ export async function ensureOllama(force = false): Promise<boolean> {
 /** Apagar la IA local para liberar la tarjeta gráfica (no se vuelve a encender sola hasta pulsar Encender). */
 export async function stopOllama(): Promise<void> {
   stoppedByAdmin = true;
+  wanted = false;
   wasAlive = false;
   phase = 'apagada';
   // Primero se descarga el modelo de la tarjeta; luego se cierra Ollama.
@@ -130,9 +137,11 @@ export async function stopOllama(): Promise<void> {
   console.log('[mesa] IA local apagada por el admin.');
 }
 
-/** Cada minuto: si la IA debería estar encendida y no responde, se enciende. */
+/** Cada minuto: si el admin encendió la IA con el botón y se ha caído, se vuelve a encender. */
 export function watchOllama() {
-  setInterval(() => void ensureOllama(), 60_000);
+  setInterval(() => {
+    if (wanted && !stoppedByAdmin) void ensureOllama();
+  }, 60_000);
 }
 
 export function aiStatus() {
@@ -278,7 +287,8 @@ export const ollamaProvider: AnalysisProvider = {
   name: 'IA',
   analyze(input) {
     return queued(async () => {
-      await ensureOllama();
+      // No se enciende sola: si está apagada, falla y se usan las reglas.
+      if (!(await ollamaAlive())) throw new Error('la IA local está apagada');
       const t0 = Date.now();
       const res = await fetch(`${OLLAMA_URL}/api/chat`, {
         method: 'POST',

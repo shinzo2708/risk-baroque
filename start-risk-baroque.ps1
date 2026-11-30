@@ -37,17 +37,6 @@ $text = [IO.File]::ReadAllText($envPath)
 $text = [regex]::Replace($text, '(?m)^PUBLIC_URL=.*$', "PUBLIC_URL=$url")
 [IO.File]::WriteAllText($envPath, $text, (New-Object Text.UTF8Encoding $false))
 
-# 3b) IA local de la Mesa del Máster: si el .env pide Ollama y no está en marcha, se arranca.
-if ((Get-Content (Join-Path $PSScriptRoot '.env') -ErrorAction SilentlyContinue) -match '^RB_AI_PROVIDER=ollama') {
-  $ollama = Join-Path $env:LOCALAPPDATA 'ProgramsOllamaollama.exe'
-  $up = $false
-  try { Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 3 | Out-Null; $up = $true } catch {}
-  if (-not $up -and (Test-Path $ollama)) {
-    Start-Process -FilePath $ollama -ArgumentList 'serve' -WindowStyle Hidden
-    Start-Sleep -Seconds 3
-  }
-}
-
 # 4) Servidor.
 Start-Process -FilePath $npm -ArgumentList 'start' -WorkingDirectory $PSScriptRoot -WindowStyle Hidden `
   -RedirectStandardOutput logs\server.log -RedirectStandardError logs\server.err.log

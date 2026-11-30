@@ -371,7 +371,10 @@ export function createRealtime(httpServer: HttpServer) {
     socket.on('master:ai', async (ack) => {
       if (typeof ack !== 'function') return;
       if (user.role !== 'admin') return ack({ ok: false, error: 'Solo el admin.' });
-      ack({ ok: true, data: { ...aiStatus(), alive: await ollamaAlive() } });
+      const alive = await ollamaAlive();
+      const status = aiStatus();
+      // Si se cayó, que no siga diciendo "activa".
+      ack({ ok: true, data: { ...status, phase: status.phase === 'activa' && !alive ? 'apagada' : status.phase, alive } });
     });
     query('report:years', (p: { country?: unknown }) => lore.reportYears(ownOrAdmin(p?.country)));
     query('report:get', (p: { country?: unknown; year?: unknown }) => lore.getReport(ownOrAdmin(p?.country), typeof p?.year === 'number' ? p.year : undefined));
