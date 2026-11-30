@@ -69,6 +69,10 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
     box.innerHTML = `
       <div class="re-head"><div class="hud-title">⚖ MESA DEL MÁSTER · AÑO ${world.turn.year}</div><button class="close" aria-label="Cerrar">✕</button></div>
       <p class="hint">Cada acción se resuelve sola en cuanto el rey la envía: la Mesa detecta lo que quiere hacer y propone efectos con sus ventajas y desventajas, y un borrador narrado. Si no tocas nada, se aplica así al pasar el año. Puedes retocarla y guardar, recalcularla o anularla.</p>
+      <details class="ms-bot"><summary>🤖 Bot de Discord</summary>
+        <div class="le-actions"><label>Canal público para la Gaceta (ID) <input class="ms-chan" maxlength="22" placeholder="123456789012345678" value=""></label><button class="ms-chan-save">Guardar canal</button><button class="ms-bot-test">Mandarme un mensaje de prueba</button><span class="ms-bot-msg hint"></span></div>
+        <p class="hint">Para el ID: en Discord, Ajustes → Avanzado → Modo desarrollador; luego clic derecho en el canal → Copiar ID. El bot necesita permiso para escribir en ese canal.</p>
+      </details>
       <div class="le-actions"><button class="ms-all">⚡ Recalcular todas las automáticas</button><span class="ms-ai ${ai?.enabled && ai.alive ? 'on' : ''}">${aiLine()}</span></div>
       <div class="ms-wrap">
         <ul class="ms-list">${rows
@@ -124,6 +128,28 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
         </div>` : ''}
       </div>`;
     box.querySelector('.close')!.addEventListener('click', close);
+    void request<{ channel?: string }>(socket, 'notify:get').then((n) => {
+      const inp = box.querySelector<HTMLInputElement>('.ms-chan');
+      if (inp && n.channel) inp.value = n.channel;
+    }).catch(() => {});
+    box.querySelector('.ms-chan-save')?.addEventListener('click', async () => {
+      const m = box.querySelector<HTMLElement>('.ms-bot-msg')!;
+      try {
+        await request(socket, 'notify:channel', { channel: box.querySelector<HTMLInputElement>('.ms-chan')!.value });
+        m.textContent = 'Canal guardado.';
+      } catch (err) {
+        m.textContent = (err as Error).message;
+      }
+    });
+    box.querySelector('.ms-bot-test')?.addEventListener('click', async () => {
+      const m = box.querySelector<HTMLElement>('.ms-bot-msg')!;
+      try {
+        await request(socket, 'notify:test');
+        m.textContent = 'Enviado: mira tus mensajes privados de Discord.';
+      } catch (err) {
+        m.textContent = (err as Error).message;
+      }
+    });
     box.querySelector('.ms-all')?.addEventListener('click', async () => {
       try {
         const n = await request<number>(socket, 'master:autoAll');

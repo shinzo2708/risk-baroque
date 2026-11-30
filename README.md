@@ -231,6 +231,29 @@ Todo vive en `server/src/lore.ts` (tipos en `shared/src/lore.ts`).
 - **Guía del canciller:** la primera vez que entra un rey, su canciller le recibe en audiencia y le explica el juego en cuatro pasos: escribir la acción del turno, hablar con el consejo, leer la Gaceta y pasar el año. Se salta con un clic y se repite con *❓ Guía*.
 - **Leyes e imprenta:** el rey las pide en la *Acción del turno*. En la Mesa del Máster hay efectos rápidos para impuestos, reclutamiento y fe.
 
+### Bot de Discord
+
+`server/src/discord.ts`. Necesita `DISCORD_BOT_TOKEN` en el `.env`.
+
+- **Año nuevo, por mensaje privado:** firma el canciller del reino, con la bandera como miniatura (`/api/flag/<id>.png`). En un solo mensaje van:
+  - la carta del canciller, con batallas, conquistas y lo que falta este año;
+  - el despacho del Máster (lo que pasó con tu acción);
+  - la carta del espía;
+  - el titular de la Gaceta;
+  - los sucesos por decidir, con **botones** para decidirlos desde Discord.
+- **Alarma:** un mensaje aparte cuando hay tropas enemigas (en guerra o con mala relación) en tus tierras o junto a tu frontera.
+- **Plazo:** recordatorios 24 h antes (solo si el año dura más de 24 h), 2 h y 10 min antes. Solo a quien le falta la acción del turno, decidir sucesos o pulsar listo, y le dice qué le falta. Con el de 2 h, el admin recibe quién falta. Si no hay plazo puesto, cada año dura **24 h** (se cambia en el editor).
+- **Canal público:** la Gaceta de cada año, los comunicados globales y las guerras y paces. El admin elige el canal en la Mesa del Máster (🤖 Bot de Discord), o con `RB_DISCORD_CHANNEL` en el `.env`. Ahí mismo hay un botón para mandarse un mensaje de prueba.
+- **Comandos de barra:** se registran solos al conectar el bot.
+  - `/reino`: estado y lo que te falta;
+  - `/gaceta`;
+  - `/accion`: un formulario para escribir o cambiar la acción del turno;
+  - `/avisos tipo: activar:`.
+
+  Por mensaje privado siguen valiendo estado, turno, gaceta, listo, avisos on/off y ayuda.
+- **Avisos por tipo:** año nuevo, plazo, alarmas, cartas y pactos. Cada rey los apaga o enciende en la web (Ajustes del reino → 🔔 Avisos por Discord) o con `/avisos`.
+- **Usar los comandos en un servidor:** el bot tiene que estar invitado con permiso de comandos. Enlace: `https://discord.com/oauth2/authorize?client_id=<DISCORD_CLIENT_ID>&scope=bot%20applications.commands&permissions=19456` (ver canal, enviar mensajes e insertar enlaces). En los mensajes privados con el bot funcionan sin más.
+
 ### Lo naval
 
 - **Zonas marítimas:** el agua se divide sola en zonas con nombre (Golfo de…, Mar de las Sirenas, Océano Tenebroso…), con bordes discontinuos en el mapa. Las flotas saltan de una zona a otra vecina cada año. Las zonas sin costa son alta mar: allí hay más tormentas y las galeras rinden menos.

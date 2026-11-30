@@ -178,9 +178,10 @@ export function allReady(): boolean {
 }
 
 export function setDeadline(minutes: unknown) {
-  if (!intOk(minutes, 0, 60 * 24 * 30)) throw new WorldError('Pon un plazo entre 0 y 43200 minutos.');
+  if (!intOk(minutes, 0, 60 * 24 * 30)) throw new WorldError('Pon un plazo entre 10 y 43200 minutos.');
   const t = worldState().data.turn!;
-  t.deadlineMinutes = minutes as number;
+  // 0 ya no es "sin plazo": vuelve a las 24 h por defecto.
+  t.deadlineMinutes = (minutes as number) >= 10 ? (minutes as number) : 1440;
   t.deadline = t.deadlineMinutes ? Date.now() + t.deadlineMinutes * 60_000 : null;
   worldState().save();
 }
@@ -562,7 +563,8 @@ export function resetTurns() {
   clearSquare();
   resetLore();
   (st.data as { diplomacy?: unknown }).diplomacy = { treaties: [], proposals: [], relations: {} };
-  st.data.turn = { year: START_YEAR, ready: [], deadline: null, deadlineMinutes: st.data.turn?.deadlineMinutes ?? 0 };
+  const mins = st.data.turn?.deadlineMinutes || 1440;
+  st.data.turn = { year: START_YEAR, ready: [], deadline: Date.now() + mins * 60_000, deadlineMinutes: mins };
   st.data.orders = {};
   generateEvents(START_YEAR, rng(Date.now() & 0x7fffffff));
   // Los regimientos y mercenarios de la historia de cada reino entran en el mapa,

@@ -202,8 +202,13 @@ export interface ClientToServerEvents {
   'history:years': (ack: Ack<number[]>) => void;
   'history:owners': (p: { year: number }, ack: Ack<import('./gm').HistoryFrame>) => void;
   /** Avisos por Discord del rey: encender o apagar. */
-  'notify:get': (ack: Ack<{ enabled: boolean; botReady: boolean }>) => void;
-  'notify:set': (p: { enabled: boolean }, ack: Ack) => void;
+  'notify:get': (ack: Ack<{ enabled: boolean; botReady: boolean; types: Record<string, boolean>; labels: Record<string, string>; channel?: string }>) => void;
+  /** Encender o apagar todos los avisos, o uno solo (type). */
+  'notify:set': (p: { enabled: boolean; type?: string }, ack: Ack) => void;
+  /** Admin: canal público de Discord donde se publica la Gaceta. */
+  'notify:channel': (p: { channel: string }, ack: Ack) => void;
+  /** Admin: mandarse un mensaje de prueba del bot. */
+  'notify:test': (ack: Ack) => void;
   /** Inventario: el mercader del año, comprar, vender, usar, regalar y equipar armas. */
   'items:merchant': (ack: Ack<{ id: string; price: number }[]>) => void;
   'items:buy': (p: { id: string }, ack: Ack) => void;

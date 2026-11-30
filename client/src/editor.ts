@@ -441,7 +441,7 @@ export class WorldEditor implements MapController {
       ${w.meta.started ? `
       <div class="hud-label">Año ${w.turn.year}</div>
       <p class="hint">${w.turn.ready.length}/${[...w.countries.values()].filter((c) => c.ownerId).length} reyes listos. El año pasa cuando todos están listos o se acaba el plazo.</p>
-      <div class="row"><label>Plazo por año (min, 0 = sin plazo) <input id="ed-deadline" type="number" min="0" max="43200" value="${w.turn.deadlineMinutes}"></label></div>
+      <div class="row"><label>Plazo por año (min; 1440 = 24 h, el valor por defecto) <input id="ed-deadline" type="number" min="0" max="43200" value="${w.turn.deadlineMinutes}"></label></div>
       <div class="row"><button id="ed-advance" class="danger">Pasar el año ya</button><button id="ed-gazette">Gaceta</button></div>` : ''}
       <details class="gen">
         <summary>Generar mundo</summary>

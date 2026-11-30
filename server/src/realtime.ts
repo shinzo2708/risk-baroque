@@ -90,6 +90,10 @@ export function createRealtime(httpServer: HttpServer) {
       sk.emit('world:visible', { visible: fog ? [...fog] : null, weather: (world.worldState().data as { weather?: import('@risk/shared').WeatherState }).weather ?? null });
     }
   };
+  notify.setOnChange((what) => {
+    if (what === 'events') io.emit('world:events', events.currentEvents());
+    if (what === 'turn') io.emit('turn:state', world.worldState().data.turn!);
+  });
   const broadcast = (what: Broadcast) => {
     if (what === 'snapshot') for (const sk of io.sockets.sockets.values()) sk.emit('world:snapshot', snapshotFor(sk.data.user));
     if (what === 'armies') emitArmies();
@@ -277,8 +281,19 @@ export function createRealtime(httpServer: HttpServer) {
     adminAction(socket, 'gm:event', (p: { province: unknown; def: unknown }) => gm.gmEvent(p?.province, p?.def), 'events');
     query('history:years', () => gm.historyYears());
     query('history:owners', (p: { year?: unknown }) => gm.historyOwners(p?.year));
-    query('notify:get', () => ({ enabled: notify.isEnabled(user.id), botReady: notify.botReady() }));
-    query('notify:set', (p: { enabled?: unknown }) => notify.setEnabled(user.id, p?.enabled === true));
+    query('notify:get', () => ({
+      enabled: notify.isEnabled(user.id),
+      botReady: notify.botReady(),
+      types: notify.notifyPrefs(user.id),
+      labels: { ...notify.NOTIFY_TYPES },
+      ...(user.role === 'admin' ? { channel: notify.publicChannel() } : {}),
+    }));
+    query('notify:set', (p: { enabled?: unknown; type?: unknown }) => {
+      if (p?.type) notify.setTypeEnabled(user.id, p.type, p.enabled === true);
+      else notify.setEnabled(user.id, p?.enabled === true);
+    });
+    adminAction(socket, 'notify:channel', (p: { channel: unknown }) => notify.setPublicChannel(p?.channel), null);
+    adminAction(socket, 'notify:test', () => notify.sendTest(user.id), null);
     // Inventario de los reyes.
     query('items:merchant', () => items.merchantStock());
     playerAction('items:buy', (p: { id: unknown }) => items.buyItem(user.id, p?.id), 'countries');

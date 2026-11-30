@@ -95,7 +95,10 @@ export function worldState() {
   data.armies ??= [];
   data.nextArmyId ??= 1;
   data.orders ??= {};
-  data.turn ??= { year: START_YEAR, ready: [], deadline: null, deadlineMinutes: 0 };
+  data.turn ??= { year: START_YEAR, ready: [], deadline: null, deadlineMinutes: 1440 };
+  // Sin plazo puesto: 24 h por año (lo cambia el admin en la web).
+  if (!data.turn.deadlineMinutes) data.turn.deadlineMinutes = 1440;
+  if (meta.started && !data.turn.deadline) data.turn.deadline = Date.now() + data.turn.deadlineMinutes * 60_000;
   return { terrain, provinceMap, edges, provinces, countries, data, meta, save: scheduleSave, saveNow, syncLists };
 }
 

@@ -373,12 +373,21 @@ export class WorldViewer implements MapController {
         }).join('')}</div>
         ${started ? `<details><summary>Lo que cuesta cambiar cosas</summary><ul class="factors">${Object.values(CHANGE_COSTS).map((k) => `<li><span>${k.label}</span><b>${k.gold} oro${k.happiness ? ` · ${k.happiness} contento` : ''}</b></li>`).join('')}</ul></details>` : ''}
         <details><summary>Diseñar la bandera</summary><div id="k-flag"></div></details>
-        <label class="notify-row"><input type="checkbox" id="k-notify"> Avisos por mensaje privado de Discord <small class="k-notify-state"></small></label>`;
+        <details class="notify-box"><summary>🔔 Avisos por Discord <small class="k-notify-state"></small></summary>
+          <label class="notify-row"><input type="checkbox" id="k-notify"> Recibir avisos por mensaje privado</label>
+          <div class="k-notify-types"></div>
+          <p class="hint">El canciller de tu reino te escribe al empezar el año, antes del plazo y cuando hay peligro. También puedes usar <b>/avisos</b>, <b>/reino</b> y <b>/accion</b> en Discord.</p>
+        </details>`;
       L.append(form);
       const nb = form.querySelector<HTMLInputElement>('#k-notify')!;
-      void request<{ enabled: boolean; botReady: boolean }>(this.socket, 'notify:get').then((n) => {
+      void request<{ enabled: boolean; botReady: boolean; types: Record<string, boolean>; labels: Record<string, string> }>(this.socket, 'notify:get').then((n) => {
         nb.checked = n.enabled;
         form.querySelector('.k-notify-state')!.textContent = n.botReady ? '' : '(el bot aún no está conectado)';
+        const box = form.querySelector<HTMLElement>('.k-notify-types')!;
+        box.innerHTML = Object.entries(n.labels).map(([k, label]) => `<label class="notify-row sub"><input type="checkbox" data-ntype="${k}" ${n.types[k] ? 'checked' : ''} ${n.enabled ? '' : 'disabled'}> ${label}</label>`).join('');
+        box.querySelectorAll<HTMLInputElement>('[data-ntype]').forEach((cb) =>
+          cb.addEventListener('change', () => void request(this.socket, 'notify:set', { enabled: cb.checked, type: cb.dataset.ntype }).catch((err) => this.notify((err as Error).message, true))),
+        );
       }).catch(() => {});
       nb.addEventListener('change', () => void request(this.socket, 'notify:set', { enabled: nb.checked }).then(() => this.notify(nb.checked ? 'Te avisaré por Discord.' : 'Avisos por Discord apagados.')).catch((err) => this.notify((err as Error).message, true)));
       form.querySelector<HTMLInputElement>('#k-name')!.addEventListener('change', (e) => this.save({ name: (e.target as HTMLInputElement).value }));

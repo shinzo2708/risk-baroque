@@ -10,7 +10,8 @@ import { ensureRoads } from './roads.js';
 import { setAnalysisProvider } from './analysisProvider.js';
 import { ollamaAlive, ollamaEnabled, ollamaProvider, OLLAMA_MODEL } from './ollamaProvider.js';
 import { catchUpStartKits } from './startKit.js';
-import { applyAzgaar, flushWorld, snapshot } from './world.js';
+import { applyAzgaar, flushWorld, snapshot, worldState } from './world.js';
+import { flagPng } from './png.js';
 import { AzgaarError, importAzgaar } from './azgaar.js';
 import { getUser } from './db.js';
 import { sessionUserId } from './session.js';
@@ -20,6 +21,16 @@ const app = express();
 // cloudflared actúa como proxy: confiar en X-Forwarded-*.
 app.set('trust proxy', true);
 app.disable('x-powered-by');
+
+// Bandera de un reino en PNG (miniatura de los avisos de Discord).
+app.get(/^\/api\/flag\/(\d+)\.png$/, (req, res) => {
+  const c = worldState().countries.get(Number((req.params as Record<string, string>)[0]));
+  if (!c) {
+    res.status(404).end();
+    return;
+  }
+  res.type('png').set('Cache-Control', 'public, max-age=86400').send(flagPng(c.flag));
+});
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, version: GAME_VERSION, online: onlineUsers().length });
