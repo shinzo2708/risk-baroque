@@ -26,7 +26,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
   const close = () => overlay.remove();
   overlay.addEventListener('click', (e) => e.target === overlay && close());
   let rows: MasterRow[] = [];
-  let ai: { enabled: boolean; alive: boolean; model: string; calls: number; avgSeconds: number; failed: number } | null = null;
+  let ai: { enabled: boolean; alive: boolean; phase: 'apagada' | 'arrancando' | 'cargando' | 'activa'; model: string; calls: number; avgSeconds: number; failed: number } | null = null;
   let timer = 0;
   let sel: number | null = null;
 
@@ -42,7 +42,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
     render();
     // Mientras la IA piensa alguna acción, la Mesa se refresca sola.
     window.clearTimeout(timer);
-    if (rows.some((r) => r.action?.auto?.pending) && document.body.contains(overlay)) timer = window.setTimeout(() => void load(), 8000);
+    if ((rows.some((r) => r.action?.auto?.pending) || aiBusy()) && document.body.contains(overlay)) timer = window.setTimeout(() => void load(), aiBusy() ? 3000 : 8000);
   };
 
   const status = (r: MasterRow) =>
@@ -56,9 +56,14 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
   const aiLine = () =>
     !ai?.enabled
       ? '⚙ IA sin configurar: se usan las reglas'
-      : !ai.alive
-        ? '⚠ IA local apagada (Ollama no responde): se usan las reglas'
-        : `🧠 IA local activa (${esc(ai.model)}) · ${ai.calls} consultas este año · ${ai.avgSeconds} s de media${ai.failed ? ` · ${ai.failed} fallidas` : ''}`;
+      : ai.phase === 'arrancando'
+        ? '⏳ Encendiendo la IA local…'
+        : ai.phase === 'cargando'
+          ? `⏳ Cargando el modelo (${esc(ai.model)}) en la tarjeta gráfica…`
+          : !ai.alive
+            ? '⚠ IA local apagada: se usan las reglas'
+            : `🧠 IA local activa (${esc(ai.model)}) · ${ai.calls} consultas este año · ${ai.avgSeconds} s de media${ai.failed ? ` · ${ai.failed} fallidas` : ''}`;
+  const aiBusy = () => ai?.phase === 'arrancando' || ai?.phase === 'cargando';
 
   const render = () => {
     const r = rows.find((x) => x.country === sel);
@@ -73,7 +78,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
         <div class="le-actions"><label>Canal público para la Gaceta (ID) <input class="ms-chan" maxlength="22" placeholder="123456789012345678" value=""></label><button class="ms-chan-save">Guardar canal</button><button class="ms-bot-test">Mandarme un mensaje de prueba</button><span class="ms-bot-msg hint"></span></div>
         <p class="hint">Para el ID: en Discord, Ajustes → Avanzado → Modo desarrollador; luego clic derecho en el canal → Copiar ID. El bot necesita permiso para escribir en ese canal.</p>
       </details>
-      <div class="le-actions"><button class="ms-all">⚡ Recalcular todas las automáticas</button><span class="ms-ai ${ai?.enabled && ai.alive ? 'on' : ''}">${aiLine()}</span></div>
+      <div class="le-actions"><button class="ms-all">⚡ Recalcular todas las automáticas</button><span class="ms-ai ${ai?.enabled && ai.alive ? 'on' : ''}">${aiLine()}</span>${ai?.enabled && !aiBusy() ? (ai.alive && ai.phase === 'activa' ? '<button class="ms-ai-stop" title="Descarga el modelo y cierra Ollama para liberar la tarjeta gráfica">⏻ Apagar IA</button>' : '<button class="ms-ai-start">⚡ Encender IA</button>') : ''}</div>
       <div class="ms-wrap">
         <ul class="ms-list">${rows
           .map((x) => {
@@ -149,6 +154,25 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
       } catch (err) {
         m.textContent = (err as Error).message;
       }
+    });
+    box.querySelector('.ms-ai-start')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget as HTMLButtonElement;
+      b.disabled = true;
+      b.textContent = 'Encendiendo…';
+      try {
+        await request(socket, 'master:aiStart');
+      } catch (err) {
+        b.textContent = (err as Error).message;
+        return;
+      }
+      window.setTimeout(() => void load(), 1500);
+    });
+    box.querySelector('.ms-ai-stop')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget as HTMLButtonElement;
+      b.disabled = true;
+      b.textContent = 'Apagando…';
+      await request(socket, 'master:aiStop').catch(() => {});
+      await load();
     });
     box.querySelector('.ms-all')?.addEventListener('click', async () => {
       try {

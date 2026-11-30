@@ -8,7 +8,7 @@ import { config } from './config.js';
 import { createRealtime, onlineUsers } from './realtime.js';
 import { ensureRoads } from './roads.js';
 import { setAnalysisProvider } from './analysisProvider.js';
-import { ollamaAlive, ollamaEnabled, ollamaProvider, OLLAMA_MODEL } from './ollamaProvider.js';
+import { ensureOllama, ollamaEnabled, ollamaProvider, OLLAMA_MODEL, watchOllama } from './ollamaProvider.js';
 import { catchUpStartKits } from './startKit.js';
 import { applyAzgaar, flushWorld, snapshot, worldState } from './world.js';
 import { flagPng } from './png.js';
@@ -44,8 +44,10 @@ let io: ReturnType<typeof createRealtime> | null = null;
 // Mesa del Máster: con RB_AI_PROVIDER=ollama en el .env, la IA local resuelve las acciones; si no, las reglas.
 if (ollamaEnabled()) {
   setAnalysisProvider(ollamaProvider);
-  void ollamaAlive().then((ok) =>
-    console.log(ok ? `[mesa] IA local activada (Ollama, ${OLLAMA_MODEL}).` : '[mesa] RB_AI_PROVIDER=ollama pero Ollama no responde: se usarán las reglas hasta que arranque.'),
+  // Al abrir el juego se enciende Ollama si estaba apagado.
+  watchOllama();
+  void ensureOllama(true).then((ok) =>
+    console.log(ok ? `[mesa] IA local activada (Ollama, ${OLLAMA_MODEL}).` : '[mesa] RB_AI_PROVIDER=ollama pero Ollama no arranca: se usarán las reglas hasta que responda.'),
   );
 } else console.log('[mesa] Sin IA configurada: la Mesa usa las reglas.');
 ensureRoads();

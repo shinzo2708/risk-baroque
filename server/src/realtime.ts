@@ -11,7 +11,7 @@ import * as diplo from './diplomacy.js';
 import * as naval from './naval.js';
 import * as court from './court.js';
 import * as lore from './lore.js';
-import { aiStatus, ollamaAlive } from './ollamaProvider.js';
+import { aiStatus, ensureOllama, ollamaAlive, stopOllama } from './ollamaProvider.js';
 import * as vis from './visibility.js';
 import * as roads from './roads.js';
 import * as gm from './gm.js';
@@ -355,6 +355,19 @@ export function createRealtime(httpServer: HttpServer) {
     adminAction(socket, 'master:recalc', (p: { country: unknown }) => lore.masterRecalc(p?.country), null);
     adminAction(socket, 'master:annul', (p: { country: unknown; annulled: unknown }) => lore.masterAnnul(p?.country, p?.annulled), null);
     adminAction(socket, 'master:autoAll', () => lore.masterAutoAll(), null);
+    socket.on('master:aiStart', (ack) => {
+      if (typeof ack !== 'function') return;
+      if (user.role !== 'admin') return ack({ ok: false, error: 'Solo el admin.' });
+      // Se contesta enseguida; la Mesa va viendo el estado (arrancando → cargando → activa).
+      void ensureOllama(true);
+      ack({ ok: true, data: true });
+    });
+    socket.on('master:aiStop', async (ack) => {
+      if (typeof ack !== 'function') return;
+      if (user.role !== 'admin') return ack({ ok: false, error: 'Solo el admin.' });
+      await stopOllama();
+      ack({ ok: true });
+    });
     socket.on('master:ai', async (ack) => {
       if (typeof ack !== 'function') return;
       if (user.role !== 'admin') return ack({ ok: false, error: 'Solo el admin.' });

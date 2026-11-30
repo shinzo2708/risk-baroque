@@ -179,7 +179,11 @@ export interface ClientToServerEvents {
   /** Resolver de nuevo, automáticamente, todas las acciones que el Máster no ha retocado. */
   'master:autoAll': (ack: Ack<number>) => void;
   /** Estado de la IA local de la Mesa (Ollama): si está activa, si responde, modelo y tiempos. */
-  'master:ai': (ack: Ack<{ enabled: boolean; alive: boolean; model: string; year: number; calls: number; avgSeconds: number; failed: number }>) => void;
+  /** Admin: encender la IA local (Ollama) desde la Mesa. */
+  'master:aiStart': (ack: Ack<boolean>) => void;
+  /** Admin: apagar la IA local para liberar la tarjeta gráfica. */
+  'master:aiStop': (ack: Ack) => void;
+  'master:ai': (ack: Ack<{ enabled: boolean; alive: boolean; phase: 'apagada' | 'arrancando' | 'cargando' | 'activa'; model: string; year: number; calls: number; avgSeconds: number; failed: number }>) => void;
   /** Informes de inteligencia: los del rey (o de cualquier reino, el admin). */
   'report:years': (p: { country?: number }, ack: Ack<number[]>) => void;
   'report:get': (p: { country?: number; year?: number }, ack: Ack<import('./lore').IntelReport | null>) => void;

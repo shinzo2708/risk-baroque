@@ -747,6 +747,21 @@ export function masterAnnul(countryId: unknown, annulled: unknown) {
   writeAction(a);
 }
 
+/** Las acciones del año que tienen la propuesta de las reglas (no de la IA) se vuelven a pensar. */
+export function recalcRulesProposals(): number {
+  const s = st();
+  let n = 0;
+  for (const row of db.prepare('SELECT data FROM turn_actions WHERE year = ?').all(year()) as { data: string }[]) {
+    const a = JSON.parse(row.data) as StoredAction;
+    const c = s.countries.get(a.country);
+    if (!c || a.manual || a.annulled || a.published || a.auto?.provider === 'IA' || a.auto?.pending) continue;
+    autoResolve(c, a);
+    writeAction(a);
+    n++;
+  }
+  return n;
+}
+
 /** Recalcula todas las acciones del año que el Máster no ha retocado ni anulado. */
 export function masterAutoAll(): number {
   const s = st();

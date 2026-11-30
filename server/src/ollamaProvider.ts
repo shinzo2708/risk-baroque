@@ -3,11 +3,14 @@
 // y narración en JSON (salida estructurada de Ollama). Se valida y se recorta
 // aquí; si Ollama no responde o el JSON no vale, se usan las reglas.
 // Configuración en el .env: RB_AI_PROVIDER=ollama, RB_OLLAMA_MODEL, RB_OLLAMA_URL.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import { z } from 'zod';
 import type { MasterEffects } from '@risk/shared';
 import { worldState } from './world.js';
 import { db } from './db.js';
-import { loreOf } from './lore.js';
+import { loreOf, recalcRulesProposals } from './lore.js';
 import type { AnalysisInput, AnalysisOutput, AnalysisProvider } from './analysisProvider.js';
 
 export const OLLAMA_URL = (process.env.RB_OLLAMA_URL?.trim() || 'http://127.0.0.1:11434').replace(/\/+$/, '');
@@ -31,10 +34,111 @@ export async function ollamaAlive(): Promise<boolean> {
   }
 }
 
+/** Dónde está ollama.exe (instalación normal de Windows, o RB_OLLAMA_EXE). */
+function ollamaExe(): string | null {
+  const candidates = [process.env.RB_OLLAMA_EXE, process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'Ollama', 'ollama.exe'), 'C:\\Program Files\\Ollama\\ollama.exe'];
+  for (const c of candidates) if (c && fs.existsSync(c)) return c;
+  return null;
+}
+
+let lastStart = 0;
+/** En qué está la IA local, para enseñarlo en la Mesa. */
+export type AiPhase = 'apagada' | 'arrancando' | 'cargando' | 'activa';
+let phase: AiPhase = 'apagada';
+/** El admin la ha apagado a mano: no se vuelve a encender sola hasta que la encienda. */
+let stoppedByAdmin = false;
+let wasAlive = false;
+
+export function aiPhase(): AiPhase {
+  return phase;
+}
+
+/** Al pasar de apagada a activa, las acciones del año con propuesta de las reglas se vuelven a pensar con la IA. */
+function becameAlive() {
+  if (wasAlive) return;
+  wasAlive = true;
+  const n = recalcRulesProposals();
+  if (n) console.log(`[mesa] IA encendida: vuelvo a pensar ${n} acciones que estaban con las reglas.`);
+}
+
+/**
+ * Enciende Ollama si está apagado (al arrancar el juego, cada minuto, desde el
+ * botón de la Mesa o cuando hace falta pensar una acción) y precarga el modelo.
+ */
+export async function ensureOllama(force = false): Promise<boolean> {
+  if (force) stoppedByAdmin = false;
+  if (await ollamaAlive()) {
+    if (phase !== 'cargando') phase = 'activa';
+    if (phase === 'activa') becameAlive();
+    return true;
+  }
+  wasAlive = false;
+  if (stoppedByAdmin) {
+    phase = 'apagada';
+    return false;
+  }
+  if (!force && Date.now() - lastStart < 60_000) return false;
+  lastStart = Date.now();
+  phase = 'arrancando';
+  const exe = ollamaExe();
+  if (!exe) {
+    console.warn('[mesa] No encuentro ollama.exe para encenderlo.');
+    phase = 'apagada';
+    return false;
+  }
+  try {
+    const child = spawn(exe, ['serve'], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+  } catch (err) {
+    console.warn('[mesa] No se pudo encender Ollama:', (err as Error).message);
+    phase = 'apagada';
+    return false;
+  }
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    if (await ollamaAlive()) {
+      console.log('[mesa] Ollama encendido; cargando el modelo…');
+      // Que cargue el modelo en la tarjeta de antemano, para que la primera acción no tarde más.
+      phase = 'cargando';
+      try {
+        await fetch(`${OLLAMA_URL}/api/generate`, { method: 'POST', body: JSON.stringify({ model: OLLAMA_MODEL, prompt: '', keep_alive: '60m' }), signal: AbortSignal.timeout(180_000) });
+      } catch {
+        /* si tarda, se cargará con la primera acción */
+      }
+      phase = 'activa';
+      console.log(`[mesa] IA local activa (${OLLAMA_MODEL}).`);
+      becameAlive();
+      return true;
+    }
+  }
+  phase = 'apagada';
+  return false;
+}
+
+/** Apagar la IA local para liberar la tarjeta gráfica (no se vuelve a encender sola hasta pulsar Encender). */
+export async function stopOllama(): Promise<void> {
+  stoppedByAdmin = true;
+  wasAlive = false;
+  phase = 'apagada';
+  // Primero se descarga el modelo de la tarjeta; luego se cierra Ollama.
+  await fetch(`${OLLAMA_URL}/api/generate`, { method: 'POST', body: JSON.stringify({ model: OLLAMA_MODEL, keep_alive: 0 }), signal: AbortSignal.timeout(10_000) }).catch(() => {});
+  await new Promise<void>((resolve) => {
+    const k = spawn('taskkill', ['/IM', 'ollama.exe', '/F'], { windowsHide: true, stdio: 'ignore' });
+    k.on('exit', () => resolve());
+    k.on('error', () => resolve());
+  });
+  console.log('[mesa] IA local apagada por el admin.');
+}
+
+/** Cada minuto: si la IA debería estar encendida y no responde, se enciende. */
+export function watchOllama() {
+  setInterval(() => void ensureOllama(), 60_000);
+}
+
 export function aiStatus() {
   const year = worldState().data.turn?.year ?? 0;
   const row = db.prepare('SELECT COUNT(*) AS calls, COALESCE(AVG(ms), 0) AS ms, COALESCE(SUM(ok = 0), 0) AS failed FROM ai_usage WHERE year = ?').get(year) as { calls: number; ms: number; failed: number };
-  return { enabled: ollamaEnabled(), model: OLLAMA_MODEL, year, calls: row.calls, avgSeconds: Math.round(row.ms / 100) / 10, failed: row.failed };
+  return { enabled: ollamaEnabled(), phase, model: OLLAMA_MODEL, year, calls: row.calls, avgSeconds: Math.round(row.ms / 100) / 10, failed: row.failed };
 }
 
 // --- Esquema de la respuesta ---
@@ -174,6 +278,7 @@ export const ollamaProvider: AnalysisProvider = {
   name: 'IA',
   analyze(input) {
     return queued(async () => {
+      await ensureOllama();
       const t0 = Date.now();
       const res = await fetch(`${OLLAMA_URL}/api/chat`, {
         method: 'POST',
