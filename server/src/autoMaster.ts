@@ -245,6 +245,11 @@ export function analyzeAction(c: Country, title: string, body: string, seed = Da
     addStab(6 * intensity);
     if (/permanente|ley|para siempre|cada ano/.test(text)) e.laws = { ...(e.laws ?? {}), tax: 'bajos' };
   }
+  // Afrentas a la Iglesia: saquear templos, confiscar bienes del clero, desafiar al Papa.
+  if (/saquear (la |las |los )?(iglesia|templo|convento|monasterio)|bienes (de la iglesia|del clero)|confiscar (las )?tierras de la iglesia|desafiar al papa|contra el papa|quemar (la |las )?iglesia|profan/.test(text)) {
+    e.churchFavor = (e.churchFavor ?? 0) - 20;
+    notes.push('Tocar a la Iglesia enfada a Roma: el favor del Papa cae en picado.');
+  }
   if (has('fest')) {
     addGold(-Math.round(180 * intensity * jitter()));
     addStab(4 * intensity);
@@ -254,6 +259,9 @@ export function analyzeAction(c: Country, title: string, body: string, seed = Da
     addGold(-Math.round(150 * intensity * jitter()));
     addStab(3);
     addPrestige(2);
+    // La Iglesia lo ve: templos, misas y procesiones suben el favor; profanar lo hunde.
+    e.churchFavor = (e.churchFavor ?? 0) + Math.round(6 * intensity);
+    if (/cruzada|diezmo|papa|roma|santa sede/.test(text)) e.churchFavor += 4;
     if (/inquisicion|conversion forzosa|quemar herejes|ortodoxia/.test(text)) {
       e.laws = { ...(e.laws ?? {}), faith: 'estricta' };
       addStab(-3);

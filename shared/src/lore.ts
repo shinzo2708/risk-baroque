@@ -74,6 +74,8 @@ export interface MasterEffects {
   migration?: { amount: number; realm?: number };
   /** Prestigio del rey (±). */
   prestige?: number;
+  /** Favor de la Iglesia (±). */
+  churchFavor?: number;
   /** Relación con otros reinos (±). */
   relations?: { country: number; delta: number }[];
   /** Cambiar leyes del reino (impuestos, levas, fe). */
@@ -135,6 +137,14 @@ export interface NationSheet {
   stability: { value: number; note: string };
   diplomacy: string[];
   notables: Notable[];
+  /** La Iglesia: la excomunión es pública; el favor exacto, solo para su rey y el admin. */
+  church?: { standing: string; favor: number | null; excommunicated: boolean };
+  /** Reputación (pública): si cumple su palabra. */
+  reputation?: number;
+  /** Logros (públicos). */
+  achievements?: { icon: string; name: string; year: number }[];
+  /** Motivos secretos (solo su rey y el admin). */
+  motives?: import('./powers').Objective[];
 }
 
 /** Acción tal como la ve el Máster: con los efectos elegidos y si ya se ha publicado. */

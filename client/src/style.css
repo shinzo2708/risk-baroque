@@ -612,3 +612,57 @@ table.breakdown th { background: #3a2818; color: var(--gold); font-weight: norma
 .lg-ev li { opacity: 0.6; }
 .lg-ev li.on { opacity: 1; font-weight: bold; }
 .lg-who, .lg-fx { font-size: 12px; }
+
+/* --- Botones «?» y guía del reino --- */
+.help-q { margin-left: auto; margin-right: 6px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 50%; font: bold 13px Georgia, serif; background: #e0b040; color: #2a1a0e; border: 2px solid #5a3d22; cursor: help; }
+.th-body .help-q, .ns-row .help-q, .hint .help-q { margin: 0 0 0 4px; border-radius: 10px; height: auto; min-width: 0; padding: 1px 8px; font-size: 11px; }
+.modal-box.guide { width: min(900px, 96vw); max-height: 90vh; display: flex; flex-direction: column; }
+.guide-wrap { display: grid; grid-template-columns: 220px 1fr; gap: 12px; min-height: 0; flex: 1; }
+.guide-nav { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; }
+.guide-nav button { text-align: left; font-size: 13px; }
+.guide-nav button.on { background: #7a1f2b; color: #f3e6c4; }
+.guide-body { overflow-y: auto; background: #f3e6c4; color: #2a1a0e; border: 2px solid #5a3d22; padding: 12px 18px; font: 14px/1.55 Georgia, serif; max-height: 70vh; }
+.guide-body h2 { margin: 0 0 8px; color: #7a1f2b; font-variant: small-caps; border-bottom: 1px solid #c9b27c; }
+.guide-body code { background: #e8d6a8; padding: 0 4px; }
+@media (max-width: 700px) { .guide-wrap { grid-template-columns: 1fr; } .guide-nav { flex-direction: row; flex-wrap: wrap; } }
+
+/* --- Salón del trono --- */
+.modal-box.throne { width: min(1180px, 97vw); max-height: 94vh; overflow-y: auto; }
+.th-wrap { display: grid; grid-template-columns: 1.35fr 1fr; gap: 12px; }
+.th-stage { position: relative; }
+.th-stage canvas { width: 100%; image-rendering: pixelated; border: 3px solid #5a3d22; box-shadow: 3px 3px 0 #000; background: #000; display: block; }
+.th-hot { position: absolute; left: 3px; top: 3px; right: 3px; aspect-ratio: 256 / 144; pointer-events: none; }
+.th-hot .th-person { position: absolute; pointer-events: auto; background: none !important; border: 0 !important; box-shadow: none !important; padding: 0; min-width: 0; min-height: 0; cursor: pointer; }
+.th-hot .th-person:hover { outline: 2px dashed #e0b040; }
+.th-mood { margin: 6px 0; font-style: italic; }
+.th-side { display: flex; flex-direction: column; min-height: 0; }
+.th-body { overflow-y: auto; max-height: 62vh; padding-right: 4px; }
+.th-voice { border-left: 4px solid #5d8a3a; background: rgba(243, 230, 196, 0.07); padding: 6px 10px; margin-bottom: 8px; }
+.th-voice.st-advierte { border-color: #c9921e; }
+.th-voice.st-discrepa { border-color: #b3402e; }
+.th-voice p { margin: 4px 0 0; font: italic 14px/1.45 Georgia, serif; }
+.th-motive { border: 1px solid #5a3d22; background: rgba(243, 230, 196, 0.06); padding: 8px 10px; margin-bottom: 8px; }
+.th-motive p { margin: 4px 0; }
+.th-mk { font-weight: bold; color: #e0b040; }
+.th-mk small { font-weight: normal; opacity: 0.8; margin-left: 6px; }
+.th-story { font: italic 14px/1.45 Georgia, serif; }
+.th-motive textarea { width: 100%; box-sizing: border-box; }
+.th-favor { height: 10px; background: #2a1f16; border: 1px solid #5a3d22; }
+.th-favor i { display: block; height: 100%; }
+.th-demand, .th-call, .th-coal { border: 1px solid #5a3d22; padding: 6px 8px; margin: 6px 0; background: rgba(243, 230, 196, 0.05); }
+.th-call { border-color: #b3402e; }
+.th-ach { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.th-ach div { text-align: center; font-size: 22px; padding: 6px 4px; border: 1px solid #5a3d22; opacity: 0.35; filter: grayscale(1); }
+.th-ach div.on { opacity: 1; filter: none; background: rgba(224, 176, 64, 0.12); }
+.th-ach small { display: block; font-size: 10px; }
+.th-msg.bad { color: #e57373; }
+.th-go { flex-wrap: wrap; }
+@media (max-width: 860px) { .th-wrap { grid-template-columns: 1fr; } }
+
+/* --- Consejo, ficha y Mesa --- */
+.ca-voice { border-left: 3px solid #e0b040; padding-left: 8px; font-style: italic; }
+.ns-ach { display: inline-block; margin: 0 6px 2px 0; }
+.ft-trait { color: #7a1f2b; font-style: italic; }
+.mp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mp-table td, .mp-table th { border-bottom: 1px solid #5a3d22; padding: 3px 4px; text-align: left; }
+.modal-box.mp .mp-body { max-height: 65vh; overflow-y: auto; }

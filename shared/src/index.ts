@@ -22,6 +22,8 @@ export * from './goods';
 export * from './weather';
 export * from './gm';
 export * from './items';
+export * from './powers';
+export * from './counsel';
 
 export type Role = 'admin' | 'leader';
 
@@ -181,6 +183,27 @@ export interface ClientToServerEvents {
   'master:annul': (p: { country: number; annulled: boolean }, ack: Ack) => void;
   /** Resolver de nuevo, automáticamente, todas las acciones que el Máster no ha retocado. */
   'master:autoAll': (ack: Ack<number>) => void;
+  /** Poderes: la Iglesia, la amenaza, coaliciones, llamadas a las armas, reputación y logros. */
+  'powers:get': (ack: Ack<import('./powers').PowersView>) => void;
+  'church:answer': (p: { id: number; pay: boolean }, ack: Ack) => void;
+  'church:denounce': (p: { target: number }, ack: Ack) => void;
+  'church:mediate': (p: { target: number }, ack: Ack) => void;
+  'coalition:create': (p: { name: string; against: number | 'threat' }, ack: Ack) => void;
+  'coalition:invite': (p: { id: number; country: number }, ack: Ack) => void;
+  'coalition:answer': (p: { id: number; accept: boolean }, ack: Ack) => void;
+  'coalition:leave': (p: { id: number }, ack: Ack) => void;
+  'call:answer': (p: { id: number; accept: boolean }, ack: Ack) => void;
+  /** Motivos secretos del rey (y los que han descubierto sus espías). */
+  'objectives:get': (ack: Ack<import('./powers').ObjectivesView>) => void;
+  /** Lo que aconseja cada consejero este año. */
+  'counsel:get': (p: { refresh?: boolean }, ack: Ack<import('./counsel').Counsel>) => void;
+  /** Admin: la Iglesia, la amenaza, coaliciones y motivos de todos. */
+  'master:powers': (ack: Ack<unknown>) => void;
+  'master:church': (p: { country?: number; delta?: number; excommunicate?: boolean; pope?: string }, ack: Ack) => void;
+  'master:threat': (p: { active?: boolean; preset?: number; side?: string; arrival?: number; name?: string; leader?: string }, ack: Ack) => void;
+  'master:dissolve': (p: { id: number }, ack: Ack) => void;
+  'master:objectives': (ack: Ack<import('./powers').Objective[]>) => void;
+  'master:objective': (p: { op: 'edit' | 'delete' | 'new'; id?: number; country?: number; text?: string; goal?: string; deadline?: number }, ack: Ack) => void;
   /** Registro de sucesos resueltos (admin). */
   'master:eventLog': (ack: Ack<import('./events').EventLogEntry[]>) => void;
   /** Estado de la IA local de la Mesa (Ollama): si está activa, si responde, modelo y tiempos. */

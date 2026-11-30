@@ -1,4 +1,5 @@
-import type { IntelReport, Lore, NationSheet } from '@risk/shared';
+import { OBJECTIVE_KINDS, reputationLabel, type IntelReport, type Lore, type NationSheet } from '@risk/shared';
+import { helpButton } from './wiki';
 import { reportHtml } from './dispatch';
 import { request, type GameSocket } from './net';
 import { familyTreeHtml, goodsHtml, mountTreePortrait } from './familyTree';
@@ -39,7 +40,7 @@ export async function openNationSheet(socket: GameSocket, countryId: number, isA
   const row = (k: string, v: string) => `<div class="ns-row"><b>${k}:</b> <span>${v}</span></div>`;
   const list = (items: string[]) => `<ul class="ns-list">${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
   box.innerHTML = `
-    <div class="re-head"><div class="hud-title">FICHA DE NACIÓN · ${esc(s.name.toUpperCase())}</div><button class="close" aria-label="Cerrar">✕</button></div>
+    <div class="re-head"><div class="hud-title">FICHA DE NACIÓN · ${esc(s.name.toUpperCase())}</div>${helpButton('dinastia')}<button class="close" aria-label="Cerrar">✕</button></div>
     <div class="ns-tabs"><button class="on" data-tab="sheet">📜 Ficha</button><button data-tab="history">📖 Historia</button><button data-tab="tree">🌳 Árbol</button>${full ? '<button data-tab="reports">🕵 Informes</button>' : ''}${isAdmin ? '<button class="ns-edit">✎ Editar historia</button>' : ''}</div>
     <div class="ns-body ns-sheet">
       ${row('Gobernante', esc(s.ruler))}
@@ -61,6 +62,10 @@ export async function openNationSheet(socket: GameSocket, countryId: number, isA
       <p class="ns-note">${esc(s.production.use)}</p>
       ${row('Estabilidad social', `${s.stability.value} %`)}
       <p class="ns-note">${esc(s.stability.note)}</p>` : '<p class="hint">El tesoro, los ejércitos y la estabilidad de este reino son secretos de su corte. Lo que sabes de él está en su historia y en los informes de tus espías.</p>'}
+      ${s.church ? row('Iglesia', `${s.church.excommunicated ? '🔥 excomulgado' : esc(s.church.standing)}${s.church.favor !== null ? ` (favor ${s.church.favor})` : ''}`) : ''}
+      ${s.reputation !== undefined ? row('Reputación', `${s.reputation}/100 · ${esc(reputationLabel(s.reputation))}`) : ''}
+      ${s.achievements?.length ? row('Logros', s.achievements.map((a) => `<span class="ns-ach" title="Año ${a.year}">${a.icon} ${esc(a.name)}</span>`).join(' ')) : ''}
+      ${s.motives?.length ? `${row('🎯 Motivos secretos', '<small class="hint">(solo los ve su rey)</small>')}<ul class="ns-list">${s.motives.map((o) => `<li><b>${esc(OBJECTIVE_KINDS[o.kind].name)}:</b> ${esc(o.goal)} <small>(plazo ${o.deadline})</small></li>`).join('')}</ul>` : ''}
       ${row('Relaciones', s.diplomacy.length ? '' : 'sin pactos ni guerras declaradas')}
       ${s.diplomacy.length ? list(s.diplomacy) : ''}
       ${s.notables.length ? `${row('Personajes notables', '')}<ul class="ns-list">${s.notables.map((n) => `<li><b>${esc(n.name)}</b>, ${esc(n.role)}. ${esc(n.text)}</li>`).join('')}</ul>` : ''}

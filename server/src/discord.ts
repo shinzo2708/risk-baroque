@@ -19,6 +19,7 @@ import { allReady, getGazette, provinceAdjacency, setReady } from './turns.js';
 import { getReport, publishedAction, readAction, setAction } from './lore.js';
 import { goodsGoldOf, weatherOf } from './gm.js';
 import { chooseOption, currentEvents } from './events.js';
+import { takeAlerts } from './powers.js';
 import { courtOf } from './court.js';
 import { atWarWith, relation } from './diplomacy.js';
 
@@ -237,7 +238,7 @@ function eventRows(c: Country): Component[] {
     .slice(0, 3)
     .map((e) => {
       const def = EVENTS.find((d) => d.id === e.def)!;
-      return { type: 1, components: def.options.slice(0, 5).map((o) => ({ type: 2, style: 2, label: clip(o.label, 78), custom_id: `ev:${e.uid}:${o.id}` })) };
+      return { type: 1, components: def.options.slice(0, 5).map((o) => ({ type: 2, style: 2, label: clip(e.labels?.[o.id] ?? o.label, 78), custom_id: `ev:${e.uid}:${o.id}` })) };
     });
 }
 
@@ -280,6 +281,13 @@ export function yearResolved(s: TurnSummary) {
     // Alarma aparte (aunque tenga apagado el despacho).
     const threats = borderThreats(c);
     if (threats.length) dm(c.ownerId, 'alarma', [signed(c, { title: '🚨 Alarma en la frontera', description: threats.join('\n'), color: RED })]);
+  }
+  // Avisos de los poderes: la amenaza exterior y los motivos secretos (cada uno al suyo).
+  for (const a of takeAlerts()) {
+    for (const id of a.countries) {
+      const c = worldState().countries.get(id);
+      if (c?.ownerId) dm(c.ownerId, a.type, [signed(c, { title: a.title, description: clip(a.text, 1800), ...(a.type === 'alarma' ? { color: RED } : {}) })]);
+    }
   }
   publishGazette(s.year);
 }

@@ -23,6 +23,8 @@ export function sceneOf(a: Article): Scene {
     case 'rumor': return 'rumor';
     case 'propaganda': case 'communique': return 'herald';
     case 'economy': return 'market';
+    case 'church': return has('muere', 'cónclave') ? 'death' : 'church';
+    case 'threat': return has('vencida', 'retira') ? 'peace' : has('presagio') ? 'comet' : 'raid';
   }
   if (has('saquead', 'caravana saque', 'bandido', 'salteador')) return 'raid';
   if (has('caravana', 'ruta comercial', 'mercader')) return 'caravan';

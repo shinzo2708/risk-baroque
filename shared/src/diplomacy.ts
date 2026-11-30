@@ -2,7 +2,8 @@
 // relaciones, chat privado y el rey que viaja por el mapa.
 
 export const TREATY_KINDS = {
-  alliance: { name: 'Alianza', desc: 'Os defendéis juntos; no podéis atacaros.' },
+  alliance: { name: 'Alianza militar', desc: 'Os defendéis juntos y no podéis atacaros. Si atacan a uno, el otro debe acudir o será un traidor.' },
+  defensive: { name: 'Pacto defensivo', desc: 'Solo defensa: si atacan a uno, el otro debe acudir (o será un traidor). Sí podéis atacar a otros por vuestra cuenta.' },
   nonaggression: { name: 'No agresión', desc: 'Ninguno puede entrar con ejércitos en tierras del otro.' },
   peace: { name: 'Paz', desc: 'Fin de la guerra: no podéis atacaros durante 5 años.' },
   tribute: { name: 'Tributo', desc: 'Uno paga oro al otro cada año.' },
@@ -34,6 +35,8 @@ export interface Proposal {
   /** Boda: índice del heredero de cada casa. */
   heirFrom?: number;
   heirTo?: number;
+  /** Paz propuesta con la mediación del Papa: rechazarla cuesta favor. */
+  papal?: boolean;
 }
 
 export interface ChatMessage {

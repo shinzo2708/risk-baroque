@@ -3,6 +3,7 @@
 // cada turno que resuelve el Máster con efectos rápidos y una crónica narrada,
 // el informe de inteligencia de cada año y la ficha de nación.
 import {
+  ACHIEVEMENTS,
   armySize,
   armyUpkeep,
   CULTURES,
@@ -37,6 +38,8 @@ import { analyzeAction } from './autoMaster.js';
 import { addMarks, applyMigration, sanitizeScenes } from './marks.js';
 import { activeProvider, analysisInput, analyzeWithFallback, rulesProvider, type AnalysisOutput } from './analysisProvider.js';
 import { courtOf } from './court.js';
+import { addFavor, churchView, powers as powersState, reputation as reputationOf } from './powers.js';
+import { discoverMotive } from './objectives.js';
 import type { YearLog } from './gazette.js';
 
 db.exec(`
@@ -405,6 +408,14 @@ export function nationSheet(countryId: unknown, full: boolean): NationSheet {
     diplomacy: [],
     notables: l.notables,
   };
+  {
+    const ch = churchView(c.id);
+    sheet.church = { standing: ch.standing, favor: full ? ch.favor : null, excommunicated: ch.excommunicated };
+    sheet.reputation = reputationOf(c.id);
+    const got = powersState().achievements[c.id] ?? {};
+    sheet.achievements = ACHIEVEMENTS.filter((a) => got[a.id] !== undefined).map((a) => ({ icon: a.icon, name: a.name, year: got[a.id]! }));
+    if (full) sheet.motives = powersState().objectives.filter((o) => o.country === c.id && !o.done && !o.failed);
+  }
   // Lo que todos saben: historia, gobernante, capital, cultura y pactos públicos.
   const d = diplomacyState();
   for (const t of d.treaties.filter((t) => t.a === c.id || t.b === c.id)) {
@@ -584,6 +595,7 @@ function sanitizeEffects(raw: unknown): MasterEffects {
     if (Object.keys(l).length) out.laws = l;
   }
   if (int(e.prestige, -50, 50)) out.prestige = int(e.prestige, -50, 50);
+  if (int(e.churchFavor, -40, 40)) out.churchFavor = int(e.churchFavor, -40, 40);
   const rels = (Array.isArray(e.relations) ? e.relations : []).filter((r) => typeof r?.country === 'number' && worldState().countries.has(r.country) && int(r.delta, -100, 100)).slice(0, 6);
   if (rels.length) out.relations = rels.map((r) => ({ country: r.country, delta: int(r.delta, -100, 100) }));
   if (typeof e.declareWar === 'number' && worldState().countries.has(e.declareWar)) out.declareWar = e.declareWar;
@@ -624,6 +636,7 @@ function effectLines(c: Country, e: MasterEffects): string[] {
     if (law && opt) lines.push(`Nueva ley: ${law.name.toLowerCase()}, ${opt.name.toLowerCase()}.`);
   }
   if (e.prestige) lines.push(`Prestigio del rey ${e.prestige > 0 ? '+' : '−'}${Math.abs(e.prestige)}.`);
+  if (e.churchFavor) lines.push(`Favor de la Iglesia ${e.churchFavor > 0 ? '+' : '−'}${Math.abs(e.churchFavor)}.`);
   for (const r of e.relations ?? []) lines.push(`Relación con ${s.countries.get(r.country)?.name ?? '?'} ${r.delta > 0 ? '+' : '−'}${Math.abs(r.delta)}.`);
   if (e.declareWar !== undefined) lines.push(`Estado de guerra con ${s.countries.get(e.declareWar)?.name}.`);
   if (e.makePeace !== undefined) lines.push(`Paz firmada con ${s.countries.get(e.makePeace)?.name} por cinco años.`);
@@ -858,6 +871,7 @@ function applyEffects(c: Country, e: MasterEffects) {
     const court = courtOf(c);
     court.prestige = Math.max(0, (court.prestige ?? 0) + e.prestige);
   }
+  if (e.churchFavor) addFavor(c.id, e.churchFavor);
   for (const r of e.relations ?? []) masterRelation(c.id, r.country, r.delta);
   if (e.declareWar !== undefined && e.declareWar !== c.id) masterWarState(c.id, e.declareWar, true);
   if (e.makePeace !== undefined && e.makePeace !== c.id) masterWarState(c.id, e.makePeace, false);
@@ -892,6 +906,13 @@ export function applyMasterResults(y: number): MasterArticle[] {
     applyEffects(c, a.effects ?? {});
     if (a.effects?.migration) applyMigration(c, a.effects.migration);
     addMarks(c, a.effects ?? {}, a.title, y);
+    // Los espías del rey pueden descubrir un motivo secreto del reino espiado.
+    for (const sc of a.effects?.scenes ?? []) {
+      if (sc.scene === 'espionaje' && sc.realm !== undefined && Math.random() < 0.6) {
+        const found = discoverMotive(c.id, sc.realm);
+        if (found) res.effectsText = [...res.effectsText, `Vuestros espías descubren un secreto de ${s.countries.get(sc.realm)?.name}: ${found}`];
+      }
+    }
     a.published = true;
     res.appliedAt = Date.now();
     writeAction(a);

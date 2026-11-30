@@ -1,4 +1,4 @@
-import { armySize, COUNCIL_ROLES, COURTIER_TRAITS, relationKey, RELIGIONS, type Councillor, type Country } from '@risk/shared';
+import { armySize, COUNCIL_ROLES, COURTIER_TRAITS, relationKey, RELIGIONS, type Councillor, type Counsel, type Country } from '@risk/shared';
 import type { WorldModel } from './world';
 import { request, type GameSocket } from './net';
 import { drawAvatar } from './avatar';
@@ -102,7 +102,7 @@ export function councilBlock(socket: GameSocket, world: WorldModel, c: Country, 
   return box;
 }
 
-function openCouncillor(socket: GameSocket, world: WorldModel, c: Country, x: Councillor, notify: (m: string, e?: boolean) => void) {
+export function openCouncillor(socket: GameSocket, world: WorldModel, c: Country, x: Councillor, notify: (m: string, e?: boolean) => void) {
   const overlay = document.createElement('div');
   overlay.className = 'modal';
   overlay.innerHTML = `<div class="modal-box councillor-audience" role="dialog" aria-label="Audiencia">
@@ -123,6 +123,15 @@ function openCouncillor(socket: GameSocket, world: WorldModel, c: Country, x: Co
     p.textContent = `«${l}»`;
     lines.append(p);
   }
+  // Su consejo de este año (con voz de IA si el Máster la tiene encendida).
+  void request<Counsel>(socket, 'counsel:get', {}).then((k) => {
+    const mine = k.lines.find((l) => l.role === x.role);
+    if (!mine) return;
+    const p = document.createElement('p');
+    p.className = `ca-voice st-${mine.stance}`;
+    p.textContent = `«${mine.text}»`;
+    lines.prepend(p);
+  }).catch(() => {});
   const close = () => overlay.remove();
   overlay.querySelector('.close')!.addEventListener('click', close);
   overlay.querySelector('.ca-close')!.addEventListener('click', close);

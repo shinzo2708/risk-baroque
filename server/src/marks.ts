@@ -5,6 +5,7 @@
 import { defaultYears, sceneDef, SCENE_IDS, type Country, type MapMark, type MasterEffects, type PublicUser, type SceneId, type SceneOrder } from '@risk/shared';
 import { worldState } from './world.js';
 import { provinceAdjacency } from './turns.js';
+import { sceneDeed } from './powers.js';
 
 type Data = ReturnType<typeof worldState>['data'] & { marks?: MapMark[]; nextMarkId?: number };
 
@@ -77,6 +78,7 @@ function placeFor(c: Country, o: SceneOrder): number | null {
 export function addMarks(c: Country, e: MasterEffects, label: string, resolvedYear: number) {
   const d = data();
   for (const o of e.scenes ?? []) {
+    sceneDeed(c, o.scene);
     const province = placeFor(c, o);
     if (province === null) continue;
     const years = o.years ?? defaultYears(o.scene);

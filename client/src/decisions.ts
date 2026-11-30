@@ -1,4 +1,5 @@
 import { DEFAULT_LAWS, describeEffect, EVENTS, LAWS, type GameEvent, type LawId } from '@risk/shared';
+import { helpButton } from './wiki';
 import type { WorldModel } from './world';
 import { esc, request, type GameSocket } from './net';
 
@@ -48,17 +49,17 @@ export function openDecisions(socket: GameSocket, world: WorldModel, countryId: 
       return `<article class="ev-card scope-${def.scope}">
         <div class="ev-kind">${def.scope === 'country' ? 'Tu reino' : def.scope === 'global' ? 'Todos los reinos' : 'Votación de los reyes'}</div>
         <h3>${esc(fill(def.title, e))}</h3>
-        <p>${esc(fill(def.text, e))}</p>
+        <p>${esc(fill(def.text, e))}${e.note ? `<br><i>${esc(e.note)}</i>` : ""}</p>
         ${def.scope === 'global' ? `<p class="hint">Se sabrá qué trae al acabar el año.</p>` : `
         <div class="ev-options">${def.options.map((o) => `
           <button data-uid="${e.uid}" data-opt="${o.id}" class="${chosen === o.id ? 'on' : ''}" ${countryId === null ? 'disabled' : ''}>
-            <b>${esc(o.label)}</b><small>${def.scope === 'vote' ? `${votes.filter((v) => v === o.id).length} votos` : ''}</small>
+            <b>${esc(e.labels?.[o.id] ?? o.label)}</b><small>${def.scope === 'vote' ? `${votes.filter((v) => v === o.id).length} votos` : ''}</small>
           </button>`).join('')}</div>
         <p class="hint">${def.scope === 'vote' ? 'Gana la opción más votada y se aplica a todos los reinos al acabar el año.' : chosen ? 'Puedes cambiar de idea hasta que acabe el año.' : 'Si no eliges, la corte elegirá la primera opción.'}</p>`}
       </article>`;
     };
     box.innerHTML = `
-      <div class="re-head"><div class="hud-title">DECISIONES · AÑO ${world.turn.year}</div><button class="close" aria-label="Cerrar">✕</button></div>
+      <div class="re-head"><div class="hud-title">DECISIONES · AÑO ${world.turn.year}</div>${helpButton('sucesos')}<button class="close" aria-label="Cerrar">✕</button></div>
       <div class="ev-grid">${[...mine, ...shared].map(card).join('') || '<p class="hint">Este año no hay sucesos que decidir.</p>'}</div>
       ${country ? `<div class="hud-label">Leyes de ${esc(country.name)}</div>
       <p class="laws-ro">${(Object.keys(LAWS) as LawId[]).map((k) => `${LAWS[k].name}: <b>${(LAWS[k].options as readonly { id: string; name: string }[]).find((o) => o.id === laws[k])?.name ?? laws[k]}</b>`).join(' · ')}</p>

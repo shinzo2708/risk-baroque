@@ -1,4 +1,6 @@
 import { LAWS, SCENES, defaultYears, describeEffect, type EventLogEntry, type LawId, type SceneOrder, type MasterDraft, type MasterEffects, type MasterRow } from '@risk/shared';
+import { helpButton } from './wiki';
+import { openMasterPowers } from './masterPowers';
 import { request, type GameSocket } from './net';
 import type { WorldModel } from './world';
 import { openLoreEditor, openNationSheet } from './nation';
@@ -132,13 +134,13 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
     const res = r?.action?.result;
     const tr = (t: string) => e.troops?.find((x) => x.type === t)?.amount ?? '';
     box.innerHTML = `
-      <div class="re-head"><div class="hud-title">⚖ MESA DEL MÁSTER · AÑO ${world.turn.year}</div><button class="close" aria-label="Cerrar">✕</button></div>
+      <div class="re-head"><div class="hud-title">⚖ MESA DEL MÁSTER · AÑO ${world.turn.year}</div>${helpButton('mesa')}<button class="close" aria-label="Cerrar">✕</button></div>
       <p class="hint">Cada acción se resuelve sola en cuanto el rey la envía: la Mesa detecta lo que quiere hacer y propone efectos con sus ventajas y desventajas, y un borrador narrado. Si no tocas nada, se aplica así al pasar el año. Puedes retocarla y guardar, recalcularla o anularla.</p>
       <details class="ms-bot"><summary>🤖 Bot de Discord</summary>
         <div class="le-actions"><label>Canal público para la Gaceta (ID) <input class="ms-chan" maxlength="22" placeholder="123456789012345678" value=""></label><button class="ms-chan-save">Guardar canal</button><button class="ms-bot-test">Mandarme un mensaje de prueba</button><span class="ms-bot-msg hint"></span></div>
         <p class="hint">Para el ID: en Discord, Ajustes → Avanzado → Modo desarrollador; luego clic derecho en el canal → Copiar ID. El bot necesita permiso para escribir en ese canal.</p>
       </details>
-      <div class="le-actions"><button class="ms-log">📜 Registro de sucesos</button><button class="ms-all">⚡ Recalcular todas las automáticas</button><span class="ms-ai ${ai?.enabled && ai.alive ? 'on' : ''}">${aiLine()}</span>${ai?.enabled && !aiBusy() ? (ai.alive && ai.phase === 'activa' ? '<button class="ms-ai-stop" title="Descarga el modelo y cierra Ollama para liberar la tarjeta gráfica">⏻ Apagar IA</button>' : '<button class="ms-ai-start">⚡ Encender IA</button>') : ''}</div>
+      <div class="le-actions"><button class="ms-log">📜 Registro de sucesos</button><button class="ms-powers">⛪ Poderes y motivos</button><button class="ms-all">⚡ Recalcular todas las automáticas</button><span class="ms-ai ${ai?.enabled && ai.alive ? 'on' : ''}">${aiLine()}</span>${ai?.enabled && !aiBusy() ? (ai.alive && ai.phase === 'activa' ? '<button class="ms-ai-stop" title="Descarga el modelo y cierra Ollama para liberar la tarjeta gráfica">⏻ Apagar IA</button>' : '<button class="ms-ai-start">⚡ Encender IA</button>') : ''}</div>
       <div class="ms-wrap">
         <ul class="ms-list">${rows
           .map((x) => {
@@ -160,6 +162,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
             <label>Oro ± <input type="number" class="fx-gold" step="50" value="${e.gold ?? ''}"></label>
             ${UNITS.map(([id, n]) => `<label>${n} ± <input type="number" class="fx-tr" data-t="${id}" step="100" value="${tr(id)}"></label>`).join('')}
             <label>Estabilidad ± % <input type="number" class="fx-stab" min="-50" max="50" value="${e.stability ?? ''}"></label>
+            <label>Favor de la Iglesia ± <input type="number" class="fx-favor" min="-40" max="40" value="${e.churchFavor ?? ''}"></label>
             <label>Infraestructura ± <input type="number" class="fx-infra" min="-5" max="5" value="${e.infrastructure ?? ''}"></label>
             <label>Prestigio ± <input type="number" class="fx-prest" min="-50" max="50" value="${e.prestige ?? ''}"></label>
             <label>Relación con <select class="fx-relc"><option value="">—</option>${others.map((c) => `<option value="${c.id}" ${e.relations?.[0]?.country === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
@@ -238,6 +241,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
       await load();
     });
     box.querySelector('.ms-log')?.addEventListener('click', () => void openLog());
+    box.querySelector('.ms-powers')?.addEventListener('click', () => void openMasterPowers(socket, world));
     box.querySelector('.ms-all')?.addEventListener('click', async () => {
       try {
         const n = await request<number>(socket, 'master:autoAll');
@@ -263,6 +267,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
       const troops = [...box.querySelectorAll<HTMLInputElement>('.fx-tr')].filter((i) => Number(i.value)).map((i) => ({ type: i.dataset.t as 'infantry', amount: Number(i.value) }));
       if (troops.length) out.troops = troops;
       if (num('.fx-stab')) out.stability = num('.fx-stab');
+      if (num('.fx-favor')) out.churchFavor = num('.fx-favor');
       if (num('.fx-infra')) out.infrastructure = num('.fx-infra');
       if (num('.fx-prest')) out.prestige = num('.fx-prest');
       if (q<HTMLSelectElement>('.fx-relc').value && num('.fx-reld')) out.relations = [{ country: Number(q<HTMLSelectElement>('.fx-relc').value), delta: num('.fx-reld') }, ...(e.relations ?? []).slice(1)];

@@ -209,6 +209,8 @@ export interface Country {
   freeHiddenUntil?: number;
   /** Lote de inicio que le tocó según su historia (para la ficha). */
   startKit?: string;
+  /** País que no es de ningún jugador: la amenaza exterior. */
+  npc?: 'threat';
 }
 
 export interface WorldMeta {

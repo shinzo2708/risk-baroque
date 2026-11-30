@@ -1,4 +1,5 @@
 import { setDiplomacyOpen } from './pending';
+import { helpButton } from './wiki';
 import { FESTIVAL_COST, MAX_FESTIVAL_GUESTS, relationKey, TREATY_KINDS, type ChatMessage, type TreatyKind } from '@risk/shared';
 import type { WorldModel } from './world';
 import { esc, request, type GameSocket } from './net';
@@ -74,7 +75,7 @@ export function openDiplomacy(socket: GameSocket, world: WorldModel, countryId: 
     const incoming = d.proposals.filter((p) => p.to === countryId);
     const prisoners = [...world.countries.values()].filter((c) => c.ruler?.king?.captiveOf === countryId);
     box.innerHTML = `
-      <div class="re-head"><div class="hud-title">DIPLOMACIA</div><button class="close" aria-label="Cerrar">✕</button></div>
+      <div class="re-head"><div class="hud-title">DIPLOMACIA</div>${helpButton('diplomacia')}<button class="close" aria-label="Cerrar">✕</button></div>
       ${incoming.length ? `<div class="hud-label">Propuestas para ti</div><ul class="factors">${incoming.map((p) => `
         <li><span>${esc(name(p.from))} propone <b>${TREATY_KINDS[p.kind].name.toLowerCase()}</b>${p.gold ? ` (${p.gold} oro/año que pagaría ${esc(name(p.from))})` : ''}${p.kind === 'marriage' ? ` entre ${esc(world.countries.get(p.from)?.ruler?.heirs[p.heirFrom ?? -1]?.name ?? '?')} y ${esc(me?.ruler?.heirs[p.heirTo ?? -1]?.name ?? '?')}` : ''}</span>
           <span class="row"><button data-answer="${p.id}" data-accept="1">Aceptar</button><button data-answer="${p.id}" data-accept="0">Rechazar</button></span></li>`).join('')}</ul>` : ''}
@@ -127,7 +128,7 @@ export function openDiplomacy(socket: GameSocket, world: WorldModel, countryId: 
         <ul class="factors">${treaties.map((t) => `<li><span>${TREATY_KINDS[t.kind].name}${t.gold ? ` · ${t.gold} oro/año (${t.a === countryId ? 'pagas tú' : 'te pagan'})` : ''}${t.spouses ? ` · ${esc(t.spouses[0])} y ${esc(t.spouses[1])}` : ''}${t.until ? ` · hasta ${t.until}` : ''}</span>${t.kind !== 'marriage' ? `<button data-break="${t.id}">Romper</button>` : ''}</li>`).join('') || '<li class="hint">Ninguno. Sin pactos, podéis atacaros.</li>'}</ul>
         ${other.ownerId ? `
         <div class="hud-label">Proponer</div>
-        <div class="dp-propose">${(['alliance', 'nonaggression', 'peace', 'trade'] as TreatyKind[]).map((k) => `<button data-propose="${k}" title="${esc(TREATY_KINDS[k].desc)}">${TREATY_KINDS[k].name}</button>`).join('')}</div>
+        <div class="dp-propose">${(['alliance', 'defensive', 'nonaggression', 'peace', 'trade'] as TreatyKind[]).map((k) => `<button data-propose="${k}" title="${esc(TREATY_KINDS[k].desc)}">${TREATY_KINDS[k].name}</button>`).join('')}</div>
         <div class="row"><input class="dp-gold" type="number" min="10" max="5000" value="50" aria-label="Oro al año"><button data-propose="tribute">Ofrecer tributo (pagas tú)</button></div>
         ${myHeirs.length && theirHeirs.length ? `<div class="row"><select class="dp-heir-me">${myHeirs.map((h, i) => `<option value="${i}">${esc(h.name)} (${h.age})</option>`).join('')}</select><select class="dp-heir-them">${theirHeirs.map((h, i) => `<option value="${i}">${esc(h.name)} (${h.age})</option>`).join('')}</select><button data-propose="marriage">Boda real</button></div>` : '<p class="hint">Para una boda real los dos reyes necesitan herederos.</p>'}
         <div class="hud-label">Cartas privadas</div>

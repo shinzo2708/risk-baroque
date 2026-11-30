@@ -35,6 +35,8 @@ import { openTurnAction } from './turnAction';
 import { openMaster } from './master';
 import { openReports } from './dispatch';
 import { openNationSheet } from './nation';
+import { openThrone } from './throne';
+import { openGuide } from './wiki';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('es-ES');
 
@@ -326,6 +328,7 @@ export class TurnPanel {
     const started = w.meta.started;
     const admin = this.admin;
     this.bar.innerHTML = `
+      ${mine !== null && started ? `<button class="tb-throne" title="Tu corte: el consejo, tus motivos secretos, la Iglesia, alianzas y logros">🏰 Salón</button>` : ''}
       ${mine !== null && started ? `<button class="tb-action${glow('action')}" title="Cuenta en texto libre qué hace tu reino este año: leyes, impuestos, obras, intrigas… El Máster lo resuelve">✍ Acción del año${bubble(pend.action)}</button>` : ''}
       ${admin ? `<button class="tb-master" title="Resolver las acciones de los reyes">⚖ Mesa del Máster</button>
       <button class="tb-gm ${this.gmOn?.() ? 'on' : ''}" title="Verlo todo y tocar el mapa: ejércitos, dueños, sucesos y oro">👁 Ojo del Máster</button>` : ''}
@@ -335,10 +338,13 @@ export class TurnPanel {
       <button class="tb-gazette" title="El periódico de todos los reinos">📰 Gaceta${bubble(pend.gazette)}</button>
       ${mine !== null ? `<button class="tb-inv" title="Tu tesoro real: reliquias, joyas, mapas, cartas secretas y armas legendarias; y el mercader del año">🎒 Inventario</button>` : ''}
       <button class="tb-history" title="Cómo ha cambiado el mapa año a año">📜 Historia</button>
+      <button class="tb-guide" title="Guía del reino: cómo se juega, la Iglesia, la amenaza, los motivos…">📖 Guía</button>
       ${mine !== null && started ? `<button class="tb-dec${glow('decisions')}" title="Los sucesos del año que esperan tu decisión">⚖ Sucesos${bubble(nDec)}</button>
       <button class="tb-ready ${ready ? 'on' : ''}${glow('ready')}" title="Cuando todos los reyes estén listos, pasa el año">${ready ? 'Listo ✓' : 'Pasar el año ⏳'}</button>` : ''}`;
     this.bar.querySelector('.tb-gazette')!.addEventListener('click', () => openGazette(this.socket));
     this.bar.querySelector('.tb-history')!.addEventListener('click', () => this.onHistory?.());
+    this.bar.querySelector('.tb-guide')!.addEventListener('click', () => openGuide('inicio'));
+    this.bar.querySelector('.tb-throne')?.addEventListener('click', () => mine !== null && void openThrone(this.socket, this.world, mine, admin));
     this.bar.querySelector('.tb-inv')?.addEventListener('click', () => mine !== null && openInventory(this.socket, this.world, mine));
     this.bar.querySelector('.tb-gm')?.addEventListener('click', () => {
       this.onGm?.();

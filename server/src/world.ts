@@ -152,6 +152,7 @@ function upgradeCountry(c: Partial<Country> & { id: number; name: string; color:
     ...(typeof c.spyAllUntil === 'number' ? { spyAllUntil: c.spyAllUntil } : {}),
     ...(typeof c.freeHiddenUntil === 'number' ? { freeHiddenUntil: c.freeHiddenUntil } : {}),
     ...(c.startKit ? { startKit: c.startKit } : {}),
+    ...(c.npc ? { npc: c.npc } : {}),
   };
 }
 
@@ -483,7 +484,7 @@ export function raffleLeave(userId: string) {
 /** Reparte al azar los países sin rey entre los apuntados (en el servidor). */
 export function raffleDraw(): { userId: string; userName: string; countryId: number; countryName: string }[] {
   if (meta.started) throw new WorldError('La partida ya ha empezado.');
-  const free = [...countries.values()].filter((c) => !c.ownerId);
+  const free = [...countries.values()].filter((c) => !c.ownerId && !c.npc);
   const players = meta.raffle.filter((u) => getUser(u) && ![...countries.values()].some((c) => c.ownerId === u));
   if (!players.length) throw new WorldError('No hay nadie apuntado al sorteo.');
   if (!free.length) throw new WorldError('No quedan países libres.');

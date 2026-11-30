@@ -1,6 +1,7 @@
 // Inventario de los reyes: dar, comprar al mercader, usar, regalar, vender y
 // equipar armas legendarias; botín de batallas, hallazgos en sucesos, bonos de
 // las reliquias y lo que da el Máster.
+import { discoverMotive } from './objectives.js';
 import { armySize, itemDef, ITEMS, relicBonuses, type Country, type InventoryItem, type ItemKind } from '@risk/shared';
 import { WorldError, worldState } from './world.js';
 import { addNews } from './diplomacy.js';
@@ -123,6 +124,8 @@ export function giftItem(userId: string, uid: unknown, to: unknown) {
 
 export interface SpyReport {
   country: string;
+  /** Un motivo secreto suyo, si el espía lo descubre. */
+  secret?: string | null;
   treasury: number;
   armies: { name: string; men: number; province: string }[];
   orders: string[];
@@ -158,6 +161,7 @@ export function useItem(userId: string, uid: unknown, target: unknown): SpyRepor
         country: o.name,
         treasury: Math.floor(o.treasury),
         armies: (st.data.armies ?? []).filter((a) => a.countryId === o.id).map((a) => ({ name: a.name, men: armySize(a.units), province: pname(a.province) })),
+        secret: discoverMotive(c.id, o.id),
         orders: [
           ...ord.moves.map((m) => `Marcha: ${st.data.armies?.find((a) => a.id === m.armyId)?.name ?? 'un ejército'} hacia ${pname(m.to)}`),
           ...ord.recruit.map((r) => `Recluta ${r.amount} hombres en ${pname(r.province)}`),

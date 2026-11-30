@@ -163,12 +163,12 @@ export function openInventory(socket: GameSocket, world: WorldModel, countryId: 
     box.querySelectorAll<HTMLButtonElement>('[data-use]').forEach((b) => b.addEventListener('click', async () => {
       const t = card(b).querySelector<HTMLSelectElement>('.inv-target')?.value;
       try {
-        const r = await request<{ country: string; treasury: number; armies: { name: string; men: number; province: string }[]; orders: string[] } | null>(socket, 'items:use', { uid: Number(b.dataset.use), ...(t ? { target: Number(t) } : {}) });
+        const r = await request<{ country: string; treasury: number; armies: { name: string; men: number; province: string }[]; orders: string[]; secret?: string | null } | null>(socket, 'items:use', { uid: Number(b.dataset.use), ...(t ? { target: Number(t) } : {}) });
         if (r) {
           box.innerHTML = `<div class="re-head"><div class="hud-title">✉ LO QUE DICE LA CARTA</div><button class="close">✕</button></div>
             <div class="spy-report"><h3>${esc(r.country)}</h3><p><b>Tesoro:</b> ${fmt.format(r.treasury)} oro</p>
             <p><b>Ejércitos:</b></p><ul>${r.armies.map((a) => `<li>${esc(a.name)}: ${fmt.format(a.men)} hombres en ${esc(a.province)}</li>`).join('') || '<li>ninguno</li>'}</ul>
-            <p><b>Órdenes de este año:</b></p><ul>${r.orders.map((o) => `<li>${esc(o)}</li>`).join('') || '<li>todavía no ha dado ninguna</li>'}</ul></div>
+            <p><b>Órdenes de este año:</b></p><ul>${r.orders.map((o) => `<li>${esc(o)}</li>`).join('') || '<li>todavía no ha dado ninguna</li>'}</ul>${r.secret ? `<p><b>🎯 Un secreto de su corte:</b> ${esc(r.secret)}</p>` : ''}</div>
             <div class="le-actions"><button class="back">← Volver al tesoro</button></div>`;
           box.querySelector('.close')!.addEventListener('click', close);
           box.querySelector('.back')!.addEventListener('click', () => void render());

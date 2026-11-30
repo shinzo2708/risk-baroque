@@ -35,10 +35,17 @@ export interface EventDef {
   options: EventOption[];
   /** Solo si el reino tiene al menos este oro (para que la opción cara tenga sentido). */
   minGold?: number;
+  /** No sale al azar: lo crea el juego (crisis de sucesión). */
+  special?: boolean;
 }
 
 export const EVENTS: EventDef[] = [
   // --- de un reino ---
+  { id: 'sucesion', scope: 'country', special: true, title: 'El trono vacante de {reino}', text: 'El rey ha muerto y el trono está en disputa. La regencia aguanta, pero el reino debe elegir: o se corona a uno de los aspirantes, o decide el consejo.', options: [
+    { id: 'primero', label: 'Coronar al primer aspirante', effect: { happiness: 2 } },
+    { id: 'segundo', label: 'Coronar al segundo aspirante', effect: { happiness: -2, morale: 5 } },
+    { id: 'consejo', label: 'Que decida el consejo', effect: { happiness: -1, gold: -50 } },
+  ] },
   { id: 'cosecha', scope: 'country', title: 'Cosecha abundante', text: 'Los graneros de {provincia} rebosan este año. Los campesinos esperan que {rey} lo celebre con ellos.', options: [
     { id: 'fiesta', label: 'Organizar fiestas de la cosecha (−60 oro)', effect: { gold: -60, happiness: 6 } },
     { id: 'vender', label: 'Vender el excedente en los mercados', effect: { gold: 150 } },
@@ -138,6 +145,10 @@ export interface GameEvent {
   votes: Record<string, string>;
   /** El gran asunto del año para ese reino: efectos más fuertes. */
   major?: boolean;
+  /** Etiquetas propias de las opciones (crisis de sucesión: nombres de los candidatos). */
+  labels?: Record<string, string>;
+  /** Texto que se añade al del suceso. */
+  note?: string;
   /** Quién eligió (id de Discord), cuándo y desde dónde. */
   chosenBy?: string;
   chosenAt?: number;
@@ -249,3 +260,17 @@ export function describeEffect(e: Effect): string {
   if (e.walls) parts.push(`${sign(e.walls)} murallas`);
   return parts.join(', ') || 'Sin efecto';
 }
+
+/** Cuánto gusta a la Iglesia cada decisión (def.opción). */
+export const EVENT_FAVOR: Record<string, number> = {
+  'catedral.construir': 8,
+  'catedral.modesta': 4,
+  'catedral.no': -3,
+  'hereje.comprar': 4,
+  'hereje.expulsar': 2,
+  'hereje.tolerar': -3,
+  'peste.rezar': 3,
+  'cruzada.si': 8,
+  'cruzada.no': -4,
+  'nobles.arrestar': -1,
+};

@@ -1,4 +1,5 @@
 import type { TurnAction } from '@risk/shared';
+import { helpButton } from './wiki';
 import { request, type GameSocket } from './net';
 import type { WorldModel } from './world';
 
@@ -39,7 +40,7 @@ export async function openTurnAction(socket: GameSocket, world: WorldModel) {
   const cur = list.find((a) => a.year === year);
   const past = list.filter((a) => a.year !== year);
   box.innerHTML = `
-    <div class="re-head"><div class="hud-title">ACCIÓN DEL TURNO · AÑO DE GRACIA ${year}</div><button class="close" aria-label="Cerrar">✕</button></div>
+    <div class="re-head"><div class="hud-title">ACCIÓN DEL TURNO · AÑO DE GRACIA ${year}</div>${helpButton('accion')}<button class="close" aria-label="Cerrar">✕</button></div>
     <p class="hint">Cuenta con tus palabras qué hace tu reino este año: una reforma, una campaña, contratar mercenarios, una boda, una conspiración… El Máster lo lee, decide qué pasa y te lo narra cuando pase el año. Puedes cambiarla hasta entonces.</p>
     <label>Título <input class="ta-title" maxlength="90" placeholder="Ej.: Reforma del ejército y leva en las montañas" value="${esc(cur?.title ?? '')}"></label>
     <label>Qué hace tu reino <textarea class="ta-text" rows="9" maxlength="4000" placeholder="«Su Majestad convoca a las Cortes en la capital para…»">${esc(cur?.text ?? '')}</textarea></label>

@@ -18,6 +18,7 @@ import {
 } from '@risk/shared';
 import { db } from './db.js';
 import { WorldError, worldState } from './world.js';
+import { maybeSuccessionCrisis, marriageBlessing, mediationAnswered, randomTrait, treatyBroken } from './powers.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS chat (
   id INTEGER PRIMARY KEY AUTOINCREMENT, a INTEGER NOT NULL, b INTEGER NOT NULL,
@@ -83,12 +84,12 @@ export function treatiesBetween(a: number, b: number): Treaty[] {
 
 /** ¿Puede `a` entrar con ejércitos en tierras de `b`? (alianza, no agresión y paz lo impiden) */
 export function canAttack(a: number, b: number): boolean {
-  return !treatiesBetween(a, b).some((t) => t.kind === 'alliance' || t.kind === 'nonaggression' || t.kind === 'peace');
+  return !treatiesBetween(a, b).some((t) => t.kind === 'alliance' || t.kind === 'defensive' || t.kind === 'nonaggression' || t.kind === 'peace');
 }
 
 // --- propuestas ---
 
-export function propose(userId: string, p: { to?: unknown; kind?: unknown; gold?: unknown; heirFrom?: unknown; heirTo?: unknown }) {
+export function propose(userId: string, p: { to?: unknown; kind?: unknown; gold?: unknown; heirFrom?: unknown; heirTo?: unknown; papal?: boolean }) {
   const s = st();
   const me = myCountry(userId);
   const other = needCountry(p?.to);
@@ -98,7 +99,7 @@ export function propose(userId: string, p: { to?: unknown; kind?: unknown; gold?
   if (!(kind in TREATY_KINDS)) throw new WorldError('Pacto no válido.');
   if (kind !== 'tribute' && kind !== 'marriage' && treatiesBetween(me.id, other.id).some((t) => t.kind === kind)) throw new WorldError('Ya tenéis ese pacto.');
   if (s.d.proposals.some((x) => x.from === me.id && x.to === other.id && x.kind === kind)) throw new WorldError('Ya le has propuesto eso; espera su respuesta.');
-  const prop: Proposal = { id: s.data.nextTreatyId!++, kind, from: me.id, to: other.id, year: year() };
+  const prop: Proposal = { id: s.data.nextTreatyId!++, kind, from: me.id, to: other.id, year: year(), ...(p.papal && kind === 'peace' ? { papal: true } : {}) };
   if (kind === 'tribute') {
     const g = p.gold;
     if (typeof g !== 'number' || !Number.isInteger(g) || g < 10 || g > 5000) throw new WorldError('El tributo va de 10 a 5000 oro al año.');
@@ -125,6 +126,7 @@ export function answer(userId: string, id: unknown, accept: unknown): string | n
   const from = s.countries.get(p.from);
   if (!accept || !from) {
     if (from) addRelation(from.id, me.id, -5);
+    if (p.papal) mediationAnswered(me.id);
     s.save();
     return null;
   }
@@ -138,11 +140,12 @@ export function answer(userId: string, id: unknown, accept: unknown): string | n
     t.spouses = [h1.name, h2.name];
   }
   // La paz termina las demás hostilidades; una alianza sustituye a la no agresión.
-  if (p.kind === 'alliance') s.d.treaties = s.d.treaties.filter((x) => !(x.kind === 'nonaggression' && treatiesBetween(p.from, me.id).includes(x)));
+  if (p.kind === 'alliance' || p.kind === 'defensive') s.d.treaties = s.d.treaties.filter((x) => !(x.kind === 'nonaggression' && treatiesBetween(p.from, me.id).includes(x)));
   s.d.treaties.push(t);
+  const blessing = p.kind === 'marriage' ? marriageBlessing(p.from, me.id) : '';
   addRelation(p.from, me.id, p.kind === 'marriage' ? 25 : p.kind === 'alliance' ? 20 : 10);
   s.save();
-  return `${from.name} y ${me.name} firman: ${TREATY_KINDS[p.kind].name.toLowerCase()}${t.spouses ? ` (${t.spouses[0]} y ${t.spouses[1]})` : ''}${t.gold ? ` de ${t.gold} oro al año` : ''}.`;
+  return `${from.name} y ${me.name} firman: ${TREATY_KINDS[p.kind].name.toLowerCase()}${t.spouses ? ` (${t.spouses[0]} y ${t.spouses[1]})` : ''}${t.gold ? ` de ${t.gold} oro al año` : ''}.${p.papal ? ' El Papa bendice la paz.' : ''}${blessing}`;
 }
 
 export function breakTreaty(userId: string, treatyId: unknown): string {
@@ -156,6 +159,7 @@ export function breakTreaty(userId: string, treatyId: unknown): string {
   s.d.treaties = s.d.treaties.filter((x) => x !== t);
   const other = t.a === me.id ? t.b : t.a;
   addRelation(me.id, other, -30);
+  treatyBroken(me.id);
   // Romper la palabra dada indigna al pueblo.
   for (const p of s.provinces.values()) if (p.countryId === me.id) p.happiness = Math.max(0, p.happiness - 5);
   s.save();
@@ -295,7 +299,7 @@ export function resolveDiplomacy(rand: () => number): { title: string; lines: st
     if (r.consort && r.consort.age < 45 && r.age < 60 && r.heirs.length < 6 && rand() < 0.15) {
       const names = ['Alfonso', 'Fernando', 'Enrique', 'Juan', 'Felipe', 'Carlos', 'Isabel', 'Juana', 'Leonor', 'Blanca', 'María', 'Berenguela'];
       const name = names[Math.floor(rand() * names.length)];
-      r.heirs.push({ name, age: 0 });
+      r.heirs.push({ name, age: 0, traits: [randomTrait(rand)] });
       out.push({ title: `Nace un heredero en ${c.name}`, lines: [`${r.title} ${r.name} y ${r.consort.name} celebran el nacimiento de ${name}. Repican las campanas.`], countries: [c.id] });
     }
 
@@ -304,6 +308,21 @@ export function resolveDiplomacy(rand: () => number): { title: string; lines: st
       const old = `${r.title} ${r.name}`;
       const adults = [...r.heirs].sort((a, b) => b.age - a.age);
       const heir = adults[0];
+      // Trono en disputa: gobierna un regente hasta que el reino decida (suceso del año que empieza).
+      if (c.ownerId && maybeSuccessionCrisis(c, old, rand)) {
+        c.ruler = {
+          ...r,
+          ancestors: [...(r.ancestors ?? []), { name: r.name, title: r.title, age: r.age, died: year() }].slice(-12),
+          name: 'el Consejo de Regencia',
+          title: 'Regente',
+          consort: null,
+          traits: [],
+          king: { location: c.capital ?? k.location, travelTo: null, captiveOf: null },
+        };
+        for (const p of s.provinces.values()) if (p.countryId === c.id) p.happiness = Math.max(0, p.happiness - 5);
+        out.push({ title: `Muere ${old}: el trono, en disputa`, lines: [`${old} ha muerto a los ${r.age} años y no está claro quién debe sucederle. Un consejo de regencia gobierna ${c.name} mientras los aspirantes reúnen partidarios.`], countries: [c.id] });
+        continue;
+      }
       if (heir) {
         c.ruler = {
           ...r,
@@ -312,7 +331,7 @@ export function resolveDiplomacy(rand: () => number): { title: string; lines: st
           age: heir.age,
           heirs: r.heirs.filter((h) => h !== heir),
           consort: null,
-          traits: [],
+          traits: heir.traits ?? [],
           avatar: randomAvatar(rand),
           king: { location: c.capital ?? k.location, travelTo: null, captiveOf: null },
         };

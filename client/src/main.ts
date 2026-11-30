@@ -18,6 +18,9 @@ import { mountPending } from './pending';
 import { mountTooltips } from './tooltips';
 mountTooltips();
 import { setTreeWorld } from './familyTree';
+import { installGuideButtons } from './wiki';
+
+installGuideButtons();
 import './style.css';
 
 const game = new Phaser.Game({

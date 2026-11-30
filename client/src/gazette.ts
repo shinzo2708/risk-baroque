@@ -21,6 +21,8 @@ const KIND_LABEL: Record<string, string> = {
   chronicle: 'Crónica',
   master: 'Crónicas de los reinos',
   communique: 'Por todas las cortes',
+  church: 'Noticias de Roma',
+  threat: 'La amenaza',
 };
 
 /** Último año de la Gaceta que este navegador ha leído. */
@@ -92,6 +94,7 @@ function weight(a: Article): number {
   const t = a.title.toLowerCase();
   if (a.kind === 'conquest' && t.includes('capital')) return 100;
   if (a.kind === 'battle') return 80;
+  if (a.kind === 'threat') return 75;
   if (t.includes('independiente')) return 75;
   if (a.kind === 'naval') return 70;
   if (a.kind === 'conquest') return 60;

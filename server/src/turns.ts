@@ -29,7 +29,9 @@ import {
   type UnitType,
 } from '@risk/shared';
 import { db } from './db.js';
-import { WorldError, worldState } from './world.js';
+import { createCountry, WorldError, worldState } from './world.js';
+import { expireCalls, issueCalls, pushAlerts, planThreat, resolveChurch, threatAfterBattles, yearlyHonours } from './powers.js';
+import { checkMotives } from './objectives.js';
 import { rng } from './worldgen.js';
 import { buildGazette, type YearLog } from './gazette.js';
 import { generateEvents, resolveEvents, takePress } from './events.js';
@@ -216,6 +218,11 @@ export function resolveYear(): TurnSummary {
   // 0b) Decisiones de los eventos del año.
   log.events = resolveEvents();
   log.press = takePress();
+
+  // 0c) La amenaza exterior: presagios, llegada, refuerzos y rumbo de sus ejércitos.
+  const threat = planThreat(rand, createCountry, newGeneral);
+  log.threat = [...threat.news];
+  pushAlerts(threat.alerts.map((a) => ({ ...a, type: 'alarma' as const })));
 
   // 1) Licenciar y reclutar.
   for (const [cid, o] of Object.entries(st.data.orders!)) {
@@ -407,11 +414,18 @@ export function resolveYear(): TurnSummary {
   // Ejércitos vacíos fuera.
   for (let i = armies.length - 1; i >= 0; i--) if (armySize(armies[i].units) <= 0) armies.splice(i, 1);
 
+  // 4a) Gloria contra la amenaza, llamadas a las armas (las del año pasado sin respuesta son traición).
+  log.threat!.push(...threatAfterBattles(log.battles));
+  expireCalls();
+  const calls = issueCalls(log.battles);
+
   // 4b) Espías: cada reino vigila sus tierras y sus fronteras.
   (st.data as { spotted?: unknown[] }).spotted = spotHiddenArmies(adj, rand);
 
   // 5) Economía: ingresos, mantenimiento y bancarrota.
   for (const c of st.countries.values()) {
+    // La amenaza no paga soldadas: vive del saqueo.
+    if (c.npc) continue;
     const own = [...st.provinces.values()].filter((p) => p.countryId === c.id);
     // Clima del año y bienes (los propios y los de las rutas comerciales).
     const weather = WEATHERS[weatherOf(c.id)];
@@ -440,7 +454,10 @@ export function resolveYear(): TurnSummary {
   // 5b) Diplomacia: tributos, viajes del rey, capturas, familia y sucesión.
   applyCouncilBonuses();
   yearlyItems();
-  log.diplo = [...weatherNews(), ...battleLoot(log.battles, rand), ...takeNews(), ...resolveDiplomacy(rand), ...resolveCourt(), ...resolveLandTrade()];
+  log.diplo = [...weatherNews(), ...battleLoot(log.battles, rand), ...takeNews(), ...calls, ...resolveDiplomacy(rand), ...resolveCourt(), ...resolveLandTrade(), ...yearlyHonours(log)];
+  log.church = resolveChurch(rand);
+  // Motivos secretos: cumplidos y caducados (avisos privados).
+  pushAlerts(checkMotives(log.battles, log.conquests).map((n) => ({ countries: [n.country], title: n.title, text: n.text, type: 'anio' as const })));
   log.naval = [...nav.logs, ...resolveNavalYear(rand, nav.blockaded)];
 
   // 6) Provincias: población, contento, revueltas.

@@ -1,10 +1,11 @@
 // Eventos del año: uno por reino con rey, a veces uno global y a veces una
 // votación de todos los reyes. Se eligen durante el año y se aplican al acabarlo.
-import { DEFAULT_LAWS, EVENTS, eventScene, LAWS, type Country, type Effect, type EventDef, type EventLogEntry, type GameEvent, type LawId, type Laws } from '@risk/shared';
+import { DEFAULT_LAWS, EVENT_FAVOR, EVENTS, eventScene, LAWS, type Country, type Effect, type EventDef, type EventLogEntry, type GameEvent, type LawId, type Laws } from '@risk/shared';
 import { db, getUser } from './db.js';
 import { eventFind } from './items.js';
 import { WorldError, worldState } from './world.js';
 import { addMarks } from './marks.js';
+import { addFavor, crown, successionPending } from './powers.js';
 
 export interface PressItem {
   country: number;
@@ -52,11 +53,21 @@ export function generateEvents(year: number, rand: () => number) {
   for (const c of kings) {
     const own = [...st.provinces.values()].filter((p) => p.countryId === c.id);
     if (!own.length) continue;
-    const pool = EVENTS.filter((d) => d.scope === 'country' && (!d.minGold || c.treasury >= d.minGold));
+    // Trono en disputa: la crisis de sucesión es el gran asunto del año.
+    const succ = successionPending(c.id);
+    if (succ) {
+      const [a, b] = succ.candidates;
+      events.push({
+        uid: st.data.nextEventUid!++, def: 'sucesion', year, countryId: c.id, province: c.capital ?? pick(own).id, choice: null, votes: {}, major: true,
+        labels: { primero: `Coronar a ${a.name} (${a.claim}, ${a.age} años)`, segundo: `Coronar a ${b.name} (${b.claim}, ${b.age} años)`, consejo: 'Que decida el consejo (el de más edad)' },
+        note: `Ha muerto ${succ.deceased}. Aspiran al trono ${a.name}, ${a.claim}, y ${b.name}, ${b.claim}.`,
+      });
+    }
+    const pool = EVENTS.filter((d) => d.scope === 'country' && !d.special && (!d.minGold || c.treasury >= d.minGold));
     // Un gran asunto y uno o dos menores, sin repetir.
     const n = 2 + (rand() < 0.5 ? 1 : 0);
     const used = new Set<string>();
-    for (let k = 0; k < n && used.size < pool.length; k++) {
+    for (let k = succ ? 1 : 0; k < n && used.size < pool.length; k++) {
       let def = pick(pool);
       for (let tries = 0; used.has(def.id) && tries < 20; tries++) def = pick(pool);
       if (used.has(def.id)) break;
@@ -172,9 +183,11 @@ export function resolveEvents(): EventOutcome[] {
       const eff = ev.major ? scaleEffect(opt.effect, 1.5) : opt.effect;
       applyEffect(c, eff, ev.province);
       log(ev, title, def, opt.id, eff, !ev.choice);
+      if (EVENT_FAVOR[`${def.id}.${opt.id}`]) addFavor(c.id, EVENT_FAVOR[`${def.id}.${opt.id}`]);
+      const crowned = def.id === 'sucesion' ? crown(c, opt.id, Math.random) : '';
       const scene = eventScene(def.id, opt.id);
       if (scene) addMarks(c, { scenes: [{ scene, ...(ev.province !== null ? { province: ev.province } : {}), intensity: ev.major ? 3 : 2 }] }, title, ev.year);
-      out.push({ title, lines: [`${c.ruler ? `${c.ruler.title} ${c.ruler.name}` : c.name} decidió: «${opt.label.replace(/ \(.*\)$/, '')}».${ev.choice ? '' : ' (La corte decidió por él, que no dijo nada.)'}`], countries: [c.id] });
+      out.push({ title, lines: [`${def.id === 'sucesion' ? `El consejo de regencia de ${c.name}` : c.ruler ? `${c.ruler.title} ${c.ruler.name}` : c.name} decidió: «${(ev.labels?.[opt.id] ?? opt.label).replace(/ \(.*\)$/, '')}».${ev.choice ? '' : ' (La corte decidió por él, que no dijo nada.)'}`, ...(crowned ? [crowned] : [])], countries: [c.id] });
     } else if (def.scope === 'global') {
       const opt = def.options[0];
       for (const c of st.countries.values()) applyEffect(c, opt.effect, null);
@@ -185,6 +198,7 @@ export function resolveEvents(): EventOutcome[] {
       for (const v of Object.values(ev.votes)) tally.set(v, (tally.get(v) ?? 0) + 1);
       const winner = def.options.reduce((best, o) => ((tally.get(o.id) ?? 0) > (tally.get(best.id) ?? 0) ? o : best), def.options[0]);
       for (const c of st.countries.values()) applyEffect(c, winner.effect, null);
+      for (const [cid, v] of Object.entries(ev.votes)) if (EVENT_FAVOR[`${def.id}.${v}`]) addFavor(Number(cid), EVENT_FAVOR[`${def.id}.${v}`]);
       log(ev, title, def, winner.id, winner.effect, !Object.keys(ev.votes).length);
       const votes = def.options.map((o) => `${o.label.replace(/ \(.*\)$/, '')}: ${tally.get(o.id) ?? 0}`).join(' · ');
       out.push({ title, lines: [eventText(ev).text, `Votos — ${votes}.`, `Se impone: «${winner.label.replace(/ \(.*\)$/, '')}».`], countries: [] });

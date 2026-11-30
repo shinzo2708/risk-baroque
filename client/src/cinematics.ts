@@ -190,7 +190,7 @@ export async function decisionsCinematic(socket: GameSocket, world: WorldModel, 
       drawIllustration(el.querySelector('canvas')!, def.id);
       el.querySelector('h2')!.textContent = fill(def.title, e);
       // El texto aparece letra a letra, como si se leyera en voz alta.
-      const full = fill(def.text, e);
+      const full = fill(def.text, e) + (e.note ? ` ${e.note}` : '');
       const tp = el.querySelector<HTMLElement>('.cine-text')!;
       let i = 0;
       const typer = window.setInterval(() => {
@@ -203,7 +203,7 @@ export async function decisionsCinematic(socket: GameSocket, world: WorldModel, 
         const b = document.createElement('button');
         b.className = 'cine-option';
         const t = document.createElement('b');
-        t.textContent = o.label;
+        t.textContent = e.labels?.[o.id] ?? o.label;
         const sm = document.createElement('small');
         // Lo que pasará no se dice hasta que pase.
         sm.textContent = '';

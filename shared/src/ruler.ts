@@ -69,6 +69,8 @@ export const RULER_TITLES = ['Rey', 'Reina', 'Emperador', 'Emperatriz', 'Gran Du
 export interface FamilyMember {
   name: string;
   age: number;
+  /** Rasgos del heredero (los hereda como rey). */
+  traits?: TraitId[];
 }
 
 export interface Ruler {

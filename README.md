@@ -283,6 +283,50 @@ Todo vive en `server/src/lore.ts` (tipos en `shared/src/lore.ts`).
 
   Se filtra por año y por reino. Se guarda en la tabla `event_log`. Los años anteriores al registro se rehacen desde su Gaceta (sin hora ni quién).
 
+### Poderes, corte y motivos
+
+- **La Iglesia** (`server/src/powers.ts`) es «la Santa Sede», con su Papa.
+  - Tiene un **favor** con cada reino, de −100 a 100. Los reinos de otra fe ganan favor a la mitad.
+  - **Sube** con la fe en la acción del año (reglas o IA; el campo «Favor de la Iglesia» de la Mesa), las procesiones y monumentos del mapa, sucesos piadosos y pagar diezmos.
+  - **Baja** con los saqueos, desaires, traiciones y romper pactos.
+  - Al pasar el año, con 50 o más **bendice** (contento y prestigio, como mucho cada 3 años). Con −50 o menos **excomulga** (contento −4 al año en las provincias de su fe y relación −10 con los reyes fieles). Perdona al superar −20.
+  - A veces pide un **diezmo o una cruzada**; el bot lo avisa. Sin respuesta, −15 de favor.
+  - Un rey puede **denunciar** a otro (150 de oro) o pedir la **mediación** del Papa en una guerra (100 de oro): manda una paz papal, y quien la rechace pierde favor.
+  - Bendice las **bodas** (+5 de prestigio) salvo que un contrayente esté excomulgado.
+  - La excomunión es pública en la ficha del reino; el favor exacto solo lo ven su rey y el admin.
+- **La amenaza exterior** es un país NPC (`npc: 'threat'`) que se despierta desde la Mesa (⛪ Poderes y motivos → 🔥 Amenaza), con nombre, caudillo, lado y año.
+  - El año antes hay presagios. Luego entra por la provincia más extrema de su lado y recibe oleadas cada dos años, un 25 % mayores (como mucho 4 ejércitos).
+  - Marcha hacia la tierra de reyes más cercana y no paga mantenimiento.
+  - Avisa por la Gaceta y por Discord (alarma) a los reinos amenazados.
+  - Quien la vence gana prestigio, favor y el logro «Azote de la amenaza». Se da por vencida tras 2 años sin ejércitos ni tierras.
+- **Coaliciones y llamadas a las armas.**
+  - Hay un pacto nuevo, el **pacto defensivo**, y la alianza pasa a llamarse «Alianza militar».
+  - Las coaliciones (contra un rey o contra la amenaza) se crean en el Salón del trono e invitan a otros.
+  - Si atacan a un aliado o a un socio de coalición, el aliado recibe una **llamada a las armas** y tiene el año para acudir (entra en guerra, +reputación) o negarse.
+  - No contestar es traición: −20 de reputación, −10 de favor, el pacto roto, el logro «Traidor» y la noticia en la Gaceta.
+  - La **reputación** (0-100) es pública.
+- **Dinastías, apodos y logros.**
+  - Los herederos nacen con un rasgo que heredan al reinar.
+  - Si el rey muere sin heredero claro (sin hijos, el mayor menor de edad con otro adulto, o a veces con varios hijos) hay **crisis de sucesión**: gobierna un consejo de regencia y el gran asunto del año siguiente es elegir aspirante. El perdedor adulto puede marcharse con sus partidarios.
+  - Los hechos del rey (batallas, conquistas, fiestas, piedad, obras, intrigas, lealtad, traiciones) le dan un **apodo**.
+  - Hay 14 **logros** visibles en la ficha.
+- **Motivos secretos** (`server/src/objectives.ts`). No hay marcador ni ganador.
+  - Cada rey tiene 2-3 motivos dentro del mundo: reclamación dinástica sobre una provincia vecina, agravio histórico, deuda, encargo de la Iglesia, ruta necesaria, pacto antiguo, matrimonio prometido, deuda de honor o una profecía contra la amenaza.
+  - Todos apuntan a reyes concretos, y a veces el otro reino recibe un motivo que choca con el primero.
+  - Cumplirlo da **recompensas de verdad**: contento, favor, oro, reputación, prestigio o un título como «el Restaurador» o «Defensor de la Fe».
+  - Si se pasa el plazo, hay castigo: descontento, nobleza inquieta o un pretendiente. Al cerrarse uno, llega otro.
+  - Con la IA encendida, el canciller reescribe la historia del motivo.
+  - Los espías (carta de espía y espionaje en la acción del año) pueden descubrir motivos ajenos.
+  - El admin los ve y edita en la Mesa.
+- **El Salón del trono** (`client/src/throne.ts`, botón 🏰 Salón) es la corte en pixel art animado: el rey en el trono, banderas, consejeros (se pinchan para la audiencia), cortesanos y peticionarios.
+  - Cambia con el reino: fiesta, luto, guerra, pobreza, riqueza, excomunión o amenaza.
+  - Tiene pestañas de Consejo, Motivos, Iglesia, Alianzas y Logros, y botones a la acción del año, sucesos, ficha y diplomacia.
+- **Consejeros con voz** (`server/src/counsel.ts`): el canciller, el mariscal, el tesorero y el obispo dan un consejo breve en primera persona.
+  - Con la IA encendida lo escriben ellos, con la historia, personajes, sucesos, vecinos y motivos (en segundo plano y guardado por año en `counsel_cache`). Si no, son plantillas según el estado del reino.
+  - El canciller da pistas para los motivos.
+- **📖 Guía del reino** (`client/src/wiki.ts`): una wiki barroca con 16 entradas. Hay botones «?» en el Salón, la acción del año, los sucesos, la diplomacia, la ficha y la Mesa, y el tutorial «Funda tu reino» enlaza a ella.
+- **Datos:** todo va en `world.data.powers` (se crea solo; no hace falta migración). Hay tabla nueva `counsel_cache`.
+
 ### Lo naval
 
 - **Zonas marítimas:** el agua se divide sola en zonas con nombre (Golfo de…, Mar de las Sirenas, Océano Tenebroso…), con bordes discontinuos en el mapa. Las flotas saltan de una zona a otra vecina cada año. Las zonas sin costa son alta mar: allí hay más tormentas y las galeras rinden menos.

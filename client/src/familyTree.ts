@@ -1,4 +1,4 @@
-import { GOODS, kingdomGoods } from '@risk/shared';
+import { GOODS, kingdomGoods, TRAITS } from '@risk/shared';
 import { drawAvatar } from './avatar';
 import type { WorldModel } from './world';
 
@@ -37,7 +37,7 @@ export function familyTreeHtml(countryId: number): string {
       <div class="ft-card ft-king"><canvas class="ft-portrait" width="64" height="64"></canvas><b>${esc(r.title)} ${esc(r.name)}</b><small>${r.age} años · reina hoy</small></div>
       ${r.consort ? `<span class="ft-ring">⚭</span><div class="ft-card"><b>${esc(r.consort.name)}</b><small>${r.consort.age} años · consorte</small></div>` : '<span class="ft-ring muted">sin consorte</span>'}
     </div>
-    ${r.heirs.length ? `<div class="ft-line"></div><div class="ft-kids">${r.heirs.map((h) => `<div class="ft-card ${h === eldest ? 'ft-heir' : ''}"><b>${esc(h.name)}</b><small>${h.age} años${h === eldest ? ' · heredero' : ''}</small>${spouseOf(h.name) ? `<small class="ft-wed">${spouseOf(h.name)}</small>` : ''}</div>`).join('')}</div>` : '<p class="hint">Sin hijos todavía: la sucesión está en el aire.</p>'}
+    ${r.heirs.length ? `<div class="ft-line"></div><div class="ft-kids">${r.heirs.map((h) => `<div class="ft-card ${h === eldest ? 'ft-heir' : ''}"><b>${esc(h.name)}</b><small>${h.age} años${h === eldest ? ' · heredero' : ''}</small>${h.traits?.length ? `<small class="ft-trait">${h.traits.map((t) => esc(TRAITS.find((x) => x.id === t)?.name ?? t)).join(', ')}</small>` : ''}${spouseOf(h.name) ? `<small class="ft-wed">${spouseOf(h.name)}</small>` : ''}</div>`).join('')}</div>` : '<p class="hint">Sin hijos todavía: la sucesión está en el aire.</p>'}
   </div>`;
 }
 

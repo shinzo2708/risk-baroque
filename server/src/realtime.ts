@@ -18,6 +18,9 @@ import * as marks from './marks.js';
 import * as gm from './gm.js';
 import * as notify from './discord.js';
 import * as items from './items.js';
+import * as powers from './powers.js';
+import * as motives from './objectives.js';
+import { counselFor } from './counsel.js';
 
 interface SocketData {
   user: PublicUser;
@@ -65,6 +68,9 @@ export function createRealtime(httpServer: HttpServer) {
     notify.yearResolved(summary);
     console.log(`[turnos] Año ${summary.year} resuelto: ${summary.battles.length} batallas, ${summary.conquests.length} cambios de dueño.`);
   }
+
+  // Motivos secretos: cada rey con partida en marcha tiene los suyos (solo se rellenan los que falten).
+  if (world.worldState().meta.started) motives.assignMotives();
 
   // Plazo de cada año: si se acaba, el año se resuelve solo.
   setInterval(() => {
@@ -241,6 +247,30 @@ export function createRealtime(httpServer: HttpServer) {
     playerAction('festival:hold', (p: { guests: unknown }) => diplo.addNews('Fiestas reales', diplo.holdFestival(user.id, p?.guests), []), 'all');
     playerAction('king:travel', (p: { to: unknown }) => diplo.travel(user.id, p?.to), 'countries');
     playerAction('king:release', (p: { country: unknown }) => diplo.addNews('Un rey recupera la libertad', diplo.release(user.id, p?.country), []), 'countries');
+    // Poderes: la Iglesia, coaliciones y llamadas a las armas.
+    const answerWith = <T>(ack: unknown, fn: () => T) => {
+      if (typeof ack !== 'function') return;
+      try { ack({ ok: true, data: fn() }); } catch (err) { ack({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' }); if (!(err instanceof world.WorldError)) console.error('[poderes]', err); }
+    };
+    socket.on('powers:get', (ack) => answerWith(ack, () => powers.powersView(user)));
+    socket.on('objectives:get', (ack) => answerWith(ack, () => motives.objectivesView(user)));
+    socket.on('counsel:get', async (p, ack) => {
+      if (typeof ack !== 'function') return;
+      const mine = world.countryList().find((c) => c.ownerId === user.id);
+      if (!mine) return ack({ ok: false, error: 'No tienes reino.' });
+      try { ack({ ok: true, data: await counselFor(mine, user.role === 'admin' && p?.refresh === true) }); } catch (err) { console.error('[consejo]', err); ack({ ok: false, error: 'El consejo no responde.' }); }
+    });
+    playerAction('church:answer', (p: { id: unknown; pay: unknown }) => powers.answerDemand(user.id, p?.id, p?.pay === true), 'countries');
+    playerAction('church:denounce', (p: { target: unknown }) => powers.denounce(user.id, p?.target), 'countries');
+    playerAction('church:mediate', (p: { target: unknown }) => {
+      const target = powers.requestMediation(user.id, p?.target);
+      diplo.propose(user.id, { to: target, kind: 'peace', papal: true });
+    }, 'diplomacy');
+    playerAction('coalition:create', (p: { name: unknown; against: unknown }) => void powers.createCoalition(user.id, p?.name, p?.against), 'diplomacy');
+    playerAction('coalition:invite', (p: { id: unknown; country: unknown }) => powers.inviteCoalition(user.id, p?.id, p?.country), 'diplomacy');
+    playerAction('coalition:answer', (p: { id: unknown; accept: unknown }) => powers.answerCoalition(user.id, p?.id, p?.accept === true), 'diplomacy');
+    playerAction('coalition:leave', (p: { id: unknown }) => powers.leaveCoalition(user.id, p?.id), 'diplomacy');
+    playerAction('call:answer', (p: { id: unknown; accept: unknown }) => powers.answerCall(user.id, p?.id, p?.accept === true), 'diplomacy');
     socket.on('chat:history', (p, ack) => {
       if (typeof ack !== 'function') return;
       try { ack({ ok: true, data: diplo.chatHistory(user.id, p?.with) }); } catch (err) { ack({ ok: false, error: (err as Error).message }); }
@@ -358,6 +388,12 @@ export function createRealtime(httpServer: HttpServer) {
     adminAction(socket, 'master:annul', (p: { country: unknown; annulled: unknown }) => lore.masterAnnul(p?.country, p?.annulled), null);
     adminAction(socket, 'master:autoAll', () => lore.masterAutoAll(), null);
     adminAction(socket, 'master:eventLog', () => events.eventLog(), null);
+    adminAction(socket, 'master:powers', () => powers.masterPowers(), null);
+    adminAction(socket, 'master:church', (p: Parameters<typeof powers.masterChurch>[0]) => powers.masterChurch(p ?? {}), 'countries');
+    adminAction(socket, 'master:threat', (p: Parameters<typeof powers.masterThreat>[0]) => powers.masterThreat(p ?? {}), null);
+    adminAction(socket, 'master:dissolve', (p: { id: unknown }) => powers.masterDissolve(p?.id), 'diplomacy');
+    adminAction(socket, 'master:objectives', () => motives.allMotives(), null);
+    adminAction(socket, 'master:objective', (p: Parameters<typeof motives.masterMotive>[0]) => motives.masterMotive(p ?? {}), null);
     socket.on('master:aiStart', (ack) => {
       if (typeof ack !== 'function') return;
       if (user.role !== 'admin') return ack({ ok: false, error: 'Solo el admin.' });

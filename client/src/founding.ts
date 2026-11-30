@@ -1,4 +1,5 @@
 import { randomAvatar, RULER_TITLES, type Country, type Ruler } from '@risk/shared';
+import { helpButton } from './wiki';
 import { animateAvatar } from './avatar';
 import { flagCanvas, flagDesigner } from './flag';
 import { esc, request, type GameSocket } from './net';
@@ -42,7 +43,7 @@ export function openFounding(socket: GameSocket, world: WorldModel, countryId: n
     const overlay = document.createElement('div');
     overlay.className = 'modal founding-modal';
     overlay.innerHTML = `<div class="modal-box founding" role="dialog" aria-label="Funda tu reino">
-      <div class="re-head"><div class="hud-title">FUNDA TU REINO</div></div>
+      <div class="re-head"><div class="hud-title">FUNDA TU REINO</div>${helpButton('inicio', '📖 Guía del reino')}</div>
       <div class="guide-dots">${steps.map(() => '<i></i>').join('')}</div>
       <div class="fd-step"></div>
       <div class="le-actions"><span class="re-msg fd-msg"></span><button class="fd-back">← Atrás</button><button class="fd-next on">Siguiente →</button></div>
