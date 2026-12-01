@@ -235,7 +235,7 @@ export function churchView(id: number): ChurchView {
     blessedThisYear: ch.blessed[id] === year() - 1,
     demands: ch.demands.filter((x) => x.country === id),
     excommunicatedRealms: ch.excommunicated.filter((x) => worldState().countries.get(x)?.religion === c.religion),
-    others: Object.values(ch.faiths).filter((f) => f.religion !== c.religion).map((f) => ({ religion: f.religion, faith: f.faith, title: f.title, leader: f.leader, seatName: f.seatName, tolerance: tolerance(c.religion, f.religion) })),
+    others: Object.values(ch.faiths).filter((f) => f.religion !== c.religion).map((f) => ({ religion: f.religion, faith: f.faith, title: f.title, leader: f.leader, seat: f.seat, seatName: f.seatName, tolerance: tolerance(c.religion, f.religion) })),
   };
 }
 

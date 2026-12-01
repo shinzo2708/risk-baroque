@@ -19,7 +19,7 @@ export const SCENES = [
   { id: 'fiesta', name: 'Fiestas populares', icon: '🎉', kind: 'event' },
   { id: 'torneo', name: 'Torneo', icon: '🏇', kind: 'event' },
   { id: 'feria', name: 'Feria', icon: '🎪', kind: 'event' },
-  { id: 'procesion', name: 'Procesión', icon: '✝', kind: 'event' },
+  { id: 'procesion', name: 'Procesión', icon: '🕯', kind: 'event' },
   { id: 'propaganda', name: 'Pregoneros y carteles', icon: '📯', kind: 'event' },
   { id: 'desfile', name: 'Desfile militar', icon: '🎖', kind: 'event' },
   { id: 'leva', name: 'Campamento de leva', icon: '⛺', kind: 'change' },

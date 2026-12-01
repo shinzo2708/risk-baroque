@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { installPlaceLinks, installSelectFilters } from './placeSearch';
 import { io } from 'socket.io-client';
 import type { PublicUser, WorldSnapshot } from '@risk/shared';
 import { fetchMe, logout } from './api';
@@ -21,6 +22,8 @@ import { setTreeWorld } from './familyTree';
 import { installGuideButtons } from './wiki';
 
 installGuideButtons();
+installSelectFilters();
+installPlaceLinks();
 import './style.css';
 
 const game = new Phaser.Game({

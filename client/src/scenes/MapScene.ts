@@ -308,6 +308,38 @@ export class MapScene extends Phaser.Scene {
     this.redrawOverlay();
   }
 
+  private flash?: Phaser.GameObjects.Graphics;
+
+  /** Vuela hasta una provincia (buscador y enlaces) y la rodea con un contorno dorado que parpadea. */
+  flyToProvince(pid: number) {
+    const a = this.world.areas.get(pid);
+    if (!a || a.anchor < 0) return;
+    const cam = this.cameras.main;
+    const x = (a.anchor % MAP_W) * T + T / 2, y = Math.floor(a.anchor / MAP_W) * T + T / 2;
+    // Salto directo (fiable aunque la pestaña vaya lenta) y se acerca lo bastante para ver el detalle.
+    cam.setZoom(Math.max(cam.zoom, 1.8));
+    cam.centerOn(x, y);
+    // Contorno: los bordes de las casillas de la provincia.
+    this.flash?.destroy();
+    const g = this.add.graphics().setDepth(11.5);
+    const pm = this.world.provinceMap;
+    const line = (w: number, col: number, alpha: number) => {
+      g.lineStyle(w, col, alpha);
+      for (let i = 0; i < pm.length; i++) {
+        if (pm[i] !== pid) continue;
+        const cx = (i % MAP_W) * T, cy = Math.floor(i / MAP_W) * T;
+        if ((i % MAP_W) === 0 || pm[i - 1] !== pid) g.lineBetween(cx, cy, cx, cy + T);
+        if ((i % MAP_W) === MAP_W - 1 || pm[i + 1] !== pid) g.lineBetween(cx + T, cy, cx + T, cy + T);
+        if (i < MAP_W || pm[i - MAP_W] !== pid) g.lineBetween(cx, cy, cx + T, cy);
+        if (i >= pm.length - MAP_W || pm[i + MAP_W] !== pid) g.lineBetween(cx, cy + T, cx + T, cy + T);
+      }
+    };
+    line(6, 0x4a3a2a, 0.8);
+    line(3, 0xe0b040, 1);
+    this.flash = g;
+    this.tweens.add({ targets: g, alpha: 0.25, duration: 450, yoyo: true, repeat: 5, onComplete: () => g.destroy() });
+  }
+
   focusCell(cell: number) {
     // Desde el mapa entero no se puede centrar una esquina: se acerca primero.
     if (this.cameras.main.zoom < 0.9) this.cameras.main.setZoom(1);

@@ -677,3 +677,19 @@ table.breakdown th { background: #3a2818; color: var(--gold); font-weight: norma
 .act-row.k-resultado { background: rgba(224, 176, 64, 0.07); }
 .act-letter summary { cursor: pointer; color: #e0b040; font-size: 12px; }
 .act-letter-text { background: #f3e6c4; color: #2a1a0e; padding: 6px 10px; border: 1px solid #5a3d22; font: italic 14px/1.45 Georgia, serif; white-space: pre-wrap; }
+
+/* --- Buscador del mapa, filtros y enlaces a sitios --- */
+.map-search { position: fixed; top: 64px; right: 12px; z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.map-search .ms-open { box-shadow: 2px 2px 0 #000; }
+.map-search .ms-panel { width: min(360px, 86vw); background: #2a1f16; border: 2px solid #5a3d22; box-shadow: 3px 3px 0 #000; padding: 6px; }
+.map-search .ms-q { width: 100%; box-sizing: border-box; font-size: 14px; padding: 6px 8px; }
+.map-search .ms-res { list-style: none; margin: 4px 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.map-search .ms-res li { display: grid; grid-template-columns: 22px 1fr; column-gap: 6px; padding: 4px 6px; cursor: pointer; border-bottom: 1px solid rgba(90, 61, 34, 0.5); }
+.map-search .ms-res li small { grid-column: 2; opacity: 0.75; font-size: 11px; }
+.map-search .ms-res li.on, .map-search .ms-res li:hover { background: rgba(224, 176, 64, 0.18); }
+.map-search .ms-res li.ms-head { display: block; cursor: default; opacity: 0.7; font-size: 12px; }
+.map-search .ms-ico { grid-row: span 2; text-align: center; }
+.sel-filter { display: block; width: 100%; box-sizing: border-box; font-size: 12px; margin-bottom: 2px; padding: 2px 6px; }
+.dest-pick input { width: 100%; box-sizing: border-box; font-size: 12px; margin-top: 3px; }
+a.place-link { color: inherit; text-decoration: underline dotted #b8860b; text-underline-offset: 2px; cursor: pointer; }
+a.place-link:hover { color: #b8860b; background: rgba(224, 176, 64, 0.15); }

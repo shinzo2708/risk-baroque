@@ -1,4 +1,5 @@
 import { capitalMoveCost, CHANGE_COSTS, COUNTRY_COLORS, CULTURES, MAP_W, provinceIncome, RELIGIONS, TERRAINS, type PublicUser } from '@risk/shared';
+import { mountMapSearch, setPlaceHandler } from './placeSearch';
 import { animateAvatar } from './avatar';
 import { openRulerEditor } from './rulerEditor';
 import { TurnPanel } from './turnPanel';
@@ -26,6 +27,7 @@ export class WorldViewer implements MapController {
   private toast: HTMLElement;
   private selected: number | null = null;
   private unsub: () => void;
+  private unmountSearch: (() => void) | null = null;
   private lastCountryId: number | null = null;
   private stopAvatar: (() => void) | null = null;
   private editorOpen = false;
@@ -66,6 +68,9 @@ export class WorldViewer implements MapController {
     this.turn.gmOn = () => !!this.gm?.on;
     this.turn.onHistory = () => void openHistory(socket, world, this.root, (m, e) => this.notify(m, e));
     this.turn.onFocusCell = (cell) => this.scene()?.focusCell(cell);
+    // Buscador del mapa y enlaces a sitios: vuelan hasta la provincia y la marcan.
+    setPlaceHandler(world, (pid) => this.scene()?.flyToProvince(pid));
+    this.unmountSearch = mountMapSearch(this.root, socket, world, () => this.highlightCountry());
     this.turn.onFocus = (pid) => {
       const area = this.world.areas.get(pid);
       if (area) this.scene()?.focusCell(area.anchor);
@@ -90,6 +95,7 @@ export class WorldViewer implements MapController {
     this.gm?.destroy();
     this.world.setHistory(null);
     this.stopAvatar?.();
+    this.unmountSearch?.();
     this.unsub();
     this.root.innerHTML = '';
     this.root.hidden = true;

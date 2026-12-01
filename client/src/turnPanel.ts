@@ -1,4 +1,5 @@
 import { pendingOf, type Pending } from './pending';
+import { destinationInput } from './placeSearch';
 import { openInventory } from './inventory';
 import { armyStrength, itemDef as itemDefOf } from '@risk/shared';
 import {
@@ -504,6 +505,13 @@ export class TurnPanel {
         this.renderPanel();
       }),
     );
+    // Destino escribiendo (también provincias extranjeras, por cercanía).
+    P.querySelectorAll<HTMLButtonElement>('[data-move]').forEach((b) => {
+      const id = Number(b.dataset.move);
+      const a = this.world.armies.find((x) => x.id === id);
+      if (!a) return;
+      b.closest('.row')?.after(destinationInput(this.world, a.province, (pid) => void this.marchTo(id, pid, false)));
+    });
     P.querySelectorAll<HTMLButtonElement>('[data-move]').forEach((b) =>
       b.addEventListener('click', () => {
         const id = Number(b.dataset.move);

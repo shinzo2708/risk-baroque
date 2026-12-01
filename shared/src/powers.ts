@@ -86,7 +86,7 @@ export interface ChurchView {
   /** Reinos de su misma fe en anatema (es público). */
   excommunicatedRealms: number[];
   /** Las demás fes y cómo se lleva la suya con ellas. */
-  others: { religion: string; faith: string; title: string; leader: string; seatName: string; tolerance: number }[];
+  others: { religion: string; faith: string; title: string; leader: string; seat: number | null; seatName: string; tolerance: number }[];
 }
 
 // --- La amenaza exterior ---
