@@ -666,3 +666,12 @@ table.breakdown th { background: #3a2818; color: var(--gold); font-weight: norma
 .mp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .mp-table td, .mp-table th { border-bottom: 1px solid #5a3d22; padding: 3px 4px; text-align: left; }
 .modal-box.mp .mp-body { max-height: 65vh; overflow-y: auto; }
+
+/* --- Registro de actividad (Mesa) --- */
+.act-list { gap: 2px; }
+.act-row { display: grid; grid-template-columns: 96px 22px 1fr; gap: 6px; align-items: baseline; padding: 3px 6px; border-bottom: 1px solid rgba(90, 61, 34, 0.5); font-size: 13px; }
+.act-when { font-variant-numeric: tabular-nums; opacity: 0.85; display: flex; flex-direction: column; font-size: 12px; }
+.act-when small { opacity: 0.7; font-size: 10px; }
+.act-src { opacity: 0.6; font-style: italic; }
+.act-row.k-ordenes .act-text { color: #f2d2b0; }
+.act-row.k-resultado { background: rgba(224, 176, 64, 0.07); }

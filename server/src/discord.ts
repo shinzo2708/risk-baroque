@@ -20,6 +20,17 @@ import { getReport, publishedAction, readAction, setAction } from './lore.js';
 import { goodsGoldOf, weatherOf } from './gm.js';
 import { chooseOption, currentEvents } from './events.js';
 import { takeAlerts } from './powers.js';
+import { record } from './activity.js';
+
+/** Lo que un rey hace desde Discord también va al registro de la Mesa. */
+function fromDiscord(userId: string, kind: Parameters<typeof record>[1], text: string) {
+  try {
+    const c = [...worldState().countries.values()].find((x) => x.ownerId === userId);
+    record(c?.id ?? null, kind, text, { source: 'discord', who: userId });
+  } catch {
+    /* */
+  }
+}
 import { courtOf } from './court.js';
 import { atWarWith, relation } from './diplomacy.js';
 
@@ -554,12 +565,18 @@ async function onInteraction(i: Interaction) {
     if (i.type === 5 && i.data?.custom_id === 'accion') {
       const val = (id: string) => i.data?.components?.flatMap((r) => r.components).find((x) => x.custom_id === id)?.value ?? '';
       setAction(userId, val('titulo'), val('texto'));
+      fromDiscord(userId, 'accion', `escribe su acción del año (desde Discord): «${clip(val('titulo'), 90)}» — ${clip(val('texto'), 300)}`);
       onChange('actions');
       return respond(i, ephemeral([signed(c, { title: '✍ Acción enviada', description: `«${clip(val('titulo'), 200)}»\n\nEl Máster la tendrá en cuenta al cerrar el año. Podéis cambiarla con \`/accion\` hasta entonces.` })]));
     }
     if (i.type === 3 && i.data?.custom_id?.startsWith('ev:')) {
       const [, uid, opt] = i.data.custom_id.split(':');
       chooseOption(userId, Number(uid), opt, 'discord');
+      {
+        const ev = currentEvents().find((x) => x.uid === Number(uid));
+        const d = ev ? EVENTS.find((x) => x.id === ev.def) : undefined;
+        fromDiscord(userId, 'suceso', `elige (desde Discord) en «${d?.title.replace(/\{[^}]+\}/g, '…') ?? 'un suceso'}»: ${ev?.labels?.[opt] ?? d?.options.find((o) => o.id === opt)?.label ?? opt}`);
+      }
       onChange('events');
       const e = currentEvents().find((x) => x.uid === Number(uid));
       const def = e ? EVENTS.find((d) => d.id === e.def) : undefined;
@@ -619,6 +636,7 @@ async function onDirectMessage(userId: string, text: string) {
   if (t === 'listo') {
     try {
       setReady(userId, true);
+      fromDiscord(userId, 'turno', 'pulsa «Listo» (desde Discord)');
       onChange('turn');
       return reply({ title: '⏳ Listo', description: allReady() ? 'Sois el último: el año se resolverá en cuanto el Máster lo pase.' : 'Anotado. Cuando estén todos, pasa el año.' });
     } catch (err) {

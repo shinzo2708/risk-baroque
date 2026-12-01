@@ -204,6 +204,8 @@ export interface ClientToServerEvents {
   'master:dissolve': (p: { id: number }, ack: Ack) => void;
   'master:objectives': (ack: Ack<import('./powers').Objective[]>) => void;
   'master:objective': (p: { op: 'edit' | 'delete' | 'new'; id?: number; country?: number; text?: string; goal?: string; deadline?: number }, ack: Ack) => void;
+  /** Registro de actividad de todos los reinos, en vivo (admin). */
+  'master:activity': (ack: Ack<import('./events').ActivityEntry[]>) => void;
   /** Registro de sucesos resueltos (admin). */
   'master:eventLog': (ack: Ack<import('./events').EventLogEntry[]>) => void;
   /** Estado de la IA local de la Mesa (Ollama): si está activa, si responde, modelo y tiempos. */

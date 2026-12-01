@@ -1,5 +1,6 @@
 // Motor de turnos: 1 turno = 1 año. Las órdenes de los reyes son secretas y
 // se resuelven todas a la vez al final del año (como en Diplomacy).
+import { record } from './activity.js';
 import {
   armySize,
   armyStrength,
@@ -238,6 +239,7 @@ export function resolveYear(): TurnSummary {
       // Si era una compañía de mercenarios, se va también de la historia del reino.
       mercenaryGone(c, a.id);
       log.disbanded.push({ country: c.id, army: a.name, men: armySize(a.units) });
+      record(c.id, 'resultado', `Se disuelve ${a.name} (#${a.id}, ${armySize(a.units)} hombres): vuelven a casa.`, { source: 'año', year });
     }
     for (const r of o.recruit) {
       const prov = st.provinces.get(r.province);
@@ -263,6 +265,7 @@ export function resolveYear(): TurnSummary {
       }
       a.units[r.type] += amount;
       log.recruits.push({ country: c.id, province: prov.id, type: r.type, amount });
+      record(c.id, 'resultado', `Recluta ${amount} de ${r.type} en ${prov.name} (${a.name}).`, { source: 'año', year });
     }
   }
 
@@ -411,6 +414,7 @@ export function resolveYear(): TurnSummary {
       }
     }
     log.conquests.push({ province: prov.id, from, to: winner });
+    record(winner, 'resultado', `Conquista ${prov.name}${from !== null ? ` a ${st.countries.get(from)?.name}` : ''}.`, { source: 'año', year });
     summary.conquests.push({ province: prov.id, from, to: winner });
   }
   // Ejércitos vacíos fuera.

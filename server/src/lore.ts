@@ -2,6 +2,7 @@
 // rivales, dinastía, mercenarios, regimientos y personajes), la acción libre de
 // cada turno que resuelve el Máster con efectos rápidos y una crónica narrada,
 // el informe de inteligencia de cada año y la ficha de nación.
+import { record } from './activity.js';
 import {
   ACHIEVEMENTS,
   armySize,
@@ -915,6 +916,7 @@ export function applyMasterResults(y: number): MasterArticle[] {
     applyEffects(c, a.effects ?? {});
     if (a.effects?.migration) applyMigration(c, a.effects.migration);
     addMarks(c, a.effects ?? {}, a.title, y);
+    record(c.id, 'resultado', `La Mesa resuelve «${a.title}»: ${res.effectsText.join(' ') || 'sin efectos'}`, { source: 'año', year: y });
     // Los espías del rey pueden descubrir un motivo secreto del reino espiado.
     for (const sc of a.effects?.scenes ?? []) {
       if (sc.scene === 'espionaje' && sc.realm !== undefined && Math.random() < 0.6) {

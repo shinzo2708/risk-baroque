@@ -1,4 +1,4 @@
-import { LAWS, SCENES, defaultYears, describeEffect, type EventLogEntry, type LawId, type SceneOrder, type MasterDraft, type MasterEffects, type MasterRow } from '@risk/shared';
+import { ACTIVITY_KINDS, LAWS, SCENES, defaultYears, describeEffect, type ActivityEntry, type EventLogEntry, type LawId, type SceneOrder, type MasterDraft, type MasterEffects, type MasterRow } from '@risk/shared';
 import { helpButton } from './wiki';
 import { openMasterPowers } from './masterPowers';
 import { request, type GameSocket } from './net';
@@ -83,7 +83,58 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
   /** Pestaña de registro: cada suceso resuelto, por año y reino, con filtros. */
   let logYear = '';
   let logRealm = '';
+  /** Registro en vivo: todo lo que ha hecho cada reino hasta ahora, con fecha y hora. */
+  let actRealm = '';
+  let actKind = '';
+  let actSearch = '';
+  let actOldFirst = false;
   const openLog = async () => {
+    window.clearTimeout(timer);
+    box.innerHTML = '<p class="hint">Cargando el registro…</p>';
+    let list: ActivityEntry[];
+    try {
+      list = await request<ActivityEntry[]>(socket, 'master:activity');
+    } catch (err) {
+      box.innerHTML = `<p class="hint">${esc((err as Error).message)}</p>`;
+      return;
+    }
+    const realms = [...new Set(list.map((x) => x.countryName ?? 'Todos'))].sort();
+    const when = (t: number) => new Date(t).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const kindOf = (k: string) => ACTIVITY_KINDS.find((x) => x.id === k);
+    box.innerHTML = `
+      <div class="re-head"><div class="hud-title">📜 REGISTRO · TODO LO QUE HAN HECHO</div><button class="close" aria-label="Cerrar">✕</button></div>
+      <div class="le-actions"><button class="lg-back">← Volver a la Mesa</button><button class="lg-years">Sucesos por año</button><button class="lg-reload">↻ Actualizar</button>
+        <label>Reino <select class="lg-realm"><option value="">Todos</option>${realms.map((r) => `<option ${r === actRealm ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+        <label>Tipo <select class="lg-kind"><option value="">Todo</option>${ACTIVITY_KINDS.map((k) => `<option value="${k.id}" ${k.id === actKind ? 'selected' : ''}>${k.icon} ${k.name}</option>`).join('')}</select></label>
+        <label>Buscar <input class="lg-search" value="${esc(actSearch)}" placeholder="licenciar, boda, Kill…"></label>
+        <label><input type="checkbox" class="lg-order" ${actOldFirst ? 'checked' : ''}> Lo más antiguo arriba</label>
+      </div>
+      <p class="hint">Se apunta al momento todo lo que hace cada rey (web y Discord) y lo que resuelve el año. Lo anterior al registro se ha rehecho con las copias de seguridad (marcado «copia»).</p>
+      <div class="lg-list act-list"></div>`;
+    const listEl = box.querySelector<HTMLElement>('.act-list')!;
+    const draw = () => {
+      const q = actSearch.toLowerCase();
+      const shown = list.filter((x) => (!actRealm || (x.countryName ?? 'Todos') === actRealm) && (!actKind || x.kind === actKind) && (!q || `${x.countryName} ${x.text} ${x.who ?? ''}`.toLowerCase().includes(q)));
+      if (actOldFirst) shown.reverse();
+      listEl.innerHTML = shown.slice(0, 800).map((x) => `<div class="act-row k-${x.kind}">
+        <span class="act-when">${when(x.at)}<small>año ${x.year}</small></span>
+        <span class="act-icon" title="${esc(kindOf(x.kind)?.name ?? x.kind)}">${kindOf(x.kind)?.icon ?? '•'}</span>
+        <span class="act-text"><b>${esc(x.countryName ?? 'Todos')}</b> ${esc(x.text)}${x.source !== 'web' ? ` <small class="act-src">${x.source === 'año' ? 'al cerrar el año' : esc(x.source)}</small>` : ''}</span>
+      </div>`).join('') || '<p class="hint">Nada con esos filtros.</p>';
+    };
+    draw();
+    box.querySelector('.close')!.addEventListener('click', close);
+    box.querySelector('.lg-back')!.addEventListener('click', () => void load());
+    box.querySelector('.lg-years')!.addEventListener('click', () => void openEventLog());
+    box.querySelector('.lg-reload')!.addEventListener('click', () => void openLog());
+    box.querySelector<HTMLSelectElement>('.lg-realm')!.addEventListener('change', (e) => { actRealm = (e.target as HTMLSelectElement).value; draw(); });
+    box.querySelector<HTMLSelectElement>('.lg-kind')!.addEventListener('change', (e) => { actKind = (e.target as HTMLSelectElement).value; draw(); });
+    box.querySelector<HTMLInputElement>('.lg-search')!.addEventListener('input', (e) => { actSearch = (e.target as HTMLInputElement).value; draw(); });
+    box.querySelector<HTMLInputElement>('.lg-order')!.addEventListener('change', (e) => { actOldFirst = (e.target as HTMLInputElement).checked; draw(); });
+  };
+
+  /** Sucesos resueltos, por año (lo de antes). */
+  const openEventLog = async () => {
     window.clearTimeout(timer);
     box.innerHTML = '<p class="hint">Cargando el registro…</p>';
     let list: EventLogEntry[];
@@ -101,8 +152,8 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
       const byYear = new Map<number, EventLogEntry[]>();
       for (const x of shown) byYear.set(x.year, [...(byYear.get(x.year) ?? []), x]);
       box.innerHTML = `
-        <div class="re-head"><div class="hud-title">📜 REGISTRO DE SUCESOS</div><button class="close" aria-label="Cerrar">✕</button></div>
-        <div class="le-actions"><button class="lg-back">← Volver a la Mesa</button>
+        <div class="re-head"><div class="hud-title">📜 SUCESOS POR AÑO</div><button class="close" aria-label="Cerrar">✕</button></div>
+        <div class="le-actions"><button class="lg-back">← Volver al registro</button>
           <label>Año <select class="lg-year"><option value="">Todos</option>${years.map((y) => `<option ${String(y) === logYear ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
           <label>Reino <select class="lg-realm"><option value="">Todos</option>${realms.map((r) => `<option ${r === logRealm ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
         </div>
@@ -120,7 +171,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
             <div class="lg-fx">Aplicado: <b>${esc(describeEffect(x.applied) || 'nada')}</b>${x.major ? ' (×1,5 por ser el gran asunto)' : ''}${x.reconstructed ? ' <small>· rehecho desde la Gaceta</small>' : ''}</div>
           </div>`).join('')}`).join('') || '<p class="hint">Aún no hay sucesos resueltos con esos filtros.</p>'}</div>`;
       box.querySelector('.close')!.addEventListener('click', close);
-      box.querySelector('.lg-back')!.addEventListener('click', () => void load());
+      box.querySelector('.lg-back')!.addEventListener('click', () => void openLog());
       box.querySelector<HTMLSelectElement>('.lg-year')!.addEventListener('change', (e) => { logYear = (e.target as HTMLSelectElement).value; draw(); });
       box.querySelector<HTMLSelectElement>('.lg-realm')!.addEventListener('change', (e) => { logRealm = (e.target as HTMLSelectElement).value; draw(); });
     };
@@ -140,7 +191,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
         <div class="le-actions"><label>Canal público para la Gaceta (ID) <input class="ms-chan" maxlength="22" placeholder="123456789012345678" value=""></label><button class="ms-chan-save">Guardar canal</button><button class="ms-bot-test">Mandarme un mensaje de prueba</button><span class="ms-bot-msg hint"></span></div>
         <p class="hint">Para el ID: en Discord, Ajustes → Avanzado → Modo desarrollador; luego clic derecho en el canal → Copiar ID. El bot necesita permiso para escribir en ese canal.</p>
       </details>
-      <div class="le-actions"><button class="ms-log">📜 Registro de sucesos</button><button class="ms-powers">⛪ Poderes y motivos</button><button class="ms-all">⚡ Recalcular todas las automáticas</button><span class="ms-ai ${ai?.enabled && ai.alive ? 'on' : ''}">${aiLine()}</span>${ai?.enabled && !aiBusy() ? (ai.alive && ai.phase === 'activa' ? '<button class="ms-ai-stop" title="Descarga el modelo y cierra Ollama para liberar la tarjeta gráfica">⏻ Apagar IA</button>' : '<button class="ms-ai-start">⚡ Encender IA</button>') : ''}</div>
+      <div class="le-actions"><button class="ms-log">📜 Registro</button><button class="ms-powers">⛪ Poderes y motivos</button><button class="ms-all">⚡ Recalcular todas las automáticas</button><span class="ms-ai ${ai?.enabled && ai.alive ? 'on' : ''}">${aiLine()}</span>${ai?.enabled && !aiBusy() ? (ai.alive && ai.phase === 'activa' ? '<button class="ms-ai-stop" title="Descarga el modelo y cierra Ollama para liberar la tarjeta gráfica">⏻ Apagar IA</button>' : '<button class="ms-ai-start">⚡ Encender IA</button>') : ''}</div>
       <div class="ms-wrap">
         <ul class="ms-list">${rows
           .map((x) => {

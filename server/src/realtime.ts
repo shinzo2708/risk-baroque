@@ -21,6 +21,7 @@ import * as items from './items.js';
 import * as powers from './powers.js';
 import * as motives from './objectives.js';
 import { counselFor } from './counsel.js';
+import * as activity from './activity.js';
 
 interface SocketData {
   user: PublicUser;
@@ -71,6 +72,12 @@ export function createRealtime(httpServer: HttpServer) {
 
   // Motivos secretos: cada rey con partida en marcha tiene los suyos (solo se rellenan los que falten).
   if (world.worldState().meta.started) motives.assignMotives();
+  // Registro de actividad: si está vacío, se rehace de las copias, la historia y la Gaceta.
+  try {
+    activity.backfillActivity();
+  } catch (err) {
+    console.warn('[registro] No se pudo reconstruir:', (err as Error).message);
+  }
 
   // Plazo de cada año: si se acaba, el año se resuelve solo.
   setInterval(() => {
@@ -192,6 +199,7 @@ export function createRealtime(httpServer: HttpServer) {
       try {
         const oldName = typeof c?.id === 'number' ? world.worldState().countries.get(c.id)?.name : undefined;
         world.updateCountry(c, { id: user.id, admin: user.role === 'admin' });
+        if (user.role !== 'admin' || world.worldState().countries.get(c?.id as number)?.ownerId === user.id) safeLog('country:update', c, null);
         const newName = typeof c?.id === 'number' ? world.worldState().countries.get(c.id)?.name : undefined;
         if (oldName && newName) lore.renameInLore(oldName, newName);
         reply({ ok: true });
@@ -279,6 +287,7 @@ export function createRealtime(httpServer: HttpServer) {
       const reply = typeof ack === 'function' ? ack : () => {};
       try {
         const m = diplo.sendChat(user.id, p?.to, p?.text);
+        safeLog('chat:send', p, null);
         // Solo les llega a los dos reyes.
         const owners = new Set([world.countryList().find((c) => c.id === m.from)?.ownerId, world.countryList().find((c) => c.id === m.to)?.ownerId]);
         for (const s of io.sockets.sockets.values()) if (owners.has(s.data.user?.id)) s.emit('chat:message', m);
@@ -296,6 +305,7 @@ export function createRealtime(httpServer: HttpServer) {
       const reply = typeof ack === 'function' ? ack : () => {};
       try {
         io.emit('square:message', court.postSquare(user.id, p?.kind, p?.text));
+        safeLog('square:post', p, null);
         reply({ ok: true });
       } catch (err) {
         reply({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' });
@@ -356,7 +366,9 @@ export function createRealtime(httpServer: HttpServer) {
       socket.on(event, ((p: unknown, ack?: unknown) => {
         const reply = (typeof ack === 'function' ? ack : typeof p === 'function' ? p : () => {}) as Ack<R>;
         try {
+          const before = event === 'action:set' || event === 'items:use' ? beforeOf(event, p) : undefined;
           reply({ ok: true, data: run((typeof p === 'function' ? undefined : p) as P) });
+          if (event === 'action:set' || event === 'items:use') safeLog(event, p, before);
         } catch (err) {
           if (!(err instanceof world.WorldError)) console.error('[lore] Error en ' + String(event) + ':', err);
           reply({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' });
@@ -388,6 +400,7 @@ export function createRealtime(httpServer: HttpServer) {
     adminAction(socket, 'master:annul', (p: { country: unknown; annulled: unknown }) => lore.masterAnnul(p?.country, p?.annulled), null);
     adminAction(socket, 'master:autoAll', () => lore.masterAutoAll(), null);
     adminAction(socket, 'master:eventLog', () => events.eventLog(), null);
+    adminAction(socket, 'master:activity', () => activity.activityList(), null);
     adminAction(socket, 'master:powers', () => powers.masterPowers(), null);
     adminAction(socket, 'master:church', (p: Parameters<typeof powers.masterChurch>[0]) => powers.masterChurch(p ?? {}), 'countries');
     adminAction(socket, 'master:threat', (p: Parameters<typeof powers.masterThreat>[0]) => powers.masterThreat(p ?? {}), null);
@@ -426,13 +439,50 @@ export function createRealtime(httpServer: HttpServer) {
     socket.on('gazette:years', (ack) => typeof ack === 'function' && ack({ ok: true, data: turns.gazetteYears() }));
 
     // Acciones del jugador: la comprobación de permisos está en world.ts.
+    /** Lo que hay que saber de antes para describir la acción en el registro. */
+    function beforeOf(event: string, arg: unknown): unknown {
+      try {
+        const p = (arg ?? {}) as Record<string, unknown>;
+        if (event === 'turn:setOrders') return JSON.parse(JSON.stringify(turns.getOrders(user.id)));
+        if (event === 'action:set') {
+          const mine = world.countryList().find((c) => c.ownerId === user.id);
+          return mine ? lore.readAction(mine.id, world.worldState().data.turn!.year) : null;
+        }
+        if (event === 'diplo:answer') {
+          const pr = diplo.diplomacyState().proposals.find((x) => x.id === p.id);
+          return pr ? `la propuesta de ${world.worldState().countries.get(pr.from)?.name}: ${pr.kind}` : null;
+        }
+        if (event === 'diplo:break') {
+          const t = diplo.diplomacyState().treaties.find((x) => x.id === p.treatyId);
+          return t ? `su ${t.kind} con ${world.worldState().countries.get(t.a)?.name} y ${world.worldState().countries.get(t.b)?.name}` : null;
+        }
+        if (event === 'items:use') {
+          const mine = world.countryList().find((c) => c.ownerId === user.id);
+          const it = mine?.inventory?.find((x) => x.uid === p.uid);
+          return it ? `«${it.id}»` : null;
+        }
+      } catch {
+        /* */
+      }
+      return undefined;
+    }
+    /** Apuntar en el registro nunca puede romper la acción. */
+    function safeLog(event: string, arg: unknown, before: unknown) {
+      try {
+        activity.logAction(user, event, (typeof arg === 'function' ? undefined : arg) as Record<string, unknown> | undefined, before);
+      } catch (err) {
+        console.warn('[registro]', (err as Error).message);
+      }
+    }
     function playerAction(event: keyof ClientToServerEvents, run: (arg: never) => void, after: Broadcast) {
       socket.on(event, ((arg: unknown, ack?: unknown) => {
         const reply: Ack = typeof ack === 'function' ? (ack as Ack) : typeof arg === 'function' ? (arg as Ack) : () => {};
         try {
+          const before = beforeOf(event, arg);
           run(arg as never);
           reply({ ok: true });
           broadcast(after);
+          safeLog(event, arg, before);
         } catch (err) {
           reply({ ok: false, error: err instanceof world.WorldError ? err.message : 'Error interno del servidor.' });
           if (!(err instanceof world.WorldError)) console.error(`[world] Error en ${String(event)}:`, err);

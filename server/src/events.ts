@@ -1,5 +1,6 @@
 // Eventos del año: uno por reino con rey, a veces uno global y a veces una
 // votación de todos los reyes. Se eligen durante el año y se aplican al acabarlo.
+import { record } from './activity.js';
 import { DEFAULT_LAWS, EVENT_FAVOR, EVENTS, eventScene, LAWS, type Country, type Effect, type EventDef, type EventLogEntry, type GameEvent, type LawId, type Laws } from '@risk/shared';
 import { db, getUser } from './db.js';
 import { eventFind } from './items.js';
@@ -173,6 +174,7 @@ export function resolveEvents(): EventOutcome[] {
       ...(def.scope === 'vote' ? { votes: Object.fromEntries(Object.entries(ev.votes).map(([k, v]) => [st.countries.get(Number(k))?.name ?? k, v])) } : {}),
     };
     logStmt.run(ev.year, ev.uid, JSON.stringify(entry));
+    record(ev.countryId, 'resultado', `Suceso «${title}»: se aplica «${def.options.find((o) => o.id === choice)?.label ?? choice}»${auto ? ' (no eligió: lo decidió la corte)' : ''}.`, { source: 'año', year: ev.year });
   };
   for (const ev of st.data.events!) {
     const { title, def } = eventText(ev);

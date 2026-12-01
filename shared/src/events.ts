@@ -284,3 +284,32 @@ export const EVENT_FAVOR: Record<string, number> = {
   'misioneros.expulsar': 4,
   'misioneros.debate': 2,
 };
+
+/** Registro de actividad (Mesa): qué tipo de cosa hizo un reino. */
+export type ActivityKind = 'accion' | 'suceso' | 'ordenes' | 'diplomacia' | 'fe' | 'reino' | 'espias' | 'mesa' | 'turno' | 'resultado';
+
+export const ACTIVITY_KINDS: { id: ActivityKind; icon: string; name: string }[] = [
+  { id: 'accion', icon: '✍', name: 'Acción del año' },
+  { id: 'suceso', icon: '⚖', name: 'Sucesos' },
+  { id: 'ordenes', icon: '⚔', name: 'Órdenes de ejércitos' },
+  { id: 'diplomacia', icon: '✉', name: 'Diplomacia' },
+  { id: 'fe', icon: '🕯', name: 'Fe' },
+  { id: 'reino', icon: '👑', name: 'Cambios del reino' },
+  { id: 'espias', icon: '🕵', name: 'Espías' },
+  { id: 'mesa', icon: '⚖', name: 'La Mesa' },
+  { id: 'turno', icon: '⏳', name: 'Listo / turno' },
+  { id: 'resultado', icon: '📜', name: 'Resultados al cerrar el año' },
+];
+
+export interface ActivityEntry {
+  id: number;
+  at: number;
+  year: number;
+  country: number | null;
+  countryName?: string;
+  who: string | null;
+  kind: ActivityKind;
+  text: string;
+  /** web, discord, año (al cerrar el año) o copia (reconstruido de copias de seguridad). */
+  source: string;
+}
