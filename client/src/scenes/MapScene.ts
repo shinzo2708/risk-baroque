@@ -176,6 +176,8 @@ export class MapScene extends Phaser.Scene {
   }
 
   create() {
+    // Solo en local (pruebas): acceso a la escena desde la consola.
+    if (/^(localhost|127.0.0.1)$/.test(location.hostname)) (window as unknown as { __rbMap?: unknown }).__rbMap = this;
     this.tctx = [];
     this.octx = [];
     this.ttex = [];

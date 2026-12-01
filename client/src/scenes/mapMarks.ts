@@ -7,12 +7,17 @@
 import Phaser from 'phaser';
 import { MAP_W, sceneDef, TILE_PX as T, type MapMark, type Gazette } from '@risk/shared';
 import type { WorldModel } from '../world';
+import { DETAIL_ZOOM } from './mapDetail';
+import { agentTextures, iconTexture, SCENE_H, SCENE_W, sceneTexture } from './markArt';
 
-const ICON_ZOOM = 1.6; // por debajo: iconos; por encima: escenas
+const ICON_ZOOM = DETAIL_ZOOM; // por debajo: iconos; por encima: escenas (con la capa de detalle)
+/** Píxeles de detalle por píxel del mapa (como la capa de detalle). */
+const D = 3;
 const TALK_ZOOM = 2.2; // desde aquí hablan los pueblos
 
-const hex = (c: string | undefined, fb = 0x7a1f2b) => (c ? Phaser.Display.Color.HexStringToColor(c).color : fb);
-const PEOPLE = [0x8a1f2b, 0x3a5f8a, 0x5d8a3a, 0xc9921e, 0x6d4c41, 0x7a4b8a, 0xd8c9a0];
+
+/** Escala de los iconos: la del mapa, pero sin bajar de unos 13 px en pantalla. */
+const iconScale = (z: number) => Math.min(2, Math.max(1, 0.85 / z));
 
 export class MapMarks {
   private icons = new Map<number, Phaser.GameObjects.Container>();
@@ -97,12 +102,12 @@ export class MapMarks {
         const show = !!p && inView(p);
         const icon = this.icons.get(m.id);
         const sc = this.scenes.get(m.id);
-        if (!near && show && !icon) this.icons.set(m.id, this.makeIcon(m, p!).setScale(Math.max(1, 1.5 / z)));
+        if (!near && show && !icon) this.icons.set(m.id, this.makeIcon(m, p!).setScale(iconScale(z)));
         if ((near || !show) && icon) {
           icon.destroy();
           this.icons.delete(m.id);
         }
-        if (near && show && !sc && this.scenes.size < 14) this.scenes.set(m.id, this.makeScene(m, p!));
+        if (near && show && !sc && this.scenes.size < 18) this.scenes.set(m.id, this.makeScene(m, p!));
         if ((!near || !show) && sc) {
           sc.destroy();
           this.scenes.delete(m.id);
@@ -115,8 +120,9 @@ export class MapMarks {
           this.scenes.delete(id);
         }
       }
-      // Los iconos mantienen su tamaño en pantalla.
-      for (const c of this.icons.values()) c.setScale(Math.max(1, 1.5 / z));
+      // De muy lejos los iconos no encogen del todo (como mucho, el doble).
+      for (const c of this.icons.values()) c.setScale(iconScale(z));
+      for (const t of this.talkers) t.setScale(Math.min(1, 2.4 / z));
     }
     // La gente de los pueblos comenta, rotando cada pocos segundos.
     if (z >= TALK_ZOOM) {
@@ -130,21 +136,23 @@ export class MapMarks {
     }
   }
 
-  // --- de lejos: icono ---
+  // --- de lejos: icono (pixel art 16×16, como los pueblos) ---
+
+  /** Hueco de cada escena alrededor de su pueblo (varias en la misma provincia no se pisan). */
+  private slot(m: MapMark): number {
+    return this.world.marks.filter((x) => x.province === m.province).findIndex((x) => x.id === m.id);
+  }
 
   private makeIcon(m: MapMark, p: { x: number; y: number }) {
-    const def = sceneDef(m.scene);
-    const color = hex(this.world.countries.get(m.country)?.color);
-    const g = this.scene.add.graphics();
-    g.fillStyle(0x2a1f16, 0.9).fillCircle(0, 0, 11);
-    g.fillStyle(color, 1).fillCircle(0, 0, 9);
-    g.fillStyle(0xefe4c8, 1).fillCircle(0, 0, 7);
-    if (m.secret) g.lineStyle(2, 0x9fb3c8, 1).strokeCircle(0, 0, 12);
-    const t = this.scene.add.text(0, 0, def?.icon ?? '•', { fontFamily: 'Segoe UI Emoji, Apple Color Emoji, sans-serif', fontSize: '11px' }).setOrigin(0.5);
-    const c = this.scene.add.container(p.x + 14, p.y - 18, [g, t]).setDepth(9).setSize(24, 24);
-    if (m.secret) c.setAlpha(0.75);
-    this.scene.tweens.add({ targets: c, y: c.y - 3, duration: 900 + Math.random() * 400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    c.setInteractive(new Phaser.Geom.Circle(0, 0, 12), Phaser.Geom.Circle.Contains);
+    const color = this.world.countries.get(m.country)?.color ?? '#7a1f2b';
+    const key = iconTexture(this.scene, m.scene, color, !!m.secret);
+    const k = this.slot(m);
+    // A la derecha del pueblo, en fila si hay varias.
+    const img = this.scene.add.image(0, 0, key).setOrigin(0.5, 1);
+    const c = this.scene.add.container(p.x + 12 + k * 15, p.y - 2, [img]).setDepth(6).setSize(16, 16);
+    if (m.secret) c.setAlpha(0.8);
+    this.scene.tweens.add({ targets: img, y: -1, duration: 900 + Math.random() * 400, yoyo: true, repeat: -1, ease: 'Stepped', easeParams: [2] });
+    c.setInteractive(new Phaser.Geom.Rectangle(-8, -16, 16, 16), Phaser.Geom.Rectangle.Contains);
     c.on('pointerover', (ptr: Phaser.Input.Pointer) => this.showTip(m, ptr));
     c.on('pointerout', () => (this.tip.hidden = true));
     return c;
@@ -169,196 +177,143 @@ export class MapMarks {
     this.tip.hidden = false;
   }
 
-  // --- de cerca: escenas en pixel art ---
+  // --- de cerca: escenas a la resolución de la capa de detalle ---
 
-  private person(parent: Phaser.GameObjects.Container, x: number, y: number, color: number, bob = true) {
-    const g = this.scene.add.graphics();
-    g.fillStyle(0x2a1f16, 1).fillRect(-1.5, -5, 3, 6);
-    g.fillStyle(color, 1).fillRect(-1, -3, 2, 3);
-    g.fillStyle(0xe8c9a0, 1).fillRect(-1, -5, 2, 2);
-    g.setPosition(x, y);
-    parent.add(g);
-    if (bob) this.scene.tweens.add({ targets: g, y: y - 1, duration: 300 + Math.random() * 300, yoyo: true, repeat: -1, delay: Math.random() * 500 });
-    return g;
+  /** Un personaje o una cosa que se mueve (dos fotogramas), en coordenadas de detalle dentro de la escena. */
+  private agent(c: Phaser.GameObjects.Container, base: string, x: number, y: number, flip = false) {
+    const img = this.scene.add.image(x / D, y / D, `${base}-0`).setOrigin(0.5, 1).setScale(1 / D).setFlipX(flip);
+    c.add(img);
+    let f = 0;
+    const ev = this.scene.time.addEvent({ delay: 260 + Math.random() * 120, loop: true, callback: () => img.active && img.setTexture(`${base}-${(f = 1 - f)}`) });
+    img.once('destroy', () => ev.remove());
+    return img;
   }
 
-  private walkers(parent: Phaser.GameObjects.Container, from: { x: number; y: number }, to: { x: number; y: number }, n: number, color: number) {
-    for (let k = 0; k < n; k++) {
-      const g = this.person(parent, from.x, from.y, k % 2 ? color : PEOPLE[k % PEOPLE.length], false);
-      const dur = 4500 + Math.random() * 2500;
-      this.scene.tweens.add({ targets: g, x: to.x + (Math.random() - 0.5) * 6, y: to.y + (Math.random() - 0.5) * 6, duration: dur, repeat: -1, delay: (k / n) * dur, onRepeat: () => g.setPosition(from.x, from.y) });
-    }
+  private person(c: Phaser.GameObjects.Container, x: number, y: number, k: number) {
+    return this.agent(c, `mk-p-${k % 6}`, x, y, k % 2 === 1);
   }
 
-  private smoke(parent: Phaser.GameObjects.Container, x: number, y: number, color: number, n: number) {
+  /** Va y viene (en píxeles de detalle). */
+  private pace(img: Phaser.GameObjects.Image, dx: number, ms: number) {
+    this.scene.tweens.add({ targets: img, x: img.x + dx / D, duration: ms, yoyo: true, repeat: -1, ease: 'Linear', onYoyo: () => img.setFlipX(!img.flipX), onRepeat: () => img.setFlipX(!img.flipX) });
+  }
+
+  private puff(c: Phaser.GameObjects.Container, key: string, x: number, y: number, n: number) {
     for (let k = 0; k < n; k++) {
-      const c = this.scene.add.circle(x + (Math.random() - 0.5) * 8, y, 2 + Math.random() * 2, color, 0.7);
-      parent.add(c);
-      this.scene.tweens.add({ targets: c, y: y - 18 - Math.random() * 10, alpha: 0, scale: 2.2, duration: 1800 + Math.random() * 800, repeat: -1, delay: k * 350 });
+      const s = this.scene.add.image(x / D, y / D, key).setScale(1 / D).setAlpha(0.8);
+      c.add(s);
+      this.scene.tweens.add({ targets: s, y: (y - 14 - Math.random() * 8) / D, x: (x + (Math.random() - 0.5) * 8) / D, alpha: 0, duration: 1800 + Math.random() * 600, repeat: -1, delay: k * 450 });
     }
   }
 
   private makeScene(m: MapMark, p: { x: number; y: number }) {
-    const c = this.scene.add.container(p.x + 6, p.y).setDepth(8).setScale(1.7);
-    const g = this.scene.add.graphics();
-    c.add(g);
-    const color = hex(this.world.countries.get(m.country)?.color);
-    const n = 3 + m.intensity * 2;
-    const ox = 18, oy = 6; // al lado del pueblo, para no taparlo
+    agentTextures(this.scene);
+    const color = this.world.countries.get(m.country)?.color ?? '#7a1f2b';
+    const k = this.slot(m);
+    // Alrededor del pueblo, sin taparlo: derecha, izquierda, abajo, arriba… (píxeles del mapa).
+    const w = SCENE_W / D, h = SCENE_H / D;
+    const spots = [
+      [p.x + 13, p.y - h + 4],
+      [p.x - 13 - w, p.y - h + 4],
+      [p.x - w / 2, p.y + 16],
+      [p.x - w / 2, p.y - 13 - h],
+      [p.x + 13, p.y + 10],
+      [p.x - 13 - w, p.y + 10],
+    ];
+    const [x0, y0] = spots[k % spots.length];
+    const c = this.scene.add.container(Math.round(x0), Math.round(y0)).setDepth(4.5);
+    c.add(this.scene.add.image(0, 0, sceneTexture(this.scene, m.scene, color)).setOrigin(0).setScale(1 / D));
+    const n = 2 + m.intensity * 2;
     switch (m.scene) {
-      case 'banquete': {
-        g.fillStyle(0x5a3d22, 1).fillRect(ox - 12, oy, 24, 5);
-        g.fillStyle(0xefe4c8, 1).fillRect(ox - 12, oy, 24, 2);
-        for (let k = 0; k < 5; k++) g.fillStyle([0xc9921e, 0x8a1f2b, 0xd8dee2][k % 3], 1).fillRect(ox - 10 + k * 5, oy - 1, 2, 2);
-        for (let k = 0; k < Math.min(n, 8); k++) this.person(c, ox - 11 + (k % 4) * 7, oy + (k < 4 ? -1 : 9), PEOPLE[k % PEOPLE.length]);
-        this.fireworks(c, ox, oy - 26);
+      case 'banquete':
+        for (let i = 0; i < Math.min(n, 7); i++) this.person(c, 12 + i * 5, 18, i);
+        for (let i = 0; i < Math.min(n, 6); i++) this.person(c, 14 + i * 5, 31, i + 3);
+        this.fireworks(c, 27, 2);
         break;
-      }
       case 'fiesta':
-      case 'feria': {
-        for (let k = 0; k < 3; k++) {
-          const tx = ox - 12 + k * 12;
-          g.fillStyle(k % 2 ? color : 0xefe4c8, 1).fillTriangle(tx - 5, oy + 4, tx + 5, oy + 4, tx, oy - 6);
-          g.fillStyle(0x2a1f16, 1).fillRect(tx - 5, oy + 4, 10, 1);
-        }
-        if (m.scene === 'fiesta') for (let k = 0; k < 8; k++) g.fillStyle(PEOPLE[k % PEOPLE.length], 1).fillTriangle(ox - 16 + k * 4, oy - 10, ox - 13 + k * 4, oy - 10, ox - 14.5 + k * 4, oy - 7);
-        for (let k = 0; k < n; k++) {
-          const pp = this.person(c, ox - 14 + Math.random() * 28, oy + 8 + Math.random() * 6, PEOPLE[k % PEOPLE.length], false);
-          this.scene.tweens.add({ targets: pp, x: pp.x + (Math.random() - 0.5) * 16, duration: 2000 + Math.random() * 2000, yoyo: true, repeat: -1 });
-        }
-        if (m.scene === 'fiesta') this.fireworks(c, ox, oy - 24);
+        this.agent(c, 'mk-fire', 27, 29);
+        for (let i = 0; i < n; i++) this.pace(this.person(c, 14 + ((i * 7) % 26), 26 + (i % 3) * 3, i), i % 2 ? 10 : -10, 1400 + i * 200);
+        this.fireworks(c, 27, 6);
         break;
-      }
+      case 'feria':
+      case 'mercado':
+        for (let i = 0; i < n; i++) this.pace(this.person(c, 6 + ((i * 11) % 42), 24 + (i % 3) * 3, i), (i % 2 ? 1 : -1) * (8 + (i % 3) * 4), 2200 + i * 300);
+        if (m.scene === 'mercado') this.pace(this.agent(c, 'mk-cart', 40, 34, true), -30, 6000);
+        break;
       case 'torneo': {
-        g.lineStyle(1, 0x5a3d22, 1).strokeRect(ox - 16, oy - 6, 32, 14);
-        g.fillStyle(0x5a3d22, 1).fillRect(ox - 16, oy + 1, 32, 1);
-        for (const [x0, col] of [[ox - 14, color], [ox + 14, 0x9b9b9b]] as const) {
-          const k = this.scene.add.graphics();
-          k.fillStyle(0x6d4c41, 1).fillRect(-3, -2, 6, 3);
-          k.fillStyle(col, 1).fillRect(-1, -6, 2, 4);
-          k.fillStyle(0xd8dee2, 1).fillRect(x0 < ox ? 1 : -7, -5, 6, 1);
-          k.setPosition(x0, oy - 2);
-          c.add(k);
-          this.scene.tweens.add({ targets: k, x: x0 < ox ? ox - 2 : ox + 2, duration: 1400, yoyo: true, repeat: -1, ease: 'Quad.easeIn' });
-        }
-        for (let k = 0; k < 6; k++) this.person(c, ox - 14 + k * 6, oy + 12, PEOPLE[k % PEOPLE.length]);
+        const a = this.agent(c, 'mk-knight', 8, 21);
+        const b = this.agent(c, 'mk-knight', 46, 21, true);
+        this.scene.tweens.add({ targets: a, x: 22 / D, duration: 1300, yoyo: true, repeat: -1, ease: 'Quad.easeIn' });
+        this.scene.tweens.add({ targets: b, x: 32 / D, duration: 1300, yoyo: true, repeat: -1, ease: 'Quad.easeIn' });
+        for (let i = 0; i < 6; i++) this.person(c, 18 + i * 4, 12, i);
+        for (let i = 0; i < 6; i++) this.person(c, 6 + i * 8, 33, i + 2);
         break;
       }
       case 'procesion':
-      case 'desfile': {
-        const pts = Array.from({ length: n }, (_, k) => k);
-        for (const k of pts) {
-          const pp = this.person(c, ox - 20 + k * 5, oy + 6, m.scene === 'desfile' ? color : k === 0 ? 0xefe4c8 : 0x4a3f35, false);
-          this.scene.tweens.add({ targets: pp, x: pp.x + 26, duration: 5000, yoyo: true, repeat: -1 });
-        }
-        if (m.scene === 'procesion') g.fillStyle(0xe0b040, 1).fillRect(ox - 20, oy - 6, 1, 9).fillRect(ox - 22, oy - 4, 5, 1);
-        else g.fillStyle(color, 1).fillRect(ox - 20, oy - 8, 6, 4);
+      case 'desfile':
+        for (let i = 0; i < n + 2; i++) this.pace(this.agent(c, m.scene === 'desfile' ? 'mk-soldier' : i === 0 ? 'mk-p-5' : 'mk-monk', 8 + i * 5, m.scene === 'desfile' ? 27 : 26), 10, 3000);
         break;
-      }
-      case 'propaganda': {
-        for (let k = 0; k < 3; k++) g.fillStyle(0xefe4c8, 1).fillRect(ox - 12 + k * 9, oy - 8, 6, 8).fillStyle(color, 1).fillRect(ox - 11 + k * 9, oy - 6, 4, 2);
-        this.person(c, ox, oy + 6, color);
-        for (let k = 0; k < 4; k++) this.person(c, ox - 10 + k * 7, oy + 13, PEOPLE[k]);
+      case 'propaganda':
+        this.person(c, 39, 18, 5);
+        for (let i = 0; i < n; i++) this.person(c, 28 + i * 4, 31, i);
         break;
-      }
       case 'leva':
-      case 'refugiados': {
-        for (let k = 0; k < 3 + m.intensity; k++) {
-          const tx = ox - 14 + (k % 3) * 12, ty = oy - 2 + Math.floor(k / 3) * 10;
-          g.fillStyle(m.scene === 'leva' ? 0xd8c9a0 : 0x9b8b70, 1).fillTriangle(tx - 5, ty + 4, tx + 5, ty + 4, tx, ty - 4);
-          g.fillStyle(0x2a1f16, 1).fillRect(tx - 1, ty + 1, 2, 3);
-        }
-        if (m.scene === 'leva') {
-          g.fillStyle(0x2a1f16, 1).fillRect(ox + 16, oy - 14, 1, 14);
-          g.fillStyle(color, 1).fillRect(ox + 17, oy - 14, 6, 4);
-          for (let k = 0; k < n; k++) {
-            const pp = this.person(c, ox - 16 + (k % 6) * 5, oy + 16 + Math.floor(k / 6) * 5, color, false);
-            this.scene.tweens.add({ targets: pp, x: pp.x + 3, duration: 400, yoyo: true, repeat: -1, delay: k * 60 });
-          }
-        } else {
-          this.smoke(c, ox - 10, oy - 4, 0x9b9b9b, 3);
-          for (let k = 0; k < n; k++) this.person(c, ox - 14 + Math.random() * 28, oy + 10 + Math.random() * 6, 0x6d6255);
+        for (let i = 0; i < n + 2; i++) {
+          const a = this.agent(c, 'mk-soldier', 6 + (i % 7) * 5, 33 - Math.floor(i / 7) * 2);
+          if (i % 3 === 0) this.pace(a, 6, 900);
         }
         break;
-      }
       case 'saqueo':
-        this.smoke(c, ox - 6, oy, 0x3a3a3a, 6);
-        this.smoke(c, ox + 8, oy + 4, 0xc8502e, 3);
+        this.agent(c, 'mk-fire', 11, 18);
+        this.agent(c, 'mk-fire', 41, 20);
+        this.puff(c, 'mk-smoke', 12, 12, 4);
+        this.puff(c, 'mk-smoke', 42, 14, 3);
+        for (let i = 0; i < 3; i++) this.pace(this.agent(c, 'mk-soldier', 20 + i * 6, 33), 12, 1200 + i * 200);
         break;
-      case 'peste': {
-        this.smoke(c, ox - 4, oy + 2, 0x5d7a3a, 5);
-        for (let k = 0; k < 3; k++) g.fillStyle(0x2a1f16, 1).fillRect(ox - 12 + k * 10, oy + 6, 1, 6).fillRect(ox - 14 + k * 10, oy + 8, 5, 1);
-        break;
-      }
-      case 'hambruna': {
-        for (let k = 0; k < 6; k++) g.fillStyle(k % 2 ? 0xb89a60 : 0x9c7e48, 1).fillRect(ox - 14 + k * 5, oy, 4, 8);
-        for (let k = 0; k < 3; k++) this.person(c, ox - 10 + k * 10, oy + 14, 0x6d6255);
-        break;
-      }
       case 'obras':
-      case 'monumento': {
-        if (m.scene === 'monumento') {
-          g.fillStyle(0x2a1f16, 1).fillRect(ox - 13, oy - 13, 26, 18);
-          g.fillStyle(0xefe4c8, 1).fillRect(ox - 12, oy - 9, 24, 13).fillTriangle(ox - 14, oy - 9, ox + 14, oy - 9, ox, oy - 18);
-          for (let k = 0; k < 5; k++) g.fillStyle(0xb8a888, 1).fillRect(ox - 10 + k * 5, oy - 8, 2, 12);
-        } else {
-          g.fillStyle(0xd8c9a0, 1).fillRect(ox - 10, oy - 6, 16, 12);
-          g.lineStyle(1, 0x8a6440, 1);
-          for (let k = 0; k < 4; k++) g.lineBetween(ox - 12 + k * 6, oy - 10, ox - 12 + k * 6, oy + 6);
-          g.lineBetween(ox - 12, oy - 4, ox + 8, oy - 4).lineBetween(ox - 12, oy + 2, ox + 8, oy + 2);
-          // Grúa que gira.
-          const crane = this.scene.add.graphics();
-          crane.fillStyle(0x6d4c41, 1).fillRect(0, -1, 14, 1).fillRect(12, 0, 1, 6);
-          crane.setPosition(ox + 10, oy - 12);
-          c.add(crane);
-          g.fillStyle(0x6d4c41, 1).fillRect(ox + 10, oy - 12, 1, 18);
-          this.scene.tweens.add({ targets: crane, angle: -25, duration: 2200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-          for (let k = 0; k < 3; k++) this.person(c, ox - 8 + k * 6, oy + 9, 0x8a6440);
-        }
+        for (let i = 0; i < 4; i++) this.pace(this.person(c, 10 + i * 6, 34, i + 1), i % 2 ? 6 : -6, 1600);
         break;
-      }
+      case 'monumento':
+        for (let i = 0; i < 3; i++) this.person(c, 16 + i * 10, 35, i);
+        break;
       case 'inmigracion':
-      case 'emigracion':
-      case 'mercado': {
-        // Gente o carros por el camino hacia (o desde) el reino vecino.
+      case 'emigracion': {
+        // Gente con hatillo por el camino hacia (o desde) el reino vecino.
         const other = this.neighborToward(m);
-        const to = other ?? { x: p.x + 60, y: p.y + 30 };
-        const a = m.scene === 'emigracion' ? { x: 0, y: 0 } : { x: to.x - p.x, y: to.y - p.y };
-        const b = m.scene === 'emigracion' ? { x: to.x - p.x, y: to.y - p.y } : { x: 0, y: 0 };
-        if (m.scene === 'mercado') {
-          for (let k = 0; k < 2 + m.intensity; k++) {
-            const cart = this.scene.add.graphics();
-            cart.fillStyle(0x2a1f16, 1).fillRect(-5, -3, 10, 5);
-            cart.fillStyle(0xd8c9a0, 1).fillRect(-4, -5, 8, 3);
-            cart.setPosition(a.x, a.y);
-            c.add(cart);
-            const dur = 7000;
-            this.scene.tweens.add({ targets: cart, x: b.x, y: b.y, duration: dur, yoyo: true, repeat: -1, delay: k * (dur / 3) });
-          }
-        } else this.walkers(c, a, b, n + 2, color);
-        // Casas nuevas en el pueblo que recibe gente.
-        if (m.scene === 'inmigracion') for (let k = 0; k < m.intensity + 1; k++) g.fillStyle(0x2a1f16, 1).fillRect(ox - 10 + k * 7, oy + 10, 6, 5).fillStyle(0xa0412d, 1).fillRect(ox - 9 + k * 7, oy + 10, 4, 2);
-        break;
-      }
-      case 'expedicion': {
-        const ship = this.scene.add.graphics();
-        ship.fillStyle(0x6d4c41, 1).fillRect(-6, 0, 12, 3);
-        ship.fillStyle(0xefe4c8, 1).fillTriangle(-1, -9, -1, 0, 5, -2);
-        ship.setPosition(ox, oy);
-        c.add(ship);
-        this.scene.tweens.add({ targets: ship, x: ox + 30, y: oy - 10, duration: 6000, yoyo: true, repeat: -1 });
-        break;
-      }
-      case 'espionaje':
-      case 'conspiracion': {
-        for (let k = 0; k < 2 + m.intensity; k++) {
-          const pp = this.person(c, ox - 8 + k * 6, oy + 4, 0x1e1a26, false);
-          pp.setAlpha(0.7);
-          this.scene.tweens.add({ targets: pp, x: pp.x + (Math.random() - 0.5) * 12, alpha: 0.25, duration: 1600, yoyo: true, repeat: -1, delay: k * 300 });
+        const far = other ? { x: (other.x - c.x) * D, y: (other.y - c.y) * D } : { x: 140, y: 60 };
+        const home = { x: 27, y: 30 };
+        for (let i = 0; i < n; i++) {
+          const from = m.scene === 'inmigracion' ? far : home;
+          const to = m.scene === 'inmigracion' ? home : far;
+          const a = this.agent(c, 'mk-bundle', from.x, from.y, to.x < from.x);
+          const dur = 6000 + Math.random() * 2500;
+          this.scene.tweens.add({ targets: a, x: to.x / D, y: to.y / D, duration: dur, repeat: -1, delay: (i / n) * dur });
         }
-        if (m.scene === 'conspiracion') g.fillStyle(0xd8dee2, 1).fillRect(ox + 10, oy - 8, 1, 7).fillRect(ox + 8, oy - 3, 5, 1);
         break;
       }
+      case 'refugiados':
+        this.agent(c, 'mk-fire', 28, 29);
+        this.puff(c, 'mk-smoke', 28, 24, 3);
+        for (let i = 0; i < n; i++) this.agent(c, 'mk-monk', 8 + ((i * 9) % 40), 33 + (i % 2));
+        break;
+      case 'peste':
+        this.puff(c, 'mk-miasma', 16, 16, 5);
+        this.pace(this.agent(c, 'mk-hood', 30, 30), -12, 3000);
+        break;
+      case 'hambruna':
+        for (let i = 0; i < 3; i++) this.agent(c, 'mk-monk', 10 + i * 9, 33);
+        break;
+      case 'expedicion':
+        for (let i = 0; i < 3; i++) this.pace(this.person(c, 4 + i * 5, 21, i), 6, 1500);
+        break;
+      case 'espionaje':
+      case 'conspiracion':
+        for (let i = 0; i < 1 + m.intensity; i++) {
+          const a = this.agent(c, 'mk-hood', 18 + i * 7, 30);
+          a.setAlpha(0.75);
+          if (m.scene === 'espionaje') this.pace(a, i % 2 ? 12 : -12, 2400);
+        }
+        break;
     }
     return c;
   }
@@ -379,19 +334,20 @@ export class MapMarks {
     return best === null ? null : this.anchor(best);
   }
 
+  /** Fuegos artificiales en píxeles (a la escala de la capa de detalle). */
   private fireworks(parent: Phaser.GameObjects.Container, x: number, y: number) {
     const burst = () => {
       if (!parent.active) return;
-      const col = [0xfff1a8, 0xe0b040, 0xc8502e, 0x9fd0ff][Math.floor(Math.random() * 4)];
-      const bx = x + (Math.random() - 0.5) * 20;
+      const col = [0xfff1a8, 0xe3c766, 0xc8574a, 0x9fd0ff][Math.floor(Math.random() * 4)];
+      const bx = x + (Math.random() - 0.5) * 30;
       for (let k = 0; k < 8; k++) {
-        const s = this.scene.add.rectangle(bx, y, 2, 2, col);
+        const s = this.scene.add.image(bx / D, y / D, 'mk-spark').setScale(1 / D).setTint(col);
         parent.add(s);
         const ang = (k / 8) * Math.PI * 2;
-        this.scene.tweens.add({ targets: s, x: bx + Math.cos(ang) * 8, y: y + Math.sin(ang) * 8, alpha: 0, duration: 700, onComplete: () => s.destroy() });
+        this.scene.tweens.add({ targets: s, x: (bx + Math.round(Math.cos(ang) * 6)) / D, y: (y + Math.round(Math.sin(ang) * 6)) / D, alpha: 0, duration: 700, onComplete: () => s.destroy() });
       }
     };
-    const ev = this.scene.time.addEvent({ delay: 1100, loop: true, callback: burst });
+    const ev = this.scene.time.addEvent({ delay: 1300, loop: true, callback: burst });
     parent.once('destroy', () => ev.remove());
   }
 
@@ -406,8 +362,8 @@ export class MapMarks {
     for (const { p, at } of cands.sort(() => Math.random() - 0.5).slice(0, 5)) {
       const line = this.saying(p.id);
       if (!line) continue;
-      const c = this.scene.add.container(at!.x - 16, at!.y + 10).setDepth(12);
-      this.person(c, 0, 0, PEOPLE[p.id % PEOPLE.length]);
+      const c = this.scene.add.container(at!.x - 16, at!.y + 10).setDepth(12).setScale(Math.min(1, 2.4 / this.scene.cameras.main.zoom));
+      this.person(c, 0, 0, p.id);
       const txt = this.scene.add.text(0, -10, line, { fontFamily: 'Georgia, serif', fontSize: '7px', color: '#2a1a0e', wordWrap: { width: 90 }, align: 'center' }).setOrigin(0.5, 1).setResolution(3);
       const bw = txt.width + 8, bh = txt.height + 5;
       const bg = this.scene.add.graphics();
@@ -438,7 +394,7 @@ export class MapMarks {
       if (k === 'fiesta') lines.push('¡Música y vino hasta el alba!', 'Hacía años que no se bailaba así.');
       if (k === 'feria') lines.push('Traen telas de muy lejos.', '¿Has visto lo que cuesta la pimienta?');
       if (k === 'torneo') lines.push('Mi apuesta va por el caballero del rey.', '¡Qué golpe! Se le ha partido la lanza.');
-      if (k === 'procesion') lines.push('Que Dios nos ampare.', 'El obispo lleva las reliquias.');
+      if (k === 'procesion') lines.push('Que los cielos nos amparen.', 'Los sacerdotes sacan las reliquias.');
       if (k === 'leva') lines.push('Se han llevado a mi hijo a la leva…', 'Huele a guerra.');
       if (k === 'desfile') lines.push('¡Qué bien marchan!', 'Mucho uniforme y poco pan.');
       if (k === 'obras') lines.push('Las obras no acaban nunca.', 'Por fin dan trabajo a los canteros.');
