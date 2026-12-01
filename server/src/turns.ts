@@ -38,7 +38,7 @@ import { generateEvents, resolveEvents, takePress } from './events.js';
 import { canAttack, resolveDiplomacy, takeNews } from './diplomacy.js';
 import { resetNaval, resolveNavalMoves, resolveNavalYear, validateNaval } from './naval.js';
 import { applyCouncilBonuses, clearSquare, resolveCourt } from './court.js';
-import { applyMasterResults, applyWarEconomy, generateReports, resetLore, spawnLoreArmies } from './lore.js';
+import { applyMasterResults, applyWarEconomy, generateReports, mercenaryGone, resetLore, spawnLoreArmies } from './lore.js';
 import { resolveLandTrade } from './roads.js';
 import { goodsGoldOf, rollYearWeather, weatherNews, weatherOf } from './gm.js';
 import { battleLoot, relicGoldPct, yearlyItems } from './items.js';
@@ -235,7 +235,9 @@ export function resolveYear(): TurnSummary {
       const prov = st.provinces.get(a.province);
       if (prov && prov.countryId === c.id) prov.population += armySize(a.units); // vuelven a casa
       armies.splice(i, 1);
-      log.disbanded.push({ country: c.id, army: a.name });
+      // Si era una compañía de mercenarios, se va también de la historia del reino.
+      mercenaryGone(c, a.id);
+      log.disbanded.push({ country: c.id, army: a.name, men: armySize(a.units) });
     }
     for (const r of o.recruit) {
       const prov = st.provinces.get(r.province);

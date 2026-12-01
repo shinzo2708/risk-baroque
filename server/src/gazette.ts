@@ -31,7 +31,7 @@ export interface YearLog {
   revolts: { province: number; country: number }[];
   independences: { province: number; from: number }[];
   bankrupt: number[];
-  disbanded: { country: number; army: string }[];
+  disbanded: { country: number; army: string; men?: number }[];
   income: Map<number, { income: number; upkeep: number }>;
   capitalsLost?: { country: number; province: number; newCapital: number | null }[];
   events?: EventOutcome[];
@@ -165,6 +165,18 @@ export function buildGazette(log: YearLog, st: State, rand: () => number): Gazet
       title: `${cname(topRecruit[0])} llama a filas`,
       body: [`Los banderines de enganche de ${king(topRecruit[0])} han reclutado ${fmt(topRecruit[1])} hombres este año. En las cortes vecinas se preguntan para qué.`],
       countries: [topRecruit[0]],
+    });
+  }
+
+  // Tropas licenciadas: se cuenta para que el rey sepa que se han ido (y a dónde).
+  const disbandedBy = new Map<number, { army: string; men?: number }[]>();
+  for (const d of log.disbanded) disbandedBy.set(d.country, [...(disbandedBy.get(d.country) ?? []), d]);
+  for (const [cid, list] of disbandedBy) {
+    articles.push({
+      kind: 'recruit',
+      title: `${cname(cid)} licencia tropas`,
+      body: [`Por orden de ${king(cid)} se disuelven ${list.map((d) => `${d.army}${d.men ? ` (${fmt(d.men)} hombres)` : ''}`).join(', ')}. Los soldados cuelgan las armas y vuelven a sus casas.`],
+      countries: [cid],
     });
   }
 

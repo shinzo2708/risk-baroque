@@ -334,6 +334,15 @@ export function renameInLore(oldName: string, newName: string) {
   s.save();
 }
 
+/** Un ejército licenciado que era una compañía de mercenarios: la compañía se marcha del reino. */
+export function mercenaryGone(c: Country, armyId: number) {
+  const l = loreOf(c);
+  if (l.mercenaries.some((m) => m.armyId === armyId)) {
+    l.mercenaries = l.mercenaries.filter((m) => m.armyId !== armyId);
+    st().save();
+  }
+}
+
 /** Al empezar la partida, los regimientos y mercenarios de la historia aparecen en la capital. */
 export function spawnLoreArmies() {
   const s = st();

@@ -437,12 +437,12 @@ export class TurnPanel {
             if (!plan.path.length) return '';
             const yrs = routeYears(w.graph, a.province, plan.path, plan.hidden);
             return `<small class="order">→ ${plan.hidden ? 'Marcha oculta' : 'Marcha'} a ${pname(plan.path[plan.path.length - 1])} · ${yrs <= 1 ? 'llega este año' : `${yrs} años`}${plan.path.length > 1 ? ` (pasa por ${plan.path.slice(0, -1).slice(0, 3).map(pname).join(', ')}${plan.path.length > 4 ? '…' : ''})` : ''}</small>`;
-          })()}${dis ? '<small class="order">→ Se licencia</small>' : ''}
+          })()}${dis ? '<small class="order">→ Se disuelve para siempre al acabar el año</small>' : ''}
           <div class="row">
             <button data-move="${a.id}" class="${this.moveArmy === a.id ? 'armed' : ''}">${this.moveArmy === a.id ? 'Elige destino en el mapa…' : 'Marchar'}</button>
             ${this.planOf(a.id).path.length ? `<button data-halt="${a.id}">Detenerse</button>` : ''}
             <button data-hide="${a.id}" class="${this.planOf(a.id).hidden ? 'on' : ''}" title="Marcha oculta: cuesta ${hiddenMarchCost(armySize(a.units))} oro al año, no usa los caminos y los espías pueden descubrirla">${this.planOf(a.id).hidden ? '🌫 Oculta' : '🌫 Ocultar'}</button>
-            <button data-disband="${a.id}" class="${dis ? 'on' : ''}">${dis ? 'No licenciar' : 'Licenciar'}</button>
+            <button data-disband="${a.id}" class="${dis ? 'on' : ''}" title="Licenciar es disolver: al acabar el año el ejército desaparece para siempre y sus hombres vuelven a casa (suman población). Ya no cuesta mantenimiento, pero no se recupera: habría que reclutar de nuevo.">${dis ? 'No licenciar' : 'Licenciar (disolver)'}</button>
             ${fleetFor(a.province) && !(this.orders.embark ?? []).some((e) => e.armyId === a.id) ? `<button data-embark="${a.id}" data-efleet="${fleetFor(a.province)!.id}">Embarcar</button>` : ''}
           </div>
         </li>`;
