@@ -114,12 +114,12 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
     const listEl = box.querySelector<HTMLElement>('.act-list')!;
     const draw = () => {
       const q = actSearch.toLowerCase();
-      const shown = list.filter((x) => (!actRealm || (x.countryName ?? 'Todos') === actRealm) && (!actKind || x.kind === actKind) && (!q || `${x.countryName} ${x.text} ${x.who ?? ''}`.toLowerCase().includes(q)));
+      const shown = list.filter((x) => (!actRealm || (x.countryName ?? 'Todos') === actRealm) && (!actKind || x.kind === actKind) && (!q || `${x.countryName} ${x.text} ${x.who ?? ''} ${x.detail ?? ''}`.toLowerCase().includes(q)));
       if (actOldFirst) shown.reverse();
       listEl.innerHTML = shown.slice(0, 800).map((x) => `<div class="act-row k-${x.kind}">
         <span class="act-when">${when(x.at)}<small>año ${x.year}</small></span>
         <span class="act-icon" title="${esc(kindOf(x.kind)?.name ?? x.kind)}">${kindOf(x.kind)?.icon ?? '•'}</span>
-        <span class="act-text"><b>${esc(x.countryName ?? 'Todos')}</b> ${esc(x.text)}${x.source !== 'web' ? ` <small class="act-src">${x.source === 'año' ? 'al cerrar el año' : esc(x.source)}</small>` : ''}</span>
+        <span class="act-text"><b>${esc(x.countryName ?? 'Todos')}</b> ${esc(x.text)}${x.source !== 'web' ? ` <small class="act-src">${x.source === 'año' ? 'al cerrar el año' : esc(x.source)}</small>` : ''}${x.detail ? `<details class="act-letter"><summary>✉ Leer carta</summary><p><b>De:</b> ${esc(x.countryName ?? '')} · <b>Para:</b> ${esc(x.text.replace(/^escribe una carta privada a /, ''))} · ${when(x.at)}</p><p class="act-letter-text">${esc(x.detail)}</p></details>` : ''}</span>
       </div>`).join('') || '<p class="hint">Nada con esos filtros.</p>';
     };
     draw();

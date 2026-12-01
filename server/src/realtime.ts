@@ -75,6 +75,7 @@ export function createRealtime(httpServer: HttpServer) {
   // Registro de actividad: si está vacío, se rehace de las copias, la historia y la Gaceta.
   try {
     activity.backfillActivity();
+    activity.importLetters();
   } catch (err) {
     console.warn('[registro] No se pudo reconstruir:', (err as Error).message);
   }

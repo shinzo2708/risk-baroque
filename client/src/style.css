@@ -675,3 +675,5 @@ table.breakdown th { background: #3a2818; color: var(--gold); font-weight: norma
 .act-src { opacity: 0.6; font-style: italic; }
 .act-row.k-ordenes .act-text { color: #f2d2b0; }
 .act-row.k-resultado { background: rgba(224, 176, 64, 0.07); }
+.act-letter summary { cursor: pointer; color: #e0b040; font-size: 12px; }
+.act-letter-text { background: #f3e6c4; color: #2a1a0e; padding: 6px 10px; border: 1px solid #5a3d22; font: italic 14px/1.45 Georgia, serif; white-space: pre-wrap; }

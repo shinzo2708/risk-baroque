@@ -11,8 +11,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS activity_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, year INTEGER NOT NULL,
   country INTEGER, who TEXT, kind TEXT NOT NULL, text TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'web')`);
 db.exec('CREATE INDEX IF NOT EXISTS activity_at ON activity_log (at)');
+// Texto completo (cartas privadas): solo lo ve el admin en la Mesa.
+if (!(db.prepare("SELECT name FROM pragma_table_info('activity_log') WHERE name = 'detail'").get())) db.exec('ALTER TABLE activity_log ADD COLUMN detail TEXT');
 
-const ins = db.prepare('INSERT INTO activity_log (at, year, country, who, kind, text, source) VALUES (?, ?, ?, ?, ?, ?, ?)');
+const ins = db.prepare('INSERT INTO activity_log (at, year, country, who, kind, text, source, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
 const year = () => worldState().data.turn?.year ?? 0;
 const cname = (id: unknown) => (typeof id === 'number' ? worldState().countries.get(id)?.name : undefined) ?? '¿?';
 const pname = (id: unknown) => (typeof id === 'number' ? worldState().provinces.get(id)?.name : undefined) ?? '¿?';
@@ -24,8 +26,8 @@ const clip = (s: unknown, n = 160) => {
 const UNIT: Record<string, string> = { levies: 'levas', infantry: 'infantería', cavalry: 'caballería', artillery: 'artillería' };
 
 /** Apunta una línea en el registro. */
-export function record(country: number | null, kind: ActivityKind, text: string, opts: { who?: string; source?: 'web' | 'discord' | 'año' | 'copia'; at?: number; year?: number } = {}) {
-  ins.run(opts.at ?? Date.now(), opts.year ?? year(), country, opts.who ?? null, kind, text.slice(0, 1000), opts.source ?? 'web');
+export function record(country: number | null, kind: ActivityKind, text: string, opts: { who?: string; source?: 'web' | 'discord' | 'año' | 'copia'; at?: number; year?: number; detail?: string } = {}) {
+  ins.run(opts.at ?? Date.now(), opts.year ?? year(), country, opts.who ?? null, kind, text.slice(0, 1000), opts.source ?? 'web', opts.detail ?? null);
 }
 
 function myCountry(user: PublicUser): number | null {
@@ -144,7 +146,7 @@ export function logAction(user: PublicUser, event: string, p: Record<string, unk
     case 'province:rename':
       return r('reino', `renombra ${pname(arg.id)}${arg.name ? ` a «${clip(arg.name, 40)}»` : ''}${arg.city ? ` (ciudad «${clip(arg.city, 40)}»)` : ''}`);
     case 'chat:send':
-      return r('diplomacia', `escribe una carta privada a ${cname(arg.to)}`);
+      return record(c, 'diplomacia', `escribe una carta privada a ${cname(arg.to)}`, { who, detail: typeof arg.text === 'string' ? arg.text.slice(0, 2000) : undefined });
     case 'square:post':
       return r('diplomacia', `habla en la plaza: «${clip(arg.text, 200)}»`);
   }
@@ -158,7 +160,7 @@ export function logYearResults(y: number, lines: { country: number; text: string
 
 /** Para la Mesa: todo, lo más nuevo primero (hasta 3000 líneas). */
 export function activityList(): ActivityEntry[] {
-  return (db.prepare('SELECT id, at, year, country, who, kind, text, source FROM activity_log ORDER BY at DESC, id DESC LIMIT 3000').all() as ActivityEntry[]).map((e) => ({ ...e, countryName: e.country !== null ? cname(e.country) : 'Todos' }));
+  return (db.prepare('SELECT id, at, year, country, who, kind, text, source, detail FROM activity_log ORDER BY at DESC, id DESC LIMIT 3000').all() as (ActivityEntry & { detail: string | null })[]).map(({ detail, ...e }) => ({ ...e, ...(detail ? { detail } : {}), countryName: e.country !== null ? cname(e.country) : 'Todos' }));
 }
 
 export const ACTIVITY_MOTIVE_NAMES = OBJECTIVE_KINDS;
@@ -262,8 +264,40 @@ export function backfillActivity() {
     }
   }
   const tx = db.transaction(() => {
-    for (const r of rows.sort((a, b) => a.at - b.at)) ins.run(Math.round(r.at), r.year, r.country, null, r.kind, r.text, r.source);
+    for (const r of rows.sort((a, b) => a.at - b.at)) ins.run(Math.round(r.at), r.year, r.country, null, r.kind, r.text, r.source, null);
   });
   tx();
   console.log(`[registro] Reconstruidas ${rows.length} líneas de actividad de copias, historia y Gaceta.`);
+}
+
+/**
+ * Cartas privadas ya guardadas: cada una queda en el registro con su texto
+ * (se completa la línea si ya estaba apuntada sin texto). Se puede llamar
+ * siempre: no duplica.
+ */
+export function importLetters() {
+  const letters = db.prepare('SELECT id, a, b, sender, text, at FROM chat ORDER BY at').all() as { id: number; a: number; b: number; sender: number; text: string; at: number }[];
+  const find = db.prepare("SELECT id, detail FROM activity_log WHERE country = ? AND kind = 'diplomacia' AND text = ? AND at BETWEEN ? AND ? LIMIT 1");
+  const fill = db.prepare('UPDATE activity_log SET detail = ? WHERE id = ?');
+  const yearAt = (at: number) => {
+    const rows = db.prepare('SELECT year, saved_at FROM world_history ORDER BY year').all() as { year: number; saved_at: number }[];
+    for (const r of rows) if (at <= r.saved_at) return r.year;
+    return year();
+  };
+  let added = 0;
+  const tx = db.transaction(() => {
+    for (const l of letters) {
+      const to = l.sender === l.a ? l.b : l.a;
+      const text = `escribe una carta privada a ${cname(to)}`;
+      const row = find.get(l.sender, text, l.at - 10_000, l.at + 10_000) as { id: number; detail: string | null } | undefined;
+      if (row) {
+        if (!row.detail) fill.run(l.text, row.id);
+        continue;
+      }
+      ins.run(l.at, yearAt(l.at), l.sender, null, 'diplomacia', text, 'copia', l.text);
+      added++;
+    }
+  });
+  tx();
+  if (added) console.log(`[registro] ${added} cartas privadas añadidas al registro.`);
 }

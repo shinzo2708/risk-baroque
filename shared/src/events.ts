@@ -312,4 +312,6 @@ export interface ActivityEntry {
   text: string;
   /** web, discord, año (al cerrar el año) o copia (reconstruido de copias de seguridad). */
   source: string;
+  /** Texto completo (las cartas privadas), solo para el admin. */
+  detail?: string;
 }
