@@ -72,6 +72,9 @@ export function createRealtime(httpServer: HttpServer) {
 
   // Motivos secretos: cada rey con partida en marcha tiene los suyos (solo se rellenan los que falten).
   if (world.worldState().meta.started) motives.assignMotives();
+  // Tropas de la historia de los reinos que no tenían capital al empezar.
+  lore.markLoreArmiesOnce();
+  for (const c of world.worldState().countries.values()) lore.ensureLoreArmies(c);
   // Registro de actividad: si está vacío, se rehace de las copias, la historia y la Gaceta.
   try {
     activity.backfillActivity();
@@ -200,6 +203,10 @@ export function createRealtime(httpServer: HttpServer) {
       try {
         const oldName = typeof c?.id === 'number' ? world.worldState().countries.get(c.id)?.name : undefined;
         world.updateCountry(c, { id: user.id, admin: user.role === 'admin' });
+        {
+          const cc = typeof c?.id === 'number' ? world.worldState().countries.get(c.id) : undefined;
+          if (cc && lore.ensureLoreArmies(cc)) emitArmies();
+        }
         if (user.role !== 'admin' || world.worldState().countries.get(c?.id as number)?.ownerId === user.id) safeLog('country:update', c, null);
         const newName = typeof c?.id === 'number' ? world.worldState().countries.get(c.id)?.name : undefined;
         if (oldName && newName) lore.renameInLore(oldName, newName);
@@ -503,6 +510,7 @@ export function createRealtime(httpServer: HttpServer) {
       const c = typeof p?.countryId === 'number' ? world.worldState().countries.get(p.countryId) : undefined;
       const oldName = c?.name, oldKing = c?.ruler?.name;
       world.foundCountry(p, actor());
+      if (c && lore.ensureLoreArmies(c)) emitArmies();
       if (oldName && c && oldName !== c.name) lore.renameInLore(oldName, c.name);
       if (oldKing && c?.ruler && oldKing !== c.ruler.name) lore.renameInLore(oldKing, c.ruler.name);
     }, 'all');

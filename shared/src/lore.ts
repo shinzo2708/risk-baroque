@@ -43,6 +43,8 @@ export interface Lore {
   warEconomy: boolean;
   /** Notas del Máster sobre la infraestructura (texto libre). */
   infrastructureNote: string;
+  /** Ya recibió en el mapa los regimientos y mercenarios de su historia (una sola vez). */
+  armiesSpawned?: boolean;
 }
 
 /** Oro al año por cada 100 mercenarios. */

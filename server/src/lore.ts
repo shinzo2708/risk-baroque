@@ -284,7 +284,8 @@ export function regenerateLore(countryId: unknown): Lore {
   const s = st();
   const c = typeof countryId === 'number' ? s.countries.get(countryId) : undefined;
   if (!c) throw new WorldError('Ese reino no existe.');
-  s.data.lore![String(c.id)] = generateLore(c, Math.floor(Math.random() * 1e6));
+  const was = loreOf(c).armiesSpawned;
+  s.data.lore![String(c.id)] = { ...generateLore(c, Math.floor(Math.random() * 1e6)), ...(was ? { armiesSpawned: true } : {}) };
   s.save();
   return s.data.lore![String(c.id)];
 }
@@ -304,6 +305,7 @@ export function saveLore(countryId: unknown, raw: unknown): Lore {
     focus: clean(r.focus, 120),
     infrastructureNote: clean(r.infrastructureNote, 300),
     warEconomy: !!r.warEconomy,
+    ...(old.armiesSpawned ? { armiesSpawned: true } : {}),
     rivals: old.rivals,
     friends: old.friends,
     mercenaries: (Array.isArray(r.mercenaries) ? r.mercenaries : old.mercenaries).slice(0, 12).map((m) => {
@@ -347,10 +349,19 @@ export function mercenaryGone(c: Country, armyId: number) {
 /** Al empezar la partida, los regimientos y mercenarios de la historia aparecen en la capital. */
 export function spawnLoreArmies() {
   const s = st();
+  for (const c of s.countries.values()) spawnFor(c);
+  s.save();
+}
+
+/** Crea las tropas de la historia de un reino en su capital (una sola vez). Devuelve si lo ha hecho. */
+function spawnFor(c: Country): boolean {
+  const s = st();
   const armies = s.data.armies!;
-  for (const c of s.countries.values()) {
-    if (c.capital === null || !s.provinces.has(c.capital)) continue;
-    const l = loreOf(c);
+  if (c.capital === null || !s.provinces.has(c.capital)) return false;
+  const l = loreOf(c);
+  if (l.armiesSpawned) return false;
+  l.armiesSpawned = true;
+  {
     for (const r of l.regiments) {
       const units = emptyUnits();
       units[r.type] = r.men;
@@ -360,9 +371,42 @@ export function spawnLoreArmies() {
       const units = emptyUnits();
       units.infantry = m.men;
       const a: Army = { id: s.data.nextArmyId!++, countryId: c.id, province: c.capital, name: mercArmyName(m).slice(0, 40), general: { name: m.captain, trait: 'agresivo' }, units, morale: 65 };
+      if (m.armyId != null && armies.some((x) => x.id === m.armyId)) continue;
       armies.push(a);
       m.armyId = a.id;
     }
+  }
+  return true;
+}
+
+/**
+ * Un reino que no tenía capital al empezar la partida (o que la elige después)
+ * recibe las tropas de su historia en cuanto la tiene. Devuelve si las ha recibido.
+ */
+export function ensureLoreArmies(c: Country): boolean {
+  if (!st().meta.started || c.npc) return false;
+  const done = spawnFor(c);
+  if (done) {
+    st().save();
+    console.log(`[historia] ${c.name} recibe las tropas de su historia en su capital.`);
+  }
+  return done;
+}
+
+/**
+ * Al arrancar el servidor (una sola vez por partida): los reinos de antes de
+ * esta marca ya recibieron sus tropas (o las perdieron jugando), así que se
+ * marcan como servidos; solo los que no tenían capital siguen pendientes.
+ */
+export function markLoreArmiesOnce() {
+  const s = st();
+  const d = s.data as typeof s.data & { loreArmiesMarked?: boolean };
+  if (!s.meta.started || d.loreArmiesMarked) return;
+  d.loreArmiesMarked = true;
+  for (const c of s.countries.values()) {
+    const l = loreOf(c);
+    const hasAny = (s.data.armies ?? []).some((a) => a.countryId === c.id) || l.mercenaries.some((m) => m.armyId != null);
+    if (hasAny || c.capital !== null) l.armiesSpawned = true;
   }
   s.save();
 }
