@@ -39,6 +39,7 @@ export interface YearLog {
   diplo?: { title: string; lines: string[]; countries: number[] }[];
   church?: { title: string; lines: string[]; countries: number[] }[];
   threat?: { title: string; lines: string[]; countries: number[] }[];
+  deeds?: { line: string; country: number }[];
   naval?: import('./naval.js').NavalLog[];
   master?: import('./lore.js').MasterArticle[];
 }
@@ -138,6 +139,7 @@ export function buildGazette(log: YearLog, st: State, rand: () => number): Gazet
   for (const n of log.diplo ?? []) articles.push({ kind: 'event', title: n.title, body: n.lines, countries: n.countries });
   for (const n of log.church ?? []) articles.push({ kind: 'church', title: n.title, body: n.lines, countries: n.countries });
   for (const n of log.threat ?? []) articles.push({ kind: 'threat', title: n.title, body: n.lines, countries: n.countries });
+  if (log.deeds?.length) articles.push({ kind: 'chronicle', title: 'Hazañas y traiciones', body: log.deeds.map((d) => d.line), countries: [...new Set(log.deeds.map((d) => d.country))] });
 
   // Sucesos y decisiones del año.
   for (const e of log.events ?? []) articles.push({ kind: e.countries.length ? 'event' : 'decree', title: e.title, body: e.lines, countries: e.countries });

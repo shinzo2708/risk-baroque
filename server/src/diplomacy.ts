@@ -18,7 +18,7 @@ import {
 } from '@risk/shared';
 import { db } from './db.js';
 import { WorldError, worldState } from './world.js';
-import { maybeSuccessionCrisis, marriageBlessing, mediationAnswered, randomTrait, treatyBroken } from './powers.js';
+import { maybeSuccessionCrisis, marriageBlessing, mediationAnswered, pushDeed, randomTrait, treatyBroken } from './powers.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS chat (
   id INTEGER PRIMARY KEY AUTOINCREMENT, a INTEGER NOT NULL, b INTEGER NOT NULL,
@@ -160,6 +160,7 @@ export function breakTreaty(userId: string, treatyId: unknown): string {
   const other = t.a === me.id ? t.b : t.a;
   addRelation(me.id, other, -30);
   treatyBroken(me.id);
+  pushDeed(me.id, `💔 ${me.name} rompió su ${TREATY_KINDS[t.kind].name.toLowerCase()} con ${s.countries.get(other)?.name ?? 'su antiguo socio'}.`);
   // Romper la palabra dada indigna al pueblo.
   for (const p of s.provinces.values()) if (p.countryId === me.id) p.happiness = Math.max(0, p.happiness - 5);
   s.save();

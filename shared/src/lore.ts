@@ -93,6 +93,8 @@ export interface TurnAction {
   year: number;
   title: string;
   text: string;
+  /** La escribió el consejo porque el rey no escribió ninguna. */
+  byCouncil?: boolean;
   /** La resolución del Máster (null mientras no la haya). */
   result: {
     /** Lugar de la escena: "El Parlamento de Raxus Secundus". */

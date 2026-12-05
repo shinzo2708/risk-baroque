@@ -1,4 +1,5 @@
 import { pendingOf, type Pending } from './pending';
+import { confirmIrreversible } from './confirm';
 import { destinationInput } from './placeSearch';
 import { openInventory } from './inventory';
 import { openRealmRole } from './realmRole';
@@ -547,9 +548,23 @@ export class TurnPanel {
       b.addEventListener('click', () => this.save({ ...this.orders, moves: this.orders.moves.filter((m) => m.armyId !== Number(b.dataset.stay)) })),
     );
     P.querySelectorAll<HTMLButtonElement>('[data-disband]').forEach((b) =>
-      b.addEventListener('click', () => {
+      b.addEventListener('click', async () => {
         const id = Number(b.dataset.disband);
         const on = this.orders.disband.includes(id);
+        if (!on) {
+          const a = this.world.armies.find((x) => x.id === id);
+          const men = a ? Object.values(a.units).reduce((s, n) => s + n, 0) : 0;
+          const ok = await confirmIrreversible({
+            title: `Licenciar ${a?.name ?? 'el ejército'}`,
+            lines: [
+              `Al acabar el año, ${a?.name ?? 'este ejército'} (${men.toLocaleString('es-ES')} hombres) se disuelve para siempre.`,
+              'Sus soldados vuelven a casa y suman población, y dejas de pagar su mantenimiento.',
+              'No se puede recuperar: habría que reclutar de nuevo. Puedes desmarcarlo antes de que acabe el año.',
+            ],
+            ok: 'Sí, licenciarlo',
+          });
+          if (!ok) return;
+        }
         void this.save({
           ...this.orders,
           moves: this.orders.moves.filter((m) => m.armyId !== id),

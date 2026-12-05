@@ -1,4 +1,8 @@
 import { setDiplomacyOpen } from './pending';
+import { mountPortraits, portraitHtml } from './portraits';
+import { openSummits } from './summits';
+import { openTournaments } from './tournaments';
+import { confirmIrreversible } from './confirm';
 import { helpButton } from './wiki';
 import { FESTIVAL_COST, MAX_FESTIVAL_GUESTS, relationKey, TREATY_KINDS, type ChatMessage, type TreatyKind } from '@risk/shared';
 import type { WorldModel } from './world';
@@ -63,8 +67,10 @@ export function openDiplomacy(socket: GameSocket, world: WorldModel, countryId: 
       const who = document.createElement('b');
       who.textContent = m.from === countryId ? 'Tú' : name(m.from);
       p.append(who, document.createTextNode(`: ${m.text}`));
+      p.insertAdjacentHTML('afterbegin', portraitHtml(world, m.from));
       log.append(p);
     }
+    mountPortraits(log, world);
     log.scrollTop = log.scrollHeight;
   };
 
@@ -75,7 +81,7 @@ export function openDiplomacy(socket: GameSocket, world: WorldModel, countryId: 
     const incoming = d.proposals.filter((p) => p.to === countryId);
     const prisoners = [...world.countries.values()].filter((c) => c.ruler?.king?.captiveOf === countryId);
     box.innerHTML = `
-      <div class="re-head"><div class="hud-title">DIPLOMACIA</div>${helpButton('diplomacia')}<button class="close" aria-label="Cerrar">✕</button></div>
+      <div class="re-head"><div class="hud-title">DIPLOMACIA</div><button class="dp-summits" title="Reunir a varios reyes en una sala privada y firmar un tratado">🏛 Cumbres</button><button class="dp-tourneys" title="Convocar un torneo de justas o mandar a vuestro campeón">🏇 Torneos</button>${helpButton('diplomacia')}<button class="close" aria-label="Cerrar">✕</button></div>
       ${incoming.length ? `<div class="hud-label">Propuestas para ti</div><ul class="factors">${incoming.map((p) => `
         <li><span>${esc(name(p.from))} propone <b>${TREATY_KINDS[p.kind].name.toLowerCase()}</b>${p.gold ? ` (${p.gold} oro/año que pagaría ${esc(name(p.from))})` : ''}${p.kind === 'marriage' ? ` entre ${esc(world.countries.get(p.from)?.ruler?.heirs[p.heirFrom ?? -1]?.name ?? '?')} y ${esc(me?.ruler?.heirs[p.heirTo ?? -1]?.name ?? '?')}` : ''}</span>
           <span class="row"><button data-answer="${p.id}" data-accept="1">Aceptar</button><button data-answer="${p.id}" data-accept="0">Rechazar</button></span></li>`).join('')}</ul>` : ''}
@@ -89,6 +95,8 @@ export function openDiplomacy(socket: GameSocket, world: WorldModel, countryId: 
       <button class="festival">Celebrar festival (+contento, mejor relación con los invitados; máx. ${MAX_FESTIVAL_GUESTS})</button>
       <p class="dp-msg hint"></p>`;
     box.querySelector('.close')!.addEventListener('click', close);
+    box.querySelector('.dp-summits')?.addEventListener('click', () => openSummits(socket, world, countryId));
+    box.querySelector('.dp-tourneys')?.addEventListener('click', () => openTournaments(socket, world, countryId));
     const list = box.querySelector<HTMLElement>('.dp-list')!;
     for (const c of others) {
       const li = document.createElement('li');
@@ -146,7 +154,14 @@ export function openDiplomacy(socket: GameSocket, world: WorldModel, countryId: 
           void act('diplo:propose', payload, 'Propuesta enviada.');
         }),
       );
-      det.querySelectorAll<HTMLButtonElement>('[data-break]').forEach((b) => b.addEventListener('click', () => act('diplo:break', { treatyId: Number(b.dataset.break) }, 'Pacto roto. Tu pueblo no lo ve con buenos ojos.')));
+      det.querySelectorAll<HTMLButtonElement>('[data-break]').forEach((b) => b.addEventListener('click', async () => {
+        const ok = await confirmIrreversible({
+          title: 'Romper el pacto',
+          lines: ['El pacto se anula al momento.', 'Vuestra relación con ese reino cae mucho (−30) y tu reputación baja.', 'Tu pueblo y tu fe lo ven con malos ojos (contento −5 en todo el reino).', 'La Gaceta lo contará.'],
+          ok: 'Sí, romperlo',
+        });
+        if (ok) act('diplo:break', { treatyId: Number(b.dataset.break) }, 'Pacto roto. Tu pueblo no lo ve con buenos ojos.');
+      }));
       const send = async () => {
         const inp = det.querySelector<HTMLInputElement>('.dp-text')!;
         if (!inp.value.trim()) return;

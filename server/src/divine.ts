@@ -350,7 +350,7 @@ export function worship(userId: string, god: unknown, kind: unknown, gold: unkno
   // Celos del cielo: honrar a un dios ofende a sus rivales y a sus enemigos.
   const jealous2 = jealousOf(c.religion, g.id);
   for (const j of jealous2) addGodFavor(c.id, j.id, -j.how);
-  if (jealous2.length) text += ` En el cielo, ${jealous2.map((j) => pantheonOf(c.religion).find((x) => x.id === j.id)?.name).filter(Boolean).join(' y ')} lo ${jealous2.length > 1 ? 'han visto' : 'ha visto'}, y no les ha gustado nada.`;
+  if (jealous2.length) text += ` En el cielo, ${jealous2.map((j) => pantheonOf(c.religion).find((x) => x.id === j.id)?.name).filter(Boolean).join(' y ')} lo ${jealous2.length > 1 ? 'han visto' : 'ha visto'}, y no ${jealous2.length > 1 ? 'les' : 'le'} ha gustado nada.`;
   worldState().save();
   return { title: `${g.name}, ${g.epithet}`, text, scene };
 }

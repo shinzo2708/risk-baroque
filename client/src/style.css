@@ -773,3 +773,114 @@ canvas.king-portrait.mood-viajando, .ck-art.mood-viajando .ck-portrait { animati
 .rr-rel.k-rivales { border-color: #8a6a2a; }
 .rr-gossip { padding-left: 16px; font-family: Georgia, serif; font-size: 13px; }
 .rr-gossip li { margin-bottom: 6px; }
+/* --- «¿Seguro?» antes de lo irreversible --- */
+.confirm-overlay { z-index: 200; }
+.modal-box.confirm-box { width: min(460px, 92vw); }
+.confirm-box .cf-lines { margin: 8px 0; padding-left: 18px; line-height: 1.45; }
+.confirm-box .cf-actions { justify-content: flex-end; }
+
+/* --- Tarjetas de aviso --- */
+.alert-cards { position: fixed; right: 12px; bottom: 64px; z-index: 4; display: flex; flex-direction: column; gap: 6px; width: min(340px, 90vw); pointer-events: none; }
+.alert-card { pointer-events: auto; display: grid; grid-template-columns: 26px 1fr 22px; align-items: start; gap: 6px; background: #f3e6c4; color: #2a1a0e; border: 2px solid #5a3d22; border-left-width: 6px; box-shadow: 3px 3px 0 #000; padding: 6px 6px 6px 4px; font: 13px/1.35 Georgia, serif; }
+.alert-card.warn { border-left-color: #c9921e; }
+.alert-card.danger { border-left-color: #b3402e; }
+.alert-card.info { border-left-color: #3f6fa0; }
+.alert-card .ac-ico { font-size: 18px; text-align: center; }
+.alert-card .ac-text { all: unset; cursor: pointer; }
+.alert-card .ac-text:hover { text-decoration: underline; }
+.alert-card .ac-x { all: unset; cursor: pointer; text-align: center; opacity: 0.6; }
+.alert-card .ac-x:hover { opacity: 1; }
+@media (max-width: 700px) { .alert-cards { bottom: 110px; right: 6px; } .alert-card { font-size: 12px; } }
+/* Con un panel lateral abierto a la derecha, las tarjetas se apartan. */
+body:has(.hud-orders:not([hidden])) .alert-cards,
+body:has(.hud-right:not([hidden]):not(:empty)) .alert-cards { display: none; }
+
+/* --- Cumbres y retratos --- */
+canvas.pt { image-rendering: pixelated; border: 2px solid #5a3d22; background: #2a1f16; flex: none; }
+canvas.pt-sm { width: 32px; height: 32px; }
+canvas.pt-md { width: 48px; height: 48px; }
+.modal-box.summits { width: min(1000px, 96vw); max-height: 92vh; display: flex; flex-direction: column; }
+.sm-wrap { display: grid; grid-template-columns: 260px 1fr; gap: 10px; min-height: 0; flex: 1; }
+.sm-side { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; max-height: 70vh; }
+.sm-item { text-align: left; display: flex; flex-direction: column; gap: 1px; }
+.sm-item.on { background: #7a1f2b; color: #f3e6c4; }
+.sm-item small { font-size: 11px; opacity: 0.85; }
+.sm-new { border: 1px solid #5a3d22; padding: 6px; }
+.sm-new input.sm-title { width: 100%; box-sizing: border-box; }
+.sm-guests { display: flex; flex-direction: column; margin: 4px 0; }
+.sm-main { overflow-y: auto; max-height: 72vh; }
+.sm-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sm-flags { display: flex; gap: 4px; }
+canvas.sm-flag { width: 24px; height: 16px; image-rendering: pixelated; }
+.sm-log { height: 220px; overflow-y: auto; background: #f3e6c4; color: #2a1a0e; border: 2px solid #5a3d22; padding: 6px; margin: 6px 0; }
+.sm-line { display: flex; gap: 6px; margin-bottom: 6px; }
+.sm-line p { margin: 2px 0 0; font: 14px/1.35 Georgia, serif; }
+.sm-line.mine b { color: #7a1f2b; }
+.sm-send { display: flex; gap: 4px; }
+.sm-send input { flex: 1; }
+.sm-treaty { background: #efe4c8; color: #2a1a0e; border-left: 4px solid #b8860b; margin: 4px 0; padding: 6px 10px; font: italic 14px/1.45 Georgia, serif; white-space: pre-wrap; }
+.sm-draft { width: 100%; box-sizing: border-box; }
+.sm-terms { display: flex; flex-direction: column; gap: 2px; }
+.sm-msg.bad { color: #e57373; }
+@media (max-width: 760px) { .sm-wrap { grid-template-columns: 1fr; } .sm-side { max-height: 30vh; } }
+
+.dp-who { display: flex; align-items: center; gap: 8px; }
+.dp-chatlog p { display: flex; gap: 6px; align-items: flex-start; }
+.gz-art h2 canvas.pt, .gz-art h3 canvas.pt { vertical-align: middle; margin-right: 6px; }
+body:has(.history-bar) .alert-cards { display: none; }
+/* Móvil: las tarjetas van plegadas tras un botón arriba a la derecha. */
+.alert-cards.compact { top: 118px; bottom: auto; right: 8px; width: min(320px, 92vw); align-items: flex-end; }
+.alert-cards.compact .alert-card { display: none; }
+.alert-cards.compact.open .alert-card { display: grid; width: 100%; box-sizing: border-box; }
+.alert-cards.compact.open { max-height: 60vh; overflow-y: auto; }
+.ac-pill { pointer-events: auto; background: #f3e6c4; color: #2a1a0e; border: 2px solid #5a3d22; box-shadow: 2px 2px 0 #000; padding: 4px 10px; font: bold 13px Georgia, serif; }
+.ac-pill.danger { border-color: #b3402e; color: #7a1f2b; }
+/* Casillas con su texto en la misma línea (cumbres). */
+.sm-guests label, .sm-new > label { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+.sm-guests input[type="checkbox"], .sm-new > label input[type="checkbox"] { width: auto; margin: 0; }
+@media (max-width: 700px) {
+  .help-q { min-width: 32px; height: 32px; font-size: 15px; }
+  .modal-box.summits .sm-log { height: 180px; }
+  .th-go button, .le-actions button { min-height: 34px; }
+}
+/* Móvil: Ejércitos como hoja que sube desde abajo, por encima del resto y sin quedar bajo el panel del año. */
+@media (max-width: 700px) {
+  .hud-orders:not([hidden]) { top: auto; bottom: 170px; left: 8px; right: 8px; width: auto; max-height: 56vh; overflow-y: auto; z-index: 25; }
+  .map-search { top: 8px; }
+  .alert-cards.compact { top: 56px; }
+}
+@media (max-width: 700px) {
+  .map-search .ms-panel:not([hidden]) { position: fixed; left: 8px; right: 8px; top: 52px; width: auto; z-index: 60; }
+  body:has(.map-search .ms-panel:not([hidden])) :is(.year-badge, .alert-cards) { visibility: hidden; }
+  .map-search .ms-res { max-height: 55vh; }
+}
+
+/* Torneos */
+.tn-champs { display: flex; flex-direction: column; gap: 4px; }
+.tn-champ-row { display: flex; align-items: center; gap: 8px; background: #2a1f16; border: 1px solid #5a3d22; padding: 4px 6px; }
+.tn-champ-row.win { border-color: #e0b040; box-shadow: 0 0 0 1px #e0b040 inset; }
+.tn-champ-row > div { flex: 1; min-width: 0; }
+.tn-champ-row small { opacity: 0.85; }
+.tn-skill { height: 5px; background: #3a2a1a; margin-top: 3px; max-width: 160px; }
+.tn-skill i { display: block; height: 100%; background: #b8860b; }
+.tn-crown { font-size: 20px; }
+.tn-hurt { font-size: 12px; color: #e57373; white-space: nowrap; }
+.tn-round { margin: 4px 0; }
+.tn-round p { margin: 2px 0 2px 8px; font: 13px/1.4 Georgia, serif; }
+.tn-vs { font-weight: bold; color: #e0b040; }
+.tn-answer { border: 2px solid #b8860b; padding: 6px; margin: 6px 0; }
+.tn-answer select, .sm-new select.tn-champ { width: 100%; }
+
+/* Épocas */
+.modal-box.epochs { width: min(900px, 96vw); max-height: 92vh; overflow-y: auto; }
+.ep { border-top: 2px solid #5a3d22; padding-top: 6px; margin-top: 8px; }
+.ep h3 { margin: 4px 0; font-family: 'IM Fell English SC', Georgia, serif; color: #e0b040; }
+.ep h3 small { color: #c9b27c; font-size: 13px; }
+.ep-sum { margin: 4px 0 6px 18px; padding: 0; font-size: 13px; }
+.ep-props { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px; }
+.ep-prop { border: 2px solid #5a3d22; background: #2a1f16; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.ep-prop p { margin: 0; font: italic 13px/1.4 Georgia, serif; }
+.ep-prop small { color: #c9b27c; }
+.ep-prop.on { border-color: #e0b040; }
+.ep-prop.off { opacity: 0.55; }
+.ep-chosen { color: #9ccc65; font-weight: bold; }

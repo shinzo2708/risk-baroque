@@ -1,4 +1,5 @@
 import type { Gazette } from '@risk/shared';
+import { mountPortraits, portraitHtml } from './portraits';
 import { request, type GameSocket } from './net';
 import { music } from './music';
 import { openNavalScene } from './navalScene';
@@ -119,6 +120,11 @@ function articleEl(a: Article, idx: string, big = false): HTMLElement {
   const h = document.createElement(big ? 'h2' : 'h3');
   h.textContent = a.title;
   art.append(k, h, cv);
+  // El retrato del rey cuando la noticia es de un solo reino.
+  if (a.countries.length === 1 && w && ['master', 'communique', 'propaganda', 'event', 'church', 'recruit', 'economy'].includes(a.kind)) {
+    h.insertAdjacentHTML('afterbegin', portraitHtml(w, a.countries[0], 'ruler', big ? 'md' : 'sm'));
+    mountPortraits(h, w);
+  }
   a.body.forEach((p, i) => {
     const el = document.createElement('p');
     el.textContent = p;

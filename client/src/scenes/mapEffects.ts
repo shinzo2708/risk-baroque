@@ -82,8 +82,14 @@ export class WeatherFx {
   private season: Phaser.GameObjects.Rectangle;
   private ps: { x: number; y: number; v: number; kind: 0 | 1 }[] = [];
 
+  /** Color del clima sobre las tierras de cada reino (nieve, sequía, cosecha). */
+  private land: Phaser.GameObjects.Graphics;
+  private landKey = '';
+  private flash = 0;
+
   constructor(private scene: Phaser.Scene, private world: WorldModel) {
     this.g = scene.add.graphics().setDepth(9.5);
+    this.land = scene.add.graphics().setDepth(0.46);
     // Tinte suave de la estación (según el calendario).
     const tint = { primavera: [0x9fd27a, 0.04], verano: [0xffd27a, 0.05], otono: [0xd8823a, 0.07], invierno: [0xdfe8f5, 0.12] }[seasonOf(new Date())] as [number, number];
     this.season = scene.add.rectangle(0, 0, MAP_W * T, MAP_H * T, tint[0], tint[1]).setOrigin(0).setDepth(0.45);
@@ -92,6 +98,26 @@ export class WeatherFx {
   destroy() {
     this.g.destroy();
     this.season.destroy();
+    this.land.destroy();
+  }
+
+  /** Pinta (una vez por año o cambio de fronteras) el tinte del clima de cada reino. */
+  private drawLand(byCountry: Record<string, string> | null) {
+    const w = this.world;
+    const key = `${w.turn.year}|${JSON.stringify(byCountry ?? {})}|${w.provinces.size}|${[...w.provinces.values()].reduce((s, p) => s + (p.countryId ?? 0) * p.id, 0)}`;
+    if (key === this.landKey) return;
+    this.landKey = key;
+    const g = this.land;
+    g.clear();
+    if (!byCountry) return;
+    const tint: Record<string, [number, number]> = { sequia: [0xc8913a, 0.16], invierno: [0xf4f7fb, 0.32], bonanza: [0xe3c766, 0.1], lluvias: [0x5f7f9a, 0.1] };
+    for (let i = 0; i < MAP_CELLS; i++) {
+      const c = w.countryOfCell(i);
+      const k = c ? byCountry[c.id] : undefined;
+      const t = k ? tint[k] : undefined;
+      if (!t) continue;
+      g.fillStyle(t[0], t[1]).fillRect((i % MAP_W) * T, Math.floor(i / MAP_W) * T, T, T);
+    }
   }
 
   update(dt: number) {
@@ -99,7 +125,8 @@ export class WeatherFx {
     g.clear();
     const w = this.world;
     const byCountry = w.weather && w.weather.year === w.turn.year ? w.weather.byCountry : null;
-    const any = byCountry && Object.values(byCountry).some((x) => x === 'lluvias' || x === 'invierno');
+    this.drawLand(byCountry as Record<string, string> | null);
+    const any = byCountry && Object.values(byCountry).some((x) => x === 'lluvias' || x === 'invierno' || x === 'sequia');
     if (!any) {
       this.ps.length = 0;
       return;
@@ -111,21 +138,29 @@ export class WeatherFx {
     while (this.ps.length < want) this.ps.push({ x: v.x + Math.random() * v.width, y: v.y + Math.random() * v.height, v: 0.6 + Math.random() * 0.6, kind: 0 });
     this.ps.length = Math.min(this.ps.length, want);
     const sec = dt / 1000;
-    const kindAt = (x: number, y: number): 'lluvias' | 'invierno' | null => {
+    const kindAt = (x: number, y: number): 'lluvias' | 'invierno' | 'sequia' | null => {
       const cx = Math.floor(x / T), cy = Math.floor(y / T);
       if (cx < 0 || cy < 0 || cx >= MAP_W || cy >= MAP_H) return null;
       const i = cy * MAP_W + cx;
       if (i < 0 || i >= MAP_CELLS) return null;
       const c = w.countryOfCell(i);
       const k = c ? byCountry![c.id] : undefined;
-      return k === 'lluvias' || k === 'invierno' ? k : null;
+      return k === 'lluvias' || k === 'invierno' || k === 'sequia' ? k : null;
     };
+    // Tormenta: de vez en cuando, un relámpago sobre las tierras con lluvias.
+    this.flash -= sec;
+    if (this.flash < -6 + Math.random() * 3 && Object.values(byCountry!).includes('lluvias')) this.flash = 0.12;
     for (const p of this.ps) {
       const k = kindAt(p.x, p.y);
       if (k === 'lluvias') {
         p.y += (260 * p.v * sec) / Math.max(0.5, z);
         p.x += (40 * sec) / Math.max(0.5, z);
         g.fillStyle(0xbcd4ea, 0.7).fillRect(p.x, p.y, 1.2 / z, 7 / z);
+      } else if (k === 'sequia') {
+        // Polvo que arrastra el viento.
+        p.x += (70 * p.v * sec) / Math.max(0.5, z);
+        p.y += (Math.sin((p.x + p.v * 50) / 30) * 8 * sec) / Math.max(0.5, z);
+        g.fillStyle(0xc8a060, 0.55).fillRect(p.x, p.y, 2 / z, 1 / z);
       } else if (k === 'invierno') {
         p.y += (45 * p.v * sec) / Math.max(0.5, z);
         p.x += (Math.sin((p.y + p.v * 100) / 20) * 12 * sec) / Math.max(0.5, z);
@@ -133,6 +168,7 @@ export class WeatherFx {
       } else {
         p.y += (120 * sec) / Math.max(0.5, z);
       }
+      if (k === 'lluvias' && this.flash > 0) g.fillStyle(0xffffff, 0.04).fillRect(p.x - 40, p.y - 40, 80, 80);
       if (p.y > v.y + v.height || p.x > v.x + v.width || p.x < v.x || p.y < v.y - 20) {
         p.x = v.x + Math.random() * v.width;
         p.y = v.y - Math.random() * 20;

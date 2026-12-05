@@ -247,6 +247,16 @@ export class MapMarks {
         this.scene.tweens.add({ targets: b, x: 32 / D, duration: 1300, yoyo: true, repeat: -1, ease: 'Quad.easeIn' });
         for (let i = 0; i < 6; i++) this.person(c, 18 + i * 4, 12, i);
         for (let i = 0; i < 6; i++) this.person(c, 6 + i * 8, 33, i + 2);
+        // Banderines de los reinos invitados a lo largo de la valla, ondeando.
+        (m.guests ?? []).slice(0, 7).forEach((g, i) => {
+          const col = Phaser.Display.Color.HexStringToColor(this.world.countries.get(g)?.color ?? '#9b9b9b').color;
+          // A los lados de la tribuna: pares a la izquierda, impares a la derecha.
+          const x = i % 2 ? 50 - ((i - 1) / 2) * 4 : 1 + (i / 2) * 4;
+          c.add(this.scene.add.rectangle(x / D, 4 / D, 1 / D, 14 / D, 0x4a3a2a).setOrigin(0, 0));
+          const f = this.scene.add.rectangle((x + 1) / D, 4 / D, 4 / D, 3 / D, col).setOrigin(0, 0);
+          c.add(f);
+          this.scene.tweens.add({ targets: f, scaleX: 0.7, duration: 500 + i * 70, yoyo: true, repeat: -1, ease: 'Stepped', easeParams: [2] });
+        });
         break;
       }
       case 'procesion':

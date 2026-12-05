@@ -31,8 +31,11 @@ import {
 } from '@risk/shared';
 import { db } from './db.js';
 import { createCountry, WorldError, worldState } from './world.js';
-import { expireCalls, issueCalls, pushAlerts, planThreat, resolveChurch, threatAfterBattles, yearlyHonours } from './powers.js';
+import { expireCalls, issueCalls, pushAlerts, planThreat, resolveChurch, takeDeeds, threatAfterBattles, yearlyHonours } from './powers.js';
 import { checkMotives } from './objectives.js';
+import { councilAtClose } from './regency.js';
+import { resolveTournaments } from './tournaments.js';
+import { epochAtClose } from './epochs.js';
 import { rng } from './worldgen.js';
 import { buildGazette, type YearLog } from './gazette.js';
 import { generateEvents, resolveEvents, takePress } from './events.js';
@@ -214,7 +217,8 @@ export function resolveYear(): TurnSummary {
   const log: YearLog = { year, battles: [], conquests: [], recruits: [], revolts: [], independences: [], bankrupt: [], disbanded: [], income: new Map(), capitalsLost: [] };
   const summary: TurnSummary = { year, conquests: [], battles: [] };
 
-  // 0) Las acciones del turno que ha resuelto el Máster: efectos y crónicas.
+  // 0) El consejo escribe la acción de los reyes que no la escribieron; luego, lo que resolvió el Máster.
+  councilAtClose();
   log.master = applyMasterResults(year);
 
   // 0b) Decisiones de los eventos del año.
@@ -294,7 +298,11 @@ export function resolveYear(): TurnSummary {
       if (c.treasury >= cost) c.treasury -= cost;
       else a.hidden = false;
     }
-    const n = stepsThisYear(graph, a.province, a.route, !!a.hidden);
+    let n = stepsThisYear(graph, a.province, a.route, !!a.hidden);
+    // Lluvias e invierno crudo embarran y nievan los caminos: se marcha una provincia menos.
+    const here = st.provinces.get(a.province)?.countryId;
+    const wx = here != null ? weatherOf(here) : 'normal';
+    if ((wx === 'lluvias' || wx === 'invierno') && n > 1) n -= 1;
     for (let k = 0; k < n; k++) {
       const next = a.route[0];
       if (!adj.get(a.province)?.has(next)) {
@@ -463,7 +471,7 @@ export function resolveYear(): TurnSummary {
   applyCouncilBonuses();
   yearlyItems();
   const divineNews = yearlyDivine(rand, log);
-  log.diplo = [...divineNews, ...weatherNews(), ...battleLoot(log.battles, rand), ...takeNews(), ...calls, ...resolveDiplomacy(rand), ...resolveCourt(), ...resolveLandTrade(), ...yearlyHonours(log)];
+  log.diplo = [...divineNews, ...weatherNews(), ...battleLoot(log.battles, rand), ...takeNews(), ...resolveTournaments(rand, year), ...calls, ...resolveDiplomacy(rand), ...resolveCourt(), ...resolveLandTrade(), ...yearlyHonours(log)];
   log.church = resolveChurch(rand);
   // Motivos secretos: cumplidos y caducados (avisos privados).
   pushAlerts(checkMotives(log.battles, log.conquests).map((n) => ({ countries: [n.country], title: n.title, text: n.text, type: 'anio' as const })));
@@ -489,9 +497,16 @@ export function resolveYear(): TurnSummary {
   for (const a of armies) if (!fought.has(a.id)) a.morale = clampMorale(a.morale + (a.morale < 70 ? 5 : 0));
 
   // 7) La Gaceta, la foto del año y el año siguiente.
+  log.deeds = takeDeeds();
   const gazette = buildGazette(log, st, rand);
   generateReports(log, adj);
   db.prepare('INSERT OR REPLACE INTO gazettes (year, data) VALUES (?, ?)').run(year, JSON.stringify(gazette));
+  // Cada 10 años se cierra una época (con la Gaceta de este año ya guardada, para contarla también).
+  const epoch = epochAtClose(year);
+  if (epoch.length) {
+    gazette.articles.unshift(...epoch.map((n) => ({ kind: 'chronicle' as const, title: n.title, body: n.lines, countries: n.countries })));
+    db.prepare('INSERT OR REPLACE INTO gazettes (year, data) VALUES (?, ?)').run(year, JSON.stringify(gazette));
+  }
   st.syncLists();
   db.prepare('INSERT OR REPLACE INTO world_history (year, data, saved_at) VALUES (?, ?, ?)').run(year, JSON.stringify(st.data), Date.now());
   const t = st.data.turn!;

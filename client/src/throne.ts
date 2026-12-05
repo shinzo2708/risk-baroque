@@ -2,6 +2,7 @@
 // consejeros de pie, cortesanos y peticionarios) que cambia con el reino
 // (fiesta, luto, guerra, pobreza, riqueza, excomunión, amenaza). Desde aquí se
 // escucha al consejo y se llevan los motivos, la fe, las alianzas y los logros.
+import { confirmIrreversible } from './confirm';
 import {
   ACHIEVEMENTS,
   councilRoleName,
@@ -218,7 +219,7 @@ function drawHall(ctx: CanvasRenderingContext2D, t: number, st: { c: Country; mo
 }
 
 /** Abre el Salón del trono del rey. */
-export async function openThrone(socket: GameSocket, world: WorldModel, countryId: number, isAdmin: boolean) {
+export async function openThrone(socket: GameSocket, world: WorldModel, countryId: number, isAdmin: boolean, startTab = 'consejo') {
   const c = world.countries.get(countryId);
   if (!c) return;
   const overlay = document.createElement('div');
@@ -424,14 +425,14 @@ export async function openThrone(socket: GameSocket, world: WorldModel, countryI
     body.innerHTML = t === 'consejo' ? tabConsejo() : t === 'motivos' ? tabMotivos() : t === 'iglesia' ? tabIglesia() : t === 'alianzas' ? tabAlianzas() : tabLogros();
     const on = (sel: string, fn: (el: HTMLElement) => void) => body.querySelectorAll<HTMLElement>(sel).forEach((el) => el.addEventListener('click', () => fn(el)));
     on('[data-pay]', (el) => void act('church:answer', { id: Number(el.dataset.pay), pay: true }, 'Pagado. Vuestra fe lo agradece.'));
-    on('[data-deny]', (el) => void act('church:answer', { id: Number(el.dataset.deny), pay: false }, 'Os habéis negado. En la sede sagrada toman nota.'));
+    on('[data-deny]', (el) => void confirmIrreversible({ title: 'Negarse a vuestra fe', lines: ['Vuestra fe pierde favor con el reino (−12).', 'La Gaceta contará el desaire.'], ok: 'Sí, negarse' }).then((ok) => { if (ok) void act('church:answer', { id: Number(el.dataset.deny), pay: false }, 'Os habéis negado. En la sede sagrada toman nota.'); }));
     on('.th-den-go', () => void act('church:denounce', { target: Number(body.querySelector<HTMLSelectElement>('.th-den')!.value) }, 'La denuncia viaja a la sede sagrada; se sabrá al acabar el año.'));
     on('.th-med-go', () => void act('church:mediate', { target: Number(body.querySelector<HTMLSelectElement>('.th-med')!.value) }, 'Vuestra fe propone la paz en vuestro nombre.'));
     on('[data-acudir]', (el) => void act('call:answer', { id: Number(el.dataset.acudir), accept: true }, 'Acudís a la llamada: todas las cortes lo verán.'));
-    on('[data-negar]', (el) => void act('call:answer', { id: Number(el.dataset.negar), accept: false }, 'Os habéis negado. Habrá consecuencias.'));
+    on('[data-negar]', (el) => void confirmIrreversible({ title: 'Negarse a la llamada a las armas', lines: ['Es una traición a vuestro aliado: el pacto o la coalición se rompe.', 'Reputación −20, favor de vuestra fe −10 y relación con el aliado −30.', 'Ganáis el logro «Traidor» y la Gaceta lo contará.'], ok: 'Sí, negarse' }).then((ok) => { if (ok) void act('call:answer', { id: Number(el.dataset.negar), accept: false }, 'Os habéis negado. Habrá consecuencias.'); }));
     on('[data-join]', (el) => void act('coalition:answer', { id: Number(el.dataset.join), accept: true }, 'Os habéis unido a la coalición.'));
     on('[data-nojoin]', (el) => void act('coalition:answer', { id: Number(el.dataset.nojoin), accept: false }, 'Invitación rechazada.'));
-    on('[data-leave]', (el) => void act('coalition:leave', { id: Number(el.dataset.leave) }, 'Habéis salido de la coalición.'));
+    on('[data-leave]', (el) => void confirmIrreversible({ title: 'Abandonar la coalición', lines: ['Salís de la coalición al momento.', 'Si hay guerra contra su enemigo, es casi una traición: reputación −12 y favor de vuestra fe −5 (si no, solo −3 de reputación).', 'Los demás miembros y la Gaceta lo sabrán.'], ok: 'Sí, abandonarla' }).then((ok) => { if (ok) void act('coalition:leave', { id: Number(el.dataset.leave) }, 'Habéis salido de la coalición.'); }));
     on('[data-inv]', (el) => {
       const sel = body.querySelector<HTMLSelectElement>(`[data-inv-sel="${el.dataset.inv}"]`);
       if (sel?.value) void act('coalition:invite', { id: Number(el.dataset.inv), country: Number(sel.value) }, 'Invitación enviada.');
@@ -442,7 +443,7 @@ export async function openThrone(socket: GameSocket, world: WorldModel, countryI
     });
   };
   box.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((x) => x.addEventListener('click', () => show(x.dataset.tab!)));
-  show('consejo');
+  show(startTab);
   // Si la IA está pensando el consejo, se vuelve a preguntar un rato después.
   const repoll = (n: number) => {
     if (!counsel?.pending || n > 12 || !document.body.contains(overlay)) return;

@@ -755,6 +755,7 @@ export function answerCall(userId: string, id: unknown, accept: unknown) {
     masterRelation(c.id, call.caller, 10);
     grant(c.id, 'loyal');
     deed(c, 'loyalty');
+    pushDeed(c.id, `🛡 ${kingName(c)} cumplió su palabra y acudió en ayuda de ${cname(call.caller)}.`);
     addNews(`${c.name} acude a la llamada`, `${kingName(c)} cumple su ${call.bond} y entra en guerra contra ${cname(call.enemy)} junto a ${cname(call.caller)}.`, [c.id, call.caller, call.enemy]);
   } else betray(call, 'se niega a acudir');
   save();
@@ -778,6 +779,7 @@ function betray(call: CallToArms, how: string) {
     if (co.leader === c.id) co.leader = co.members[0] ?? -1;
   }
   p.coalitions = p.coalitions.filter((co) => co.members.length);
+  pushDeed(c.id, `🐍 ${kingName(c)} faltó a su ${call.bond} con ${cname(call.caller)}.`);
   addNews(`¡Traición! ${c.name} abandona a ${cname(call.caller)}`, `${kingName(c)} ${how} pese a su ${call.bond}. La palabra de ${c.name} vale hoy menos que ayer.`, [c.id, call.caller]);
 }
 
@@ -944,5 +946,20 @@ export function pushAlerts(list: PowerAlert[]) {
 export function takeAlerts(): PowerAlert[] {
   const out = alerts;
   alerts = [];
+  return out;
+}
+
+// --- Hazañas y traiciones del año (sección de la Gaceta; sin revelar motivos) ---
+
+/** Se guardan en los datos del mundo (sobreviven a un reinicio a mitad de año). */
+export function pushDeed(country: number, line: string) {
+  const p = powers();
+  (p.deeds ??= []).push({ country, line });
+  save();
+}
+export function takeDeeds(): { line: string; country: number }[] {
+  const p = powers();
+  const out = p.deeds ?? [];
+  p.deeds = [];
   return out;
 }

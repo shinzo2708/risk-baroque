@@ -400,6 +400,13 @@ function publishGazette(year: number) {
   post(async () => ch, { embeds: embeds.slice(0, 10).map((e) => ({ color: GOLD, ...e })), components: [linkRow()] });
 }
 
+/** Anuncio de época (cierre de una Edad o el cambio que elige el Máster) en el canal público. */
+export function epochAnnounce(title: string, description: string, footer: string) {
+  const ch = publicChannel();
+  if (!TOKEN || !ch) return;
+  post(async () => ch, { embeds: [{ color: GOLD, author: { name: '⚜ La Gaceta Barroca' }, title: clip(title, 250), description: clip(description, 3900), footer: { text: clip(footer, 2000) } }], components: [linkRow()] });
+}
+
 /** Un rey le escribe a otro: aviso al que lo recibe. */
 export function chatReceived(m: ChatMessage) {
   const st = worldState();
@@ -410,6 +417,24 @@ export function chatReceived(m: ChatMessage) {
 }
 
 /** Propuesta de pacto. */
+/** Invitación a una cumbre por mensaje privado. */
+export function summitInvite(fromCountry: number, toCountry: number, title: string) {
+  const st = worldState();
+  const to = st.countries.get(toCountry);
+  const from = st.countries.get(fromCountry);
+  if (!to?.ownerId || !from) return;
+  dm(to.ownerId, 'pactos', [signed(to, { title: `🏛 ${from.name} os convoca a una cumbre`, description: `«${clip(title, 120)}». Acudid o rechazad en la web: ✉ Diplomacia → 🏛 Cumbres.` })]);
+}
+
+/** Invitación a un torneo de justas. */
+export function tournamentInvite(fromCountry: number, toCountry: number, title: string) {
+  const st = worldState();
+  const to = st.countries.get(toCountry);
+  const from = st.countries.get(fromCountry);
+  if (!to?.ownerId || !from) return;
+  dm(to.ownerId, 'pactos', [signed(to, { title: `🏇 ${from.name} os invita a un torneo`, description: `«${clip(title, 120)}». Mandad a vuestro campeón (un general o un caballero de la corte) o rechazad en la web: ✉ Diplomacia → 🏇 Torneos. Se justa al pasar el año.` })]);
+}
+
 export function proposalReceived(fromCountry: number, toCountry: number, kind: TreatyKind) {
   const st = worldState();
   const to = st.countries.get(toCountry);

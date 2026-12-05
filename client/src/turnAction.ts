@@ -44,7 +44,7 @@ export async function openTurnAction(socket: GameSocket, world: WorldModel) {
     <p class="hint">Cuenta con tus palabras qué hace tu reino este año: una reforma, una campaña, contratar mercenarios, una boda, una conspiración… El Máster lo lee, decide qué pasa y te lo narra cuando pase el año. Puedes cambiarla hasta entonces.</p>
     <label>Título <input class="ta-title" maxlength="90" placeholder="Ej.: Reforma del ejército y leva en las montañas" value="${esc(cur?.title ?? '')}"></label>
     <label>Qué hace tu reino <textarea class="ta-text" rows="9" maxlength="4000" placeholder="«Su Majestad convoca a las Cortes en la capital para…»">${esc(cur?.text ?? '')}</textarea></label>
-    <div class="le-actions"><button class="ta-send on">${cur ? 'Guardar cambios' : 'Enviar al Máster'}</button><span class="ta-msg hint">${cur ? 'Ya has enviado tu acción de este año.' : ''}</span></div>
+    <div class="le-actions"><button class="ta-send on">${cur ? 'Guardar cambios' : 'Enviar al Máster'}</button><span class="ta-msg hint">${cur?.byCouncil ? '🗝 Como no escribiste tu acción, tu consejo escribió esta por ti. Puedes cambiarla hasta el cierre.' : cur ? 'Ya has enviado tu acción de este año.' : ''}</span></div>
     ${past.length ? `<div class="hud-label">Acciones de años pasados</div>${past
       .map((a) => `<details class="ta-past"><summary>Año ${a.year} · ${esc(a.title)}${a.result ? '' : ' (sin resolver)'}</summary><p class="ta-orig">${esc(a.text)}</p>${resultHtml(a)}</details>`)
       .join('')}` : ''}`;

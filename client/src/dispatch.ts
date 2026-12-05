@@ -1,4 +1,6 @@
 import type { IntelReport, TurnAction } from '@risk/shared';
+import { loadedWorld } from './familyTree';
+import { mountPortraits, portraitHtml } from './portraits';
 import { request, type GameSocket } from './net';
 import type { WorldModel } from './world';
 import { resultHtml } from './turnAction';
@@ -44,16 +46,18 @@ export async function openDispatch(socket: GameSocket, year: number): Promise<vo
     /* */
   }
   if (!d.action?.result && !d.report) return;
+  const w = loadedWorld();
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'modal';
     overlay.innerHTML = `<div class="modal-box dispatch cine-parchment-in" role="dialog" aria-label="Despacho del año">
       <div class="re-head"><div class="hud-title">DESPACHOS DEL AÑO ${year}</div><button class="close" aria-label="Cerrar">✕</button></div>
-      ${d.action?.result ? `<div class="hud-label">Lo que ocurrió con vuestra orden: «${esc(d.action.title)}»</div>${resultHtml(d.action)}` : ''}
-      ${d.report ? `<div class="hud-label">Carta de vuestro maestro espía</div>${reportHtml(d.report)}` : ''}
+      ${d.action?.result ? `<div class="hud-label dp-who">${portraitHtml(w, d.action.country, 'chancellor', 'md')}<span>Vuestro canciller os cuenta lo que ocurrió con vuestra orden: «${esc(d.action.title)}»</span></div>${resultHtml(d.action)}` : ''}
+      ${d.report ? `<div class="hud-label dp-who">${portraitHtml(w, d.report.country, 'spymaster', 'md')}<span>Carta de vuestro maestro espía</span></div>${reportHtml(d.report)}` : ''}
       <div class="le-actions"><button class="ok on">Entendido</button></div>
     </div>`;
     document.body.append(overlay);
+    if (w) mountPortraits(overlay, w);
     const close = () => {
       overlay.remove();
       resolve();
