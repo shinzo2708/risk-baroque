@@ -14,6 +14,7 @@ $cloudflared = 'C:\Program Files (x86)\cloudflared\cloudflared.exe'
 $npm = 'C:\Program Files\nodejs\npm.cmd'
 
 # 1) Parar copias anteriores (servidor en el puerto 3000 y túneles).
+if (Test-Path logs\keepalive.pid) { Stop-Process -Id (Get-Content logs\keepalive.pid) -Force -ErrorAction SilentlyContinue }
 Get-Process cloudflared -ErrorAction SilentlyContinue | Stop-Process -Force
 $old = Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue
 if ($old) { Stop-Process -Id $old.OwningProcess -Force -ErrorAction SilentlyContinue }
@@ -37,9 +38,8 @@ $text = [IO.File]::ReadAllText($envPath)
 $text = [regex]::Replace($text, '(?m)^PUBLIC_URL=.*$', "PUBLIC_URL=$url")
 [IO.File]::WriteAllText($envPath, $text, (New-Object Text.UTF8Encoding $false))
 
-# 4) Servidor.
-Start-Process -FilePath $npm -ArgumentList 'start' -WorkingDirectory $PSScriptRoot -WindowStyle Hidden `
-  -RedirectStandardOutput logs\server.log -RedirectStandardError logs\server.err.log
+# 4) Servidor, vigilado: si se cae, se vuelve a arrancar solo (scripts\keepalive.cjs).
+& node scripts\keepalive.cjs
 
 # 4b) Página fija de GitHub Pages: publica la dirección del día en current.json
 #     (solo si existe la copia de la rama gh-pages en .gh-pages).
