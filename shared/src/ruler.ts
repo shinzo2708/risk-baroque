@@ -71,6 +71,10 @@ export interface FamilyMember {
   age: number;
   /** Rasgos del heredero (los hereda como rey). */
   traits?: TraitId[];
+  /** Lo que estudió (acción de la corte). */
+  education?: string;
+  /** Con quién está casado. */
+  spouse?: string;
 }
 
 export interface Ruler {
@@ -83,6 +87,12 @@ export interface Ruler {
   avatar: AvatarData;
   consort: FamilyMember | null;
   heirs: FamilyMember[];
+  /** Salud (0-100), estrés (0-100) y heridas: cambian su retrato y su suerte. */
+  health?: number;
+  stress?: number;
+  wounds?: string[];
+  /** Viaje en curso (o el último del año). */
+  journey?: import('./divine').Journey | null;
   /** Reyes anteriores de la casa, del más antiguo al último. */
   ancestors?: { name: string; title: string; age: number; died: number }[];
 }

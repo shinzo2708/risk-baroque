@@ -43,6 +43,7 @@ import { applyMasterResults, applyWarEconomy, generateReports, mercenaryGone, re
 import { resolveLandTrade } from './roads.js';
 import { goodsGoldOf, rollYearWeather, weatherNews, weatherOf } from './gm.js';
 import { battleLoot, relicGoldPct, yearlyItems } from './items.js';
+import { holyWarMult, proposeDivineActs, yearlyDivine } from './divine.js';
 import { grantStartKits } from './startKit.js';
 import { WEATHERS } from '@risk/shared';
 
@@ -348,7 +349,8 @@ export function resolveYear(): TurnSummary {
       const hasArtillery = att.some((a) => a.units.artillery > 0);
       const walls = Math.max(0, 2 * prov.buildings.walls - (hasArtillery ? 1 : 0) - (nav.blockaded.has(pid) ? 1 : 0));
       const ctx = { terrain, walls: defenderId === owner ? walls : 0, riverCrossing: !!fromRiver };
-      const aS = att.reduce((s, a) => s + armyStrength(a, 'attack', ctx), 0) * (0.85 + rand() * 0.3);
+      // Guerra santa: +10 % de ataque contra el reino que guarda el lugar santo.
+      const aS = att.reduce((s, a) => s + armyStrength(a, 'attack', ctx), 0) * (0.85 + rand() * 0.3) * holyWarMult(inv, defenderId);
       const garrison = { units: { ...emptyUnits(), levies: garrisonMen }, general: { name: 'la guarnición', trait: 'prudente' as const }, morale: 60 };
       const dS = (def.length ? def.reduce((s, a) => s + armyStrength(a, 'defense', ctx), 0) : armyStrength(garrison, 'defense', ctx)) * (0.85 + rand() * 0.3);
       const attMen = att.reduce((s, a) => s + armySize(a.units), 0);
@@ -460,7 +462,8 @@ export function resolveYear(): TurnSummary {
   // 5b) Diplomacia: tributos, viajes del rey, capturas, familia y sucesión.
   applyCouncilBonuses();
   yearlyItems();
-  log.diplo = [...weatherNews(), ...battleLoot(log.battles, rand), ...takeNews(), ...calls, ...resolveDiplomacy(rand), ...resolveCourt(), ...resolveLandTrade(), ...yearlyHonours(log)];
+  const divineNews = yearlyDivine(rand, log);
+  log.diplo = [...divineNews, ...weatherNews(), ...battleLoot(log.battles, rand), ...takeNews(), ...calls, ...resolveDiplomacy(rand), ...resolveCourt(), ...resolveLandTrade(), ...yearlyHonours(log)];
   log.church = resolveChurch(rand);
   // Motivos secretos: cumplidos y caducados (avisos privados).
   pushAlerts(checkMotives(log.battles, log.conquests).map((n) => ({ countries: [n.country], title: n.title, text: n.text, type: 'anio' as const })));
@@ -497,6 +500,7 @@ export function resolveYear(): TurnSummary {
   t.deadline = t.deadlineMinutes ? Date.now() + t.deadlineMinutes * 60_000 : null;
   st.data.orders = {};
   rollYearWeather(t.year, rand);
+  proposeDivineActs(t.year, rand);
   generateEvents(t.year, rand);
   st.saveNow();
   return summary;

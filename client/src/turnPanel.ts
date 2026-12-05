@@ -1,6 +1,7 @@
 import { pendingOf, type Pending } from './pending';
 import { destinationInput } from './placeSearch';
 import { openInventory } from './inventory';
+import { openRealmRole } from './realmRole';
 import { armyStrength, itemDef as itemDefOf } from '@risk/shared';
 import {
   armySize,
@@ -337,6 +338,7 @@ export class TurnPanel {
       <button class="tb-diplo" title="Cartas privadas, pactos, bodas y festivales con otros reyes">✉ Diplomacia${bubble(nProp)}</button>` : ''}
       <button class="tb-square" title="La plaza pública: discursos, proclamas y retos ante todos los reinos">🗣 Plaza</button>
       <button class="tb-gazette" title="El periódico de todos los reinos">📰 Gaceta${bubble(pend.gazette)}</button>
+      ${mine !== null && started ? `<button class="tb-role" title="Vuestros dioses, la fe, la corte (festín, duelo, educar al heredero, buscar consorte) y los viajes del rey">👑 Corte y dioses${(() => { const j = w.countries.get(mine)?.ruler?.journey; return j && !j.done ? '<i class="bubble">🐎</i>' : ''; })()}</button>` : ''}
       ${mine !== null ? `<button class="tb-inv" title="Tu tesoro real: reliquias, joyas, mapas, cartas secretas y armas legendarias; y el mercader del año">🎒 Inventario</button>` : ''}
       <button class="tb-history" title="Cómo ha cambiado el mapa año a año">📜 Historia</button>
       <button class="tb-guide" title="Guía del reino: cómo se juega, las fes, la amenaza, los motivos…">📖 Guía</button>
@@ -347,6 +349,7 @@ export class TurnPanel {
     this.bar.querySelector('.tb-guide')!.addEventListener('click', () => openGuide('inicio'));
     this.bar.querySelector('.tb-throne')?.addEventListener('click', () => mine !== null && void openThrone(this.socket, this.world, mine, admin));
     this.bar.querySelector('.tb-inv')?.addEventListener('click', () => mine !== null && openInventory(this.socket, this.world, mine));
+    this.bar.querySelector('.tb-role')?.addEventListener('click', () => mine !== null && void openRealmRole(this.socket, this.world, mine, (() => { const j = this.world.countries.get(mine)?.ruler?.journey; return j && !j.done ? 'viajes' : 'dioses'; })()));
     this.bar.querySelector('.tb-gm')?.addEventListener('click', () => {
       this.onGm?.();
       this.renderBar();

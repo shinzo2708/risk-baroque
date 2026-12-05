@@ -10,6 +10,7 @@ import { ensureRoads } from './roads.js';
 import { setAnalysisProvider } from './analysisProvider.js';
 import { ollamaAlive, ollamaEnabled, ollamaProvider, OLLAMA_MODEL, watchOllama } from './ollamaProvider.js';
 import { catchUpStartKits } from './startKit.js';
+import { ensureDivineYear } from './divine.js';
 import { applyAzgaar, flushWorld, snapshot, worldState } from './world.js';
 import { flagPng } from './png.js';
 import { AzgaarError, importAzgaar } from './azgaar.js';
@@ -52,6 +53,9 @@ if (ollamaEnabled()) {
   );
 } else console.log('[mesa] Sin IA configurada: la Mesa usa las reglas.');
 ensureRoads();
+// Partidas de antes: lotes de inicio y propuestas de los dioses de este año.
+catchUpStartKits(START_YEAR);
+ensureDivineYear();
 app.post('/api/admin/import-azgaar', express.json({ limit: '200mb' }), (req, res) => {
   const uid = sessionUserId(req);
   if (!uid || !getUser(uid) || roleOf(uid) !== 'admin') {
@@ -62,7 +66,6 @@ app.post('/api/admin/import-azgaar', express.json({ limit: '200mb' }), (req, res
     const result = importAzgaar(req.body, Date.now() & 0x7fffffff);
     const created = applyAzgaar(result, req.query.countries !== '0');
     ensureRoads();
-catchUpStartKits(START_YEAR);
     io?.emit('world:snapshot', { ...snapshot(), armies: [] });
     console.log('[world] Mapa de Azgaar importado:', result.summary);
     res.json({ ok: true, summary: result.summary, countries: created });

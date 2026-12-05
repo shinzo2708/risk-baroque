@@ -693,3 +693,83 @@ table.breakdown th { background: #3a2818; color: var(--gold); font-weight: norma
 .dest-pick input { width: 100%; box-sizing: border-box; font-size: 12px; margin-top: 3px; }
 a.place-link { color: inherit; text-decoration: underline dotted #b8860b; text-underline-offset: 2px; cursor: pointer; }
 a.place-link:hover { color: #b8860b; background: rgba(224, 176, 64, 0.15); }
+
+/* Ventana de suceso estilo CK3 */
+.ck-modal { z-index: 400 !important; }
+.ck-event { width: min(620px, 100%) !important; background: #2a1c11 !important; border: 4px solid #c9921e !important; box-shadow: 0 0 0 4px #000, 0 0 30px rgba(201,146,30,.35), 8px 8px 0 #000 !important; }
+.ck-title { font-family: 'IM Fell English SC', Georgia, serif; color: var(--gold); font-size: 22px; text-align: center; letter-spacing: 1px; text-shadow: 2px 2px 0 #000; }
+.ck-art { position: relative; }
+.ck-scene { width: 100%; height: auto; image-rendering: pixelated; display: block; border: 3px solid #000; }
+.ck-portrait { position: absolute; left: 8px; bottom: -18px; width: 72px; height: 72px; image-rendering: pixelated; border: 3px solid #c9921e; background: #1b120b; box-shadow: 0 0 0 2px #000; }
+.ck-text { margin: 22px 0 0; font-family: Georgia, serif; font-size: 15px; line-height: 1.5; color: #efe4c8; white-space: pre-line; }
+.ck-options { display: flex; flex-direction: column; gap: 6px; }
+button.ck-opt { font: inherit; text-align: left; padding: 8px 12px; background: #3a2818; color: #f3e6c4; border: 2px solid #000; box-shadow: 2px 2px 0 #000; cursor: pointer; }
+button.ck-opt:hover:not(:disabled) { background: #5a3d22; border-color: #c9921e; }
+button.ck-opt.on { background: #6b4a12; border-color: var(--gold); color: #fff1a8; }
+.ck-fx { display: flex; flex-wrap: wrap; gap: 4px; }
+.ck-fx span { background: #1b120b; border: 1px solid #5a3d22; padding: 2px 6px; font-size: 12px; color: #e0d4b0; }
+/* Aparición divina */
+.vision-modal { z-index: 500 !important; background: rgba(5,3,10,.92) !important; }
+.vision { width: min(820px, 100%); display: flex; flex-direction: column; gap: 10px; animation: vision-in 1.2s ease-out; }
+@keyframes vision-in { from { transform: scale(.96); } to { transform: none; } }
+.vision-art { width: 100%; height: auto; image-rendering: pixelated; border: 4px solid #c9921e; box-shadow: 0 0 40px rgba(255,220,140,.4); }
+.vision-text { text-align: center; color: #f3e6c4; }
+.vision-text h2 { font-family: 'IM Fell English SC', Georgia, serif; color: #ffe07a; margin: 4px 0; font-size: clamp(22px, 4vw, 32px); }
+.vision-text p { font-family: Georgia, serif; font-size: 16px; line-height: 1.6; max-width: 640px; margin: 0 auto 10px; }
+.vision-kind { color: #c9b48a; letter-spacing: 2px; text-transform: uppercase; font-size: 12px; }
+.vision-ok { text-align: center !important; }
+/* Corte y dioses */
+.realm-role { width: min(900px, 100%) !important; }
+.rr-msg { color: var(--gold); min-height: 1em; margin: 0; }
+.rr-stats { display: flex; gap: 14px; }
+.rr-gods { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.rr-god { background: #2a1c11; border: 2px solid #000; border-left: 5px solid var(--gc); padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.rr-god.patron { box-shadow: 0 0 0 2px var(--gold); }
+.rr-god-head { display: flex; gap: 8px; align-items: center; }
+.rr-god-head small { display: block; opacity: .8; font-style: italic; }
+.rr-gi { font-size: 26px; }
+.rr-bar { height: 6px; background: #1b120b; border: 1px solid #000; }
+.rr-bar i { display: block; height: 100%; }
+.rr-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.rr-acts button { font-size: 11px !important; padding: 3px 6px !important; }
+.rr-patron { color: var(--gold); font-size: 12px; }
+.rr-list { padding-left: 18px; }
+.rr-list li { margin-bottom: 6px; }
+.rr-court, .rr-journeys { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.rr-card { background: #2a1c11; border: 2px solid #000; box-shadow: 3px 3px 0 #000; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+.rr-card small { opacity: .85; }
+.rr-suitors label { display: block; font-size: 12px; margin: 2px 0; }
+.rr-suitors input { width: auto !important; }
+.rr-mood { color: var(--gold); }
+.rr-past li { margin-bottom: 4px; font-size: 13px; }
+/* Voluntad divina (Mesa) */
+.divine-master { width: min(980px, 100%) !important; }
+.dm-act { display: grid; grid-template-columns: 220px 1fr; gap: 10px; background: #2a1c11; border: 2px solid #000; border-left: 5px solid var(--gc); padding: 8px; margin-bottom: 8px; }
+.dm-act.rejected { opacity: .55; }
+.dm-art { width: 100%; height: auto; image-rendering: pixelated; border: 2px solid #000; }
+.dm-info { display: flex; flex-direction: column; gap: 4px; }
+.dm-kind { color: var(--gold); font-size: 12px; }
+.dm-reason { opacity: .75; }
+.dm-text { width: 100%; font: 13px Georgia, serif; background: #1b120b; color: var(--ink); border: 2px solid #000; }
+@media (max-width: 640px) { .dm-act { grid-template-columns: 1fr; } }
+/* Retrato del rey según su estado */
+canvas.king-portrait.mood-feliz, .ck-art.mood-feliz .ck-portrait { animation: mood-glow 2.4s ease-in-out infinite; }
+canvas.king-portrait.mood-estresado, .ck-art.mood-estresado .ck-portrait { animation: mood-shake .35s steps(2) infinite; filter: brightness(.85) saturate(.8); }
+canvas.king-portrait.mood-enfermo, .ck-art.mood-enfermo .ck-portrait { filter: sepia(.45) hue-rotate(45deg) saturate(.7) brightness(.9); animation: mood-sway 3s ease-in-out infinite; }
+canvas.king-portrait.mood-herido, .ck-art.mood-herido .ck-portrait { box-shadow: 0 0 0 2px #8a1f2b, inset 0 0 0 2px #8a1f2b; }
+canvas.king-portrait.mood-viajando, .ck-art.mood-viajando .ck-portrait { animation: mood-bob .5s ease-in-out infinite alternate; }
+@keyframes mood-glow { 0%,100% { box-shadow: 0 0 0 2px #000, 0 0 4px 1px rgba(255,224,122,.4); } 50% { box-shadow: 0 0 0 2px #000, 0 0 12px 4px rgba(255,224,122,.8); } }
+@keyframes mood-shake { 0% { transform: translateX(-1px); } 100% { transform: translateX(1px); } }
+@keyframes mood-sway { 0%,100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
+@keyframes mood-bob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+.ck-title { position: relative; }
+.ck-later { position: absolute; right: 0; top: 0; font-size: 12px !important; padding: 2px 6px !important; background: #3a2818; color: var(--ink); border: 2px solid #000; cursor: pointer; }
+
+/* Salseo del panteón */
+.rr-rels { display: flex; flex-wrap: wrap; gap: 4px; }
+.rr-rel { background: #2a1c11; border: 1px solid #000; padding: 3px 7px; font-size: 12px; }
+.rr-rel.k-guerra { border-color: #a8322a; color: #ffb0a0; }
+.rr-rel.k-amantes, .rr-rel.k-esposos { border-color: #c87a8a; }
+.rr-rel.k-rivales { border-color: #8a6a2a; }
+.rr-gossip { padding-left: 16px; font-family: Georgia, serif; font-size: 13px; }
+.rr-gossip li { margin-bottom: 6px; }

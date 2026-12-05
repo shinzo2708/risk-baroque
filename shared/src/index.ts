@@ -22,6 +22,7 @@ export * from './goods';
 export * from './weather';
 export * from './gm';
 export * from './items';
+export * from './divine';
 export * from './powers';
 export * from './counsel';
 
@@ -83,6 +84,8 @@ export interface ServerToClientEvents {
   /** Escenas del mapa (banquetes, obras, migraciones…) que ve este jugador. */
   'world:marks': (m: import('./marks').MapMark[]) => void;
   /** Niebla de guerra (provincias que ve este rey) y clima del año. */
+  /** Un dios se aparece al rey (acto aprobado por el Máster). */
+  'divine:vision': (a: import('./divine').DivineAct) => void;
   'world:visible': (v: { visible: number[] | null; weather: import('./weather').WeatherState | null }) => void;
   /** Mensaje nuevo en la plaza pública. */
   'square:message': (m: import('./court').SquareMessage) => void;
@@ -252,6 +255,20 @@ export interface ClientToServerEvents {
   'items:equip': (p: { uid: number; army: number | null }, ack: Ack) => void;
   'gm:giveItem': (p: { country: number; id: string }, ack: Ack) => void;
   'gm:takeItem': (p: { country: number; uid: number }, ack: Ack) => void;
+  /** Lo divino y el rol del rey. */
+  'divine:get': (ack: Ack<import('./divine').DivineView>) => void;
+  'divine:patron': (p: { god: string }, ack: Ack) => void;
+  'divine:worship': (p: { god: string; kind: 'rezar' | 'ofrenda' | 'sacrificio'; gold?: number }, ack: Ack<{ title: string; text: string; scene: string }>) => void;
+  'divine:seen': (p: { id: number }, ack: Ack) => void;
+  'divine:persecute': (p: { heresy: number; province: number }, ack: Ack<string>) => void;
+  'divine:holyWar': (p: { site: number }, ack: Ack<string>) => void;
+  'divine:hireOrder': (p: { id: number }, ack: Ack<string>) => void;
+  'journey:start': (p: { kind: string; target: number }, ack: Ack<import('./divine').Journey>) => void;
+  'journey:choose': (p: { option: string }, ack: Ack<{ stage: import('./divine').JourneyStage; next: import('./divine').JourneyStage | null; done: boolean }>) => void;
+  'court:act': (p: { kind: string; guests?: number[]; heir?: number; focus?: string; suitor?: number; forHeir?: number | null }, ack: Ack<{ title: string; scene: string; text: string; effects: string[] }>) => void;
+  'divine:master': (ack: Ack<import('./divine').DivineMaster>) => void;
+  'divine:decide': (p: { id: number; status: 'approved' | 'rejected'; title?: string; text?: string; power?: number }, ack: Ack) => void;
+  'divine:create': (p: { kind: string; god: string; country: number | null; province?: number | null; title?: string; text?: string; power?: number; request?: string }, ack: Ack) => void;
   /** El rey construye un edificio en una provincia suya (paga en oro). */
   'province:build': (p: { id: number; building: import('./world').BuildingId }, ack: Ack) => void;
   /** El rey cambia una ley de su reino. */

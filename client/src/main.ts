@@ -16,6 +16,7 @@ import { mountMusicDirector } from './musicDirector';
 import { mountYearBadge } from './yearBadge';
 import { mountTurnFlow } from './turnFlow';
 import { mountPending } from './pending';
+import { mountVisions } from './realmRole';
 import { mountTooltips } from './tooltips';
 mountTooltips();
 import { setTreeWorld } from './familyTree';
@@ -156,6 +157,7 @@ function renderLobby(me: PublicUser) {
   world.on((e) => (e.type === 'countries' || e.type === 'snapshot') && renderUsers());
   mountMusicDirector(world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   mountPending(socket, world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
+  mountVisions(socket, world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   mountYearBadge(world, socket, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   mountTurnFlow(socket, world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   const kingdom = mountKingdomPanel(document.getElementById('kingdom')!, socket, me, world, () => onlineList);

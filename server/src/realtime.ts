@@ -18,6 +18,8 @@ import * as marks from './marks.js';
 import * as gm from './gm.js';
 import * as notify from './discord.js';
 import * as items from './items.js';
+import * as divine from './divine.js';
+import * as journeys from './journeys.js';
 import * as powers from './powers.js';
 import * as motives from './objectives.js';
 import { counselFor } from './counsel.js';
@@ -344,6 +346,59 @@ export function createRealtime(httpServer: HttpServer) {
     });
     adminAction(socket, 'notify:channel', (p: { channel: unknown }) => notify.setPublicChannel(p?.channel), null);
     adminAction(socket, 'notify:test', () => notify.sendTest(user.id), null);
+    // Lo divino y el rol del rey.
+    const myC = () => world.worldState().countries.get(world.countryList().find((c) => c.ownerId === user.id)?.id ?? -1);
+    query('divine:get', () => {
+      const v = divine.divineView(user.id);
+      const c = myC()!;
+      return { ...v, used: journeys.usedActions(c), journey: c.ruler?.journey ?? null, journeyUsed: journeys.journeyUsed(c), suitors: journeys.suitors(user.id) };
+    });
+    playerAction('divine:patron', (p: { god: unknown }) => divine.setPatron(user.id, p?.god), 'none');
+    query('divine:worship', (p: { god?: unknown; kind?: unknown; gold?: unknown }) => {
+      const r = divine.worship(user.id, p?.god, p?.kind, p?.gold);
+      broadcast('countries');
+      return r;
+    });
+    playerAction('divine:seen', (p: { id: unknown }) => divine.seenVision(user.id, p?.id), 'none');
+    query('divine:persecute', (p: { heresy?: unknown; province?: unknown }) => {
+      const r = divine.persecute(user.id, p?.heresy, p?.province);
+      broadcast('both');
+      return r;
+    });
+    query('divine:holyWar', (p: { site?: unknown }) => {
+      const r = divine.declareHolyWar(user.id, p?.site);
+      broadcast('diplomacy');
+      return r;
+    });
+    query('divine:hireOrder', (p: { id?: unknown }) => {
+      const r = divine.hireOrder(user.id, p?.id);
+      broadcast('countries');
+      emitArmies();
+      return r;
+    });
+    query('journey:start', (p: { kind?: unknown; target?: unknown }) => {
+      const r = journeys.startJourney(user.id, p?.kind, p?.target);
+      broadcast('countries');
+      return r;
+    });
+    query('journey:choose', (p: { option?: unknown }) => {
+      const r = journeys.chooseJourney(user.id, p?.option);
+      broadcast('countries');
+      return r;
+    });
+    query('court:act', (p: Parameters<typeof journeys.courtAction>[1]) => {
+      const r = journeys.courtAction(user.id, p ?? {});
+      broadcast('both');
+      return r;
+    });
+    const sendVision = (a: import('@risk/shared').DivineAct | null) => {
+      if (!a || a.country === null) return;
+      const owner = world.worldState().countries.get(a.country)?.ownerId;
+      for (const sk of io.sockets.sockets.values()) if (sk.data.user?.id === owner) sk.emit('divine:vision', a);
+    };
+    adminAction(socket, 'divine:master', () => divine.divineMaster(), null);
+    adminAction(socket, 'divine:decide', (p: Parameters<typeof divine.decideAct>[0]) => sendVision(divine.decideAct(p ?? {})), 'both');
+    adminAction(socket, 'divine:create', (p: Parameters<typeof divine.createAct>[0]) => sendVision(divine.createAct(p ?? {})), 'both');
     // Inventario de los reyes.
     query('items:merchant', () => items.merchantStock());
     playerAction('items:buy', (p: { id: unknown }) => items.buyItem(user.id, p?.id), 'countries');

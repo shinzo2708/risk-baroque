@@ -50,6 +50,8 @@ export interface Army {
   approx?: boolean;
   /** Arma legendaria que lleva su general (id de objeto). */
   weapon?: string;
+  /** Bendición (>1) o maldición (<1) de los dioses. */
+  divine?: number;
 }
 
 export function emptyUnits(): Units {
@@ -78,7 +80,7 @@ export function recruitCost(type: UnitType, amount: number): number {
  * favor. Atacante: penalización si cruza un río.
  */
 export function armyStrength(
-  a: Pick<Army, 'units' | 'general' | 'morale'> & { weapon?: string },
+  a: Pick<Army, 'units' | 'general' | 'morale'> & { weapon?: string; divine?: number },
   role: 'attack' | 'defense',
   ctx: { terrain: number; walls: number; riverCrossing: boolean; defenseMult?: number },
 ): number {
@@ -96,6 +98,8 @@ export function armyStrength(
   if (g === 'prudente') s *= role === 'defense' ? 1.2 : 0.95;
   if (g === 'novato') s *= 0.9;
   s *= 0.5 + a.morale / 200;
+  // Bendición o maldición de los dioses.
+  if (a.divine) s *= a.divine;
   // Arma legendaria del general.
   const wpn = a.weapon ? itemDef(a.weapon) : undefined;
   if (wpn) s *= (role === 'attack' ? wpn.attack : wpn.defense) ?? 1;

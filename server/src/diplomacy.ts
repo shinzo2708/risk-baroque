@@ -304,7 +304,7 @@ export function resolveDiplomacy(rand: () => number): { title: string; lines: st
     }
 
     // Muerte y sucesión (r.age ya ha subido este año en el motor de turnos).
-    if (rand() < deathChance(r.age)) {
+    if (rand() < deathChance(r.age) * ((r.health ?? 100) < 30 ? 3 : 1)) {
       const old = `${r.title} ${r.name}`;
       const adults = [...r.heirs].sort((a, b) => b.age - a.age);
       const heir = adults[0];
@@ -318,6 +318,10 @@ export function resolveDiplomacy(rand: () => number): { title: string; lines: st
           consort: null,
           traits: [],
           king: { location: c.capital ?? k.location, travelTo: null, captiveOf: null },
+          health: 90,
+          stress: 10,
+          wounds: [],
+          journey: null,
         };
         for (const p of s.provinces.values()) if (p.countryId === c.id) p.happiness = Math.max(0, p.happiness - 5);
         out.push({ title: `Muere ${old}: el trono, en disputa`, lines: [`${old} ha muerto a los ${r.age} años y no está claro quién debe sucederle. Un consejo de regencia gobierna ${c.name} mientras los aspirantes reúnen partidarios.`], countries: [c.id] });
@@ -334,6 +338,10 @@ export function resolveDiplomacy(rand: () => number): { title: string; lines: st
           traits: heir.traits ?? [],
           avatar: randomAvatar(rand),
           king: { location: c.capital ?? k.location, travelTo: null, captiveOf: null },
+          health: 90,
+          stress: 10,
+          wounds: [],
+          journey: null,
         };
         out.push({ title: `Muere ${old}`, lines: [`${old} ha muerto a los ${r.age} años. Le sucede ${heir.name}, de ${heir.age} años${heir.age < 16 ? ', bajo una regencia hasta su mayoría de edad' : ''}. ¡Larga vida al nuevo soberano!`], countries: [c.id] });
       } else {

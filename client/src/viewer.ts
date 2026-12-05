@@ -1,4 +1,4 @@
-import { capitalMoveCost, CHANGE_COSTS, COUNTRY_COLORS, CULTURES, MAP_W, provinceIncome, RELIGIONS, TERRAINS, type PublicUser } from '@risk/shared';
+import { kingMood, capitalMoveCost, CHANGE_COSTS, COUNTRY_COLORS, CULTURES, MAP_W, provinceIncome, RELIGIONS, TERRAINS, type PublicUser } from '@risk/shared';
 import { mountMapSearch, setPlaceHandler } from './placeSearch';
 import { animateAvatar } from './avatar';
 import { openRulerEditor } from './rulerEditor';
@@ -333,6 +333,11 @@ export class WorldViewer implements MapController {
         const cv = document.createElement('canvas');
         cv.className = 'avatar';
         this.stopAvatar = animateAvatar(cv, () => this.world.countries.get(c.id)?.ruler?.avatar ?? c.ruler!.avatar, 2);
+        {
+          const mood = kingMood(c.ruler);
+          cv.classList.add('king-portrait', `mood-${mood}`);
+          cv.title = { feliz: 'El rey está contento', normal: 'El rey está sereno', estresado: `El rey está estresado (${c.ruler.stress})`, enfermo: `El rey está enfermo (salud ${c.ruler.health})`, herido: `El rey está herido: ${(c.ruler.wounds ?? []).join(', ')}`, viajando: 'El rey está de viaje' }[mood];
+        }
         const kt = document.createElement('div');
         const kn = document.createElement('strong');
         kn.textContent = `${c.ruler.title} ${c.ruler.name}`;

@@ -143,6 +143,7 @@ export class MapScene extends Phaser.Scene {
   private labels: Phaser.GameObjects.Text[] = [];
   private rulers: Phaser.GameObjects.Image[] = [];
   private armyTokens: Phaser.GameObjects.Container[] = [];
+  private retinues: Phaser.GameObjects.Container[] = [];
   private fleetTokens: Phaser.GameObjects.Container[] = [];
   private seaLabels: Phaser.GameObjects.Text[] = [];
   private arrows!: Phaser.GameObjects.Graphics;
@@ -347,7 +348,46 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Ficha de cada ejército sobre su provincia (estandarte con su tamaño) y flechas de marcha. */
+  /** El rey de viaje: su séquito (jinetes, carro y estandarte) se mueve por el mapa. */
+  private drawRetinues() {
+    for (const r of this.retinues) {
+      this.tweens.killTweensOf(r);
+      r.destroy();
+    }
+    this.retinues = [];
+    for (const c of this.world.countries.values()) {
+      const j = c.ruler?.journey;
+      const loc = c.ruler?.king?.location;
+      if (!j || j.done || loc == null) continue;
+      const area = this.world.areas.get(loc);
+      if (!area) continue;
+      const x = (area.anchor % MAP_W) * T + 14, y = Math.floor(area.anchor / MAP_W) * T - 6;
+      const col = Phaser.Display.Color.HexStringToColor(c.color).color;
+      const g = this.add.graphics();
+      // Carro.
+      g.fillStyle(0x2a1f16, 1).fillRect(-14, 2, 12, 7);
+      g.fillStyle(0xefe8d6, 1).fillRect(-13, 0, 10, 5);
+      g.fillStyle(0x2a1f16, 1).fillRect(-12, 9, 3, 3).fillRect(-6, 9, 3, 3);
+      // Dos jinetes.
+      for (const dx of [2, 12]) {
+        g.fillStyle(0x6e4a2e, 1).fillRect(dx, 4, 9, 5);
+        g.fillStyle(0x2a1f16, 1).fillRect(dx + 1, 9, 1, 3).fillRect(dx + 7, 9, 1, 3);
+        g.fillStyle(col, 1).fillRect(dx + 3, -1, 4, 5);
+        g.fillStyle(0xe8c39e, 1).fillRect(dx + 4, -3, 2, 2);
+      }
+      g.fillStyle(0xc9921e, 1).fillRect(16, -5, 4, 2);
+      // Estandarte del reino.
+      g.fillStyle(0x2a1f16, 1).fillRect(22, -12, 1, 20);
+      g.fillStyle(col, 1).fillRect(23, -12, 9, 6);
+      const ct = this.add.container(x, y, [g]).setDepth(10.5);
+      this.tweens.add({ targets: ct, y: y - 2, duration: 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: ct, x: x + 6, duration: 2200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.retinues.push(ct);
+    }
+  }
+
   drawArmies() {
+    this.drawRetinues();
     for (const t of this.armyTokens) t.destroy();
     this.armyTokens = [];
     const w = this.world;

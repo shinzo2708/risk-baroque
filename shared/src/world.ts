@@ -207,6 +207,8 @@ export interface Country {
   /** Efectos de mapas usados: hasta qué año duran. */
   spyAllUntil?: number;
   freeHiddenUntil?: number;
+  /** Cisma: herejía que el reino ha hecho su fe. */
+  sect?: string;
   /** Lote de inicio que le tocó según su historia (para la ficha). */
   startKit?: string;
   /** País que no es de ningún jugador: la amenaza exterior. */

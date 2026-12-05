@@ -1,6 +1,7 @@
 import { ACTIVITY_KINDS, LAWS, SCENES, defaultYears, describeEffect, type ActivityEntry, type EventLogEntry, type LawId, type SceneOrder, type MasterDraft, type MasterEffects, type MasterRow } from '@risk/shared';
 import { helpButton } from './wiki';
 import { openMasterPowers } from './masterPowers';
+import { openDivineMaster } from './divineMaster';
 import { request, type GameSocket } from './net';
 import type { WorldModel } from './world';
 import { openLoreEditor, openNationSheet } from './nation';
@@ -191,7 +192,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
         <div class="le-actions"><label>Canal público para la Gaceta (ID) <input class="ms-chan" maxlength="22" placeholder="123456789012345678" value=""></label><button class="ms-chan-save">Guardar canal</button><button class="ms-bot-test">Mandarme un mensaje de prueba</button><span class="ms-bot-msg hint"></span></div>
         <p class="hint">Para el ID: en Discord, Ajustes → Avanzado → Modo desarrollador; luego clic derecho en el canal → Copiar ID. El bot necesita permiso para escribir en ese canal.</p>
       </details>
-      <div class="le-actions"><button class="ms-log">📜 Registro</button><button class="ms-powers">⛪ Poderes y motivos</button><button class="ms-all">⚡ Recalcular todas las automáticas</button><span class="ms-ai ${ai?.enabled && ai.alive ? 'on' : ''}">${aiLine()}</span>${ai?.enabled && !aiBusy() ? (ai.alive && ai.phase === 'activa' ? '<button class="ms-ai-stop" title="Descarga el modelo y cierra Ollama para liberar la tarjeta gráfica">⏻ Apagar IA</button>' : '<button class="ms-ai-start">⚡ Encender IA</button>') : ''}</div>
+      <div class="le-actions"><button class="ms-log">📜 Registro</button><button class="ms-powers">⛪ Poderes y motivos</button><button class="ms-divine" title="Lo que los dioses quieren hacer: aprobar, cambiar o rechazar">✨ Voluntad divina</button><button class="ms-all">⚡ Recalcular todas las automáticas</button><span class="ms-ai ${ai?.enabled && ai.alive ? 'on' : ''}">${aiLine()}</span>${ai?.enabled && !aiBusy() ? (ai.alive && ai.phase === 'activa' ? '<button class="ms-ai-stop" title="Descarga el modelo y cierra Ollama para liberar la tarjeta gráfica">⏻ Apagar IA</button>' : '<button class="ms-ai-start">⚡ Encender IA</button>') : ''}</div>
       <div class="ms-wrap">
         <ul class="ms-list">${rows
           .map((x) => {
@@ -293,6 +294,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
     });
     box.querySelector('.ms-log')?.addEventListener('click', () => void openLog());
     box.querySelector('.ms-powers')?.addEventListener('click', () => void openMasterPowers(socket, world));
+    box.querySelector('.ms-divine')?.addEventListener('click', () => void openDivineMaster(socket, world));
     box.querySelector('.ms-all')?.addEventListener('click', async () => {
       try {
         const n = await request<number>(socket, 'master:autoAll');

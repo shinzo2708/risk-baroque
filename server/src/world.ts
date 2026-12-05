@@ -152,6 +152,7 @@ function upgradeCountry(c: Partial<Country> & { id: number; name: string; color:
     ...(typeof c.spyAllUntil === 'number' ? { spyAllUntil: c.spyAllUntil } : {}),
     ...(typeof c.freeHiddenUntil === 'number' ? { freeHiddenUntil: c.freeHiddenUntil } : {}),
     ...(c.startKit ? { startKit: c.startKit } : {}),
+    ...(c.sect ? { sect: c.sect } : {}),
     ...(c.npc ? { npc: c.npc } : {}),
   };
 }
@@ -613,6 +614,10 @@ export function updateRuler(countryId: unknown, ruler: unknown, actor: Actor) {
     // Lo que el rey no edita: dónde está y los reyes anteriores de la casa.
     ...(country.ruler?.king ? { king: country.ruler.king } : {}),
     ...(country.ruler?.ancestors ? { ancestors: country.ruler.ancestors } : {}),
+    ...(typeof country.ruler?.health === 'number' ? { health: country.ruler.health } : {}),
+    ...(typeof country.ruler?.stress === 'number' ? { stress: country.ruler.stress } : {}),
+    ...(country.ruler?.wounds ? { wounds: country.ruler.wounds } : {}),
+    ...(country.ruler?.journey ? { journey: country.ruler.journey } : {}),
   };
   scheduleSave();
 }
