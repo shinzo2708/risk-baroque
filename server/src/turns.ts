@@ -35,6 +35,7 @@ import { expireCalls, issueCalls, pushAlerts, planThreat, resolveChurch, takeDee
 import { checkMotives } from './objectives.js';
 import { councilAtClose } from './regency.js';
 import { resolveTournaments } from './tournaments.js';
+import { epochAtClose } from './epochs.js';
 import { rng } from './worldgen.js';
 import { buildGazette, type YearLog } from './gazette.js';
 import { generateEvents, resolveEvents, takePress } from './events.js';
@@ -497,6 +498,12 @@ export function resolveYear(): TurnSummary {
   const gazette = buildGazette(log, st, rand);
   generateReports(log, adj);
   db.prepare('INSERT OR REPLACE INTO gazettes (year, data) VALUES (?, ?)').run(year, JSON.stringify(gazette));
+  // Cada 10 años se cierra una época (con la Gaceta de este año ya guardada, para contarla también).
+  const epoch = epochAtClose(year);
+  if (epoch.length) {
+    gazette.articles.unshift(...epoch.map((n) => ({ kind: 'chronicle' as const, title: n.title, body: n.lines, countries: n.countries })));
+    db.prepare('INSERT OR REPLACE INTO gazettes (year, data) VALUES (?, ?)').run(year, JSON.stringify(gazette));
+  }
   st.syncLists();
   db.prepare('INSERT OR REPLACE INTO world_history (year, data, saved_at) VALUES (?, ?, ?)').run(year, JSON.stringify(st.data), Date.now());
   const t = st.data.turn!;

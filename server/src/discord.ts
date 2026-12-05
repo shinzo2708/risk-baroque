@@ -400,6 +400,13 @@ function publishGazette(year: number) {
   post(async () => ch, { embeds: embeds.slice(0, 10).map((e) => ({ color: GOLD, ...e })), components: [linkRow()] });
 }
 
+/** Anuncio de época (cierre de una Edad o el cambio que elige el Máster) en el canal público. */
+export function epochAnnounce(title: string, description: string, footer: string) {
+  const ch = publicChannel();
+  if (!TOKEN || !ch) return;
+  post(async () => ch, { embeds: [{ color: GOLD, author: { name: '⚜ La Gaceta Barroca' }, title: clip(title, 250), description: clip(description, 3900), footer: { text: clip(footer, 2000) } }], components: [linkRow()] });
+}
+
 /** Un rey le escribe a otro: aviso al que lo recibe. */
 export function chatReceived(m: ChatMessage) {
   const st = worldState();

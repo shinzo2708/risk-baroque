@@ -791,3 +791,17 @@ body:has(.history-bar) .alert-cards { display: none; }
 .tn-vs { font-weight: bold; color: #e0b040; }
 .tn-answer { border: 2px solid #b8860b; padding: 6px; margin: 6px 0; }
 .tn-answer select, .sm-new select.tn-champ { width: 100%; }
+
+/* Épocas */
+.modal-box.epochs { width: min(900px, 96vw); max-height: 92vh; overflow-y: auto; }
+.ep { border-top: 2px solid #5a3d22; padding-top: 6px; margin-top: 8px; }
+.ep h3 { margin: 4px 0; font-family: 'IM Fell English SC', Georgia, serif; color: #e0b040; }
+.ep h3 small { color: #c9b27c; font-size: 13px; }
+.ep-sum { margin: 4px 0 6px 18px; padding: 0; font-size: 13px; }
+.ep-props { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px; }
+.ep-prop { border: 2px solid #5a3d22; background: #2a1f16; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.ep-prop p { margin: 0; font: italic 13px/1.4 Georgia, serif; }
+.ep-prop small { color: #c9b27c; }
+.ep-prop.on { border-color: #e0b040; }
+.ep-prop.off { opacity: 0.55; }
+.ep-chosen { color: #9ccc65; font-weight: bold; }

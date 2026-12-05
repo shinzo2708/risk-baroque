@@ -1,6 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import * as summits from './summits.js';
 import * as tourneys from './tournaments.js';
+import * as epochs from './epochs.js';
 import { Server, type Socket } from 'socket.io';
 import { GAME_VERSION, type Ack, type ClientToServerEvents, type PublicUser, type ServerToClientEvents } from '@risk/shared';
 import { getUser, listUsers } from './db.js';
@@ -71,6 +72,7 @@ export function createRealtime(httpServer: HttpServer) {
     io.emit('turn:resolved', summary);
     notify.yearResolved(summary);
     void tourneys.enrichChronicles().then(() => io.emit('tournament:changed'));
+    void epochs.enrichAndAnnounce().then(() => io.emit('epoch:changed'));
     console.log(`[turnos] Año ${summary.year} resuelto: ${summary.battles.length} batallas, ${summary.conquests.length} cambios de dueño.`);
   }
 
@@ -331,6 +333,7 @@ export function createRealtime(httpServer: HttpServer) {
       io.emit('world:countries', world.countryList());
     };
     socket.on('tournament:list', (ack) => answerWith(ack, () => tourneys.tournamentsFor(user)));
+    socket.on('epoch:list', (ack) => answerWith(ack, () => epochs.epochList()));
     socket.on('tournament:options', (ack) => answerWith(ack, () => tourneys.championOptions(user.id)));
     socket.on('tournament:create', (p, ack) => answerWith(ack, () => {
       const t = tourneys.createTournament(user.id, p?.title, p?.invite, p?.champion);
@@ -476,6 +479,15 @@ export function createRealtime(httpServer: HttpServer) {
       io.emit('tournament:changed');
       emitArmies();
     }, 'countries');
+    adminAction(socket, 'master:epochChoose', (p: { id: unknown; kind: unknown }) => {
+      epochs.chooseChange(p?.id, p?.kind);
+      io.emit('epoch:changed');
+      emitArmies();
+    }, 'all');
+    adminAction(socket, 'master:epochClose', () => {
+      epochs.masterClose();
+      io.emit('epoch:changed');
+    }, null);
     adminAction(socket, 'master:summitReject', (p: { id: unknown }) => { summits.rejectSummit(p?.id); io.emit('summit:changed'); }, null);
     adminAction(socket, 'master:powers', () => powers.masterPowers(), null);
     adminAction(socket, 'master:church', (p: Parameters<typeof powers.masterChurch>[0]) => powers.masterChurch(p ?? {}), 'countries');

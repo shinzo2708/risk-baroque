@@ -2,6 +2,7 @@ import type { HistoryFrame } from '@risk/shared';
 import { request, type GameSocket } from './net';
 import type { WorldModel } from './world';
 import type { MapScene } from './scenes/MapScene';
+import { openEpochs } from './epochs';
 
 /**
  * Historia del mapa: una barra con los años pasados; al moverla, el mapa
@@ -23,7 +24,7 @@ export async function openHistory(socket: GameSocket, world: WorldModel, root: H
   bar.innerHTML = `<div class="hud-title">📜 HISTORIA DEL MAPA</div>
     <div class="row"><button class="h-play" title="Reproducir">▶</button><input class="h-range" type="range" min="0" max="${years.length}" value="${years.length}"><b class="h-year"></b></div>
     <p class="h-news hint"></p>
-    <div class="row"><button class="h-rec" title="Graba el repaso año a año en vídeo para compartirlo">🎬 Grabar vídeo</button><button class="h-close">Volver al presente</button></div>`;
+    <div class="row"><button class="h-rec" title="Graba el repaso año a año en vídeo para compartirlo">🎬 Grabar vídeo</button><button class="h-epochs" title="Las Edades que se cierran cada 10 años">📜 Épocas</button><button class="h-close">Volver al presente</button></div>`;
   root.append(bar);
   const range = bar.querySelector<HTMLInputElement>('.h-range')!;
   const label = bar.querySelector<HTMLElement>('.h-year')!;
@@ -118,6 +119,7 @@ export async function openHistory(socket: GameSocket, world: WorldModel, root: H
     rec.start(500);
     play(1800, () => window.setTimeout(() => rec.stop(), 1800));
   });
+  bar.querySelector('.h-epochs')!.addEventListener('click', () => openEpochs(socket));
   bar.querySelector('.h-close')!.addEventListener('click', () => {
     stop();
     world.setHistory(null);
