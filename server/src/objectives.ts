@@ -8,7 +8,7 @@ import { COUNCIL_ROLES, OBJECTIVE_KINDS, rewardText, type Country, type Objectiv
 import { WorldError, worldState } from './world.js';
 import { diplomacyState, relation } from './diplomacy.js';
 import { courtOf } from './court.js';
-import { addFavor, addReputation, authorityOf, grant, isExcommunicated, powers, tolerance } from './powers.js';
+import { addFavor, addReputation, authorityOf, grant, isExcommunicated, powers, pushDeed, tolerance } from './powers.js';
 import { loreOf } from './lore.js';
 import { provinceAdjacency } from './turns.js';
 import { buildRealmContext, realmContextText } from './realmContext.js';
@@ -294,11 +294,13 @@ export function checkMotives(battles: BattleLog[], conquests: { province: number
       o.done = true;
       o.closedYear = y;
       applyReward(c, o);
+      pushDeed(c.id, `🎯 ${c.ruler ? `${c.ruler.title} ${c.ruler.name}` : c.name} ve cumplido un viejo propósito de su casa. En ${c.name} se celebra; en otras cortes se preguntan cuál era.`);
       notes.push({ country: c.id, title: `🎯 Motivo cumplido: ${OBJECTIVE_KINDS[o.kind].name}`, text: `${o.goal}\nRecompensa: ${rewardText(o.reward)}.` });
     } else if (y >= o.deadline) {
       o.failed = true;
       o.closedYear = y;
       applyPenalty(c, o);
+      pushDeed(c.id, `⌛ La corte de ${c.name} no logra lo que su casa se había propuesto. Los nobles murmuran.`);
       notes.push({ country: c.id, title: `⌛ Motivo incumplido: ${OBJECTIVE_KINDS[o.kind].name}`, text: `${o.goal}\n${o.penalty}` });
     }
   }

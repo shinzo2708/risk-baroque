@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { mountAlerts } from './alerts';
 import { installPlaceLinks, installSelectFilters } from './placeSearch';
 import { io } from 'socket.io-client';
 import type { PublicUser, WorldSnapshot } from '@risk/shared';
@@ -156,6 +157,7 @@ function renderLobby(me: PublicUser) {
   world.on((e) => (e.type === 'countries' || e.type === 'snapshot') && renderUsers());
   mountMusicDirector(world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   mountPending(socket, world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
+  mountAlerts(socket, world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   mountYearBadge(world, socket, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   mountTurnFlow(socket, world, () => [...world.countries.values()].find((c) => c.ownerId === me.id)?.id ?? null);
   const kingdom = mountKingdomPanel(document.getElementById('kingdom')!, socket, me, world, () => onlineList);

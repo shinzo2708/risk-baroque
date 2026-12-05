@@ -270,6 +270,8 @@ export interface PowersState {
   /** Sucesiones pendientes (crisis): país → candidatos. */
   successions: Record<string, { deceased: string; candidates: { name: string; age: number; claim: string }[] }>;
   nextId: number;
+  /** Hazañas y traiciones del año, para la Gaceta. */
+  deeds?: { country: number; line: string }[];
 }
 
 /** Lo que cada rey ve de la diplomacia de poderes. */

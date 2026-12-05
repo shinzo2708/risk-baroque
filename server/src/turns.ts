@@ -31,7 +31,7 @@ import {
 } from '@risk/shared';
 import { db } from './db.js';
 import { createCountry, WorldError, worldState } from './world.js';
-import { expireCalls, issueCalls, pushAlerts, planThreat, resolveChurch, threatAfterBattles, yearlyHonours } from './powers.js';
+import { expireCalls, issueCalls, pushAlerts, planThreat, resolveChurch, takeDeeds, threatAfterBattles, yearlyHonours } from './powers.js';
 import { checkMotives } from './objectives.js';
 import { councilAtClose } from './regency.js';
 import { rng } from './worldgen.js';
@@ -488,6 +488,7 @@ export function resolveYear(): TurnSummary {
   for (const a of armies) if (!fought.has(a.id)) a.morale = clampMorale(a.morale + (a.morale < 70 ? 5 : 0));
 
   // 7) La Gaceta, la foto del año y el año siguiente.
+  log.deeds = takeDeeds();
   const gazette = buildGazette(log, st, rand);
   generateReports(log, adj);
   db.prepare('INSERT OR REPLACE INTO gazettes (year, data) VALUES (?, ?)').run(year, JSON.stringify(gazette));

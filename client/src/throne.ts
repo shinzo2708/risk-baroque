@@ -219,7 +219,7 @@ function drawHall(ctx: CanvasRenderingContext2D, t: number, st: { c: Country; mo
 }
 
 /** Abre el Salón del trono del rey. */
-export async function openThrone(socket: GameSocket, world: WorldModel, countryId: number, isAdmin: boolean) {
+export async function openThrone(socket: GameSocket, world: WorldModel, countryId: number, isAdmin: boolean, startTab = 'consejo') {
   const c = world.countries.get(countryId);
   if (!c) return;
   const overlay = document.createElement('div');
@@ -443,7 +443,7 @@ export async function openThrone(socket: GameSocket, world: WorldModel, countryI
     });
   };
   box.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((x) => x.addEventListener('click', () => show(x.dataset.tab!)));
-  show('consejo');
+  show(startTab);
   // Si la IA está pensando el consejo, se vuelve a preguntar un rato después.
   const repoll = (n: number) => {
     if (!counsel?.pending || n > 12 || !document.body.contains(overlay)) return;
