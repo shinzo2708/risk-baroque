@@ -19,6 +19,7 @@ import { armySize, type TurnSummary } from '@risk/shared';
 import { avatarImageData } from '../avatar';
 import { DETAIL_ZOOM, MapDetail } from './mapDetail';
 import { MapMarks } from './mapMarks';
+import { iconTexture } from './markArt';
 import { animateBattles, drawDiplomacyLines, goodsLabels, WeatherFx } from './mapEffects';
 import { GOODS, revoltRisk } from '@risk/shared';
 import { ambient } from '../ambient';
@@ -309,6 +310,77 @@ export class MapScene extends Phaser.Scene {
   }
 
   private flash?: Phaser.GameObjects.Graphics;
+  private histLayer: Phaser.GameObjects.GameObject[] = [];
+
+  /** Bordes de una provincia con un color (contorno de tinta debajo). */
+  private outlineProvince(g: Phaser.GameObjects.Graphics, pid: number, color: number, width = 3) {
+    const pm = this.world.provinceMap;
+    for (const [w, col, al] of [[width + 3, 0x4a3a2a, 0.8], [width, color, 1]] as const) {
+      g.lineStyle(w, col, al);
+      for (let i = 0; i < pm.length; i++) {
+        if (pm[i] !== pid) continue;
+        const cx = (i % MAP_W) * T, cy = Math.floor(i / MAP_W) * T;
+        if (i % MAP_W === 0 || pm[i - 1] !== pid) g.lineBetween(cx, cy, cx, cy + T);
+        if (i % MAP_W === MAP_W - 1 || pm[i + 1] !== pid) g.lineBetween(cx + T, cy, cx + T, cy + T);
+        if (i < MAP_W || pm[i - MAP_W] !== pid) g.lineBetween(cx, cy, cx + T, cy);
+        if (i >= pm.length - MAP_W || pm[i + MAP_W] !== pid) g.lineBetween(cx, cy + T, cx + T, cy + T);
+      }
+    }
+  }
+
+  /**
+   * Historia animada: sobre el mapa de ese año, las conquistas (contorno del
+   * nuevo dueño), las batallas (espadas que laten), las escenas y un rótulo con
+   * el año y los titulares de la Gaceta. null lo quita.
+   */
+  historyOverlay(f: import('@risk/shared').HistoryFrame | null) {
+    for (const o of this.histLayer) o.destroy();
+    this.histLayer = [];
+    if (!f) return;
+    const at = (pid: number) => {
+      const a = this.world.areas.get(pid);
+      return a && a.anchor >= 0 ? { x: (a.anchor % MAP_W) * T + T / 2, y: Math.floor(a.anchor / MAP_W) * T + T / 2 } : null;
+    };
+    const colorOf = (id: number | null) => Phaser.Display.Color.HexStringToColor(f.countries.find((c) => c.id === id)?.color ?? '#9e9e9e').color;
+    const g = this.add.graphics().setDepth(12.5);
+    this.histLayer.push(g);
+    for (const q of f.conquests ?? []) this.outlineProvince(g, q.province, colorOf(q.to), 4);
+    this.tweens.add({ targets: g, alpha: 0.35, duration: 500, yoyo: true, repeat: -1 });
+    if (!this.textures.exists('hist-swords')) {
+      const t = this.textures.createCanvas('hist-swords', 16, 16)!;
+      const c = t.getContext();
+      const px = (col: string, x: number, y: number, w = 1, h = 1) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
+      for (let k = 0; k < 11; k++) { px('#4a3a2a', 2 + k, 2 + k, 2, 2); px('#4a3a2a', 12 - k, 2 + k, 2, 2); }
+      for (let k = 0; k < 9; k++) { px('#e8edf0', 3 + k, 3 + k); px('#e8edf0', 12 - k, 3 + k); }
+      px('#c9921e', 2, 11, 3, 1); px('#c9921e', 11, 11, 3, 1); px('#c9921e', 2, 12, 1, 2); px('#c9921e', 13, 12, 1, 2);
+      t.refresh();
+    }
+    for (const b of f.battles ?? []) {
+      const p = at(b.province);
+      if (!p) continue;
+      const ring = this.add.circle(p.x, p.y, 10, colorOf(b.winner), 0).setStrokeStyle(3, 0xc8102e, 1).setDepth(12.6);
+      const sw = this.add.image(p.x, p.y, 'hist-swords').setScale(2).setDepth(12.7);
+      this.tweens.add({ targets: ring, scale: 2.6, alpha: 0, duration: 900, repeat: -1 });
+      this.tweens.add({ targets: sw, scale: 2.4, duration: 450, yoyo: true, repeat: -1 });
+      this.histLayer.push(ring, sw);
+    }
+    for (const sc of (f.scenes ?? []).slice(0, 30)) {
+      const p = at(sc.province);
+      if (!p) continue;
+      const key = iconTexture(this, sc.scene, f.countries.find((c) => c.id === sc.country)?.color ?? '#7a1f2b', false);
+      this.histLayer.push(this.add.image(p.x + 12, p.y - 2, key).setOrigin(0.5, 1).setScale(1.4).setDepth(12.4));
+    }
+    // Rótulo fijo en pantalla (también sale en el vídeo).
+    const cam = this.cameras.main;
+    const title = this.add.text(cam.width / 2, 96, `Año ${f.year}`, { fontFamily: 'Georgia, serif', fontSize: '34px', color: '#f3e6c4', stroke: '#2a1f16', strokeThickness: 6 }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(30);
+    const lines = (f.headlines ?? []).join('  ·  ');
+    const sub = this.add.text(cam.width / 2, 140, lines, { fontFamily: 'Georgia, serif', fontSize: '15px', color: '#fff1a8', stroke: '#2a1f16', strokeThickness: 4, wordWrap: { width: cam.width * 0.8 }, align: 'center' }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(30);
+    // El zoom de la cámara no debe agrandar el rótulo.
+    // Con scrollFactor 0, la cámara sigue escalando desde su centro: se compensa.
+    const sy = (y: number) => cam.height / 2 + (y - cam.height / 2) / cam.zoom;
+    for (const t of [title, sub]) t.setScale(1 / cam.zoom).setPosition(cam.width / 2, sy(t === title ? 96 : 140));
+    this.histLayer.push(title, sub);
+  }
 
   /** Vuela hasta una provincia (buscador y enlaces) y la rodea con un contorno dorado que parpadea. */
   flyToProvince(pid: number) {
@@ -605,6 +677,11 @@ export class MapScene extends Phaser.Scene {
     const z = this.minZoom();
     const bw = Math.max(W * 1.5, this.scale.width / z), bh = Math.max(H * 1.5, this.scale.height / z);
     this.cameras.main.setBounds(W / 2 - bw / 2, H / 2 - bh / 2, bw, bh);
+  }
+
+  /** El mapa entero a la vista (para grabar la historia). */
+  fitWholeMap() {
+    this.fitCamera(false);
   }
 
   private fitCamera(onlyClamp = false) {

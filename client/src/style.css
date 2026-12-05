@@ -748,3 +748,4 @@ canvas.sm-flag { width: 24px; height: 16px; image-rendering: pixelated; }
 .dp-who { display: flex; align-items: center; gap: 8px; }
 .dp-chatlog p { display: flex; gap: 6px; align-items: flex-start; }
 .gz-art h2 canvas.pt, .gz-art h3 canvas.pt { vertical-align: middle; margin-right: 6px; }
+body:has(.history-bar) .alert-cards { display: none; }

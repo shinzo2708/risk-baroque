@@ -199,6 +199,25 @@ export function historyOwners(year: unknown): HistoryFrame {
   if (typeof year !== 'number') throw new WorldError('Año no válido.');
   const row = db.prepare('SELECT data FROM world_history WHERE year = ?').get(year) as { data: string } | undefined;
   if (!row) throw new WorldError('No hay mapa guardado de ese año.');
-  const d = JSON.parse(row.data) as { provinces: { id: number; countryId: number | null }[]; countries: { id: number; name: string; color: string }[] };
-  return { year, owners: d.provinces.map((p) => [p.id, p.countryId]), countries: d.countries.map((c) => ({ id: c.id, name: c.name, color: c.color })) };
+  const d = JSON.parse(row.data) as { provinces: { id: number; name: string; countryId: number | null }[]; countries: { id: number; name: string; color: string }[]; marks?: { province: number; scene: string; country: number; fromYear: number; untilYear: number | null; secret?: boolean }[] };
+  // Lo que cambió respecto al año anterior.
+  const prevRow = db.prepare('SELECT data FROM world_history WHERE year < ? ORDER BY year DESC LIMIT 1').get(year) as { data: string } | undefined;
+  const prev = prevRow ? new Map((JSON.parse(prevRow.data).provinces as { id: number; countryId: number | null }[]).map((p) => [p.id, p.countryId])) : null;
+  const conquests = prev ? d.provinces.filter((p) => prev.has(p.id) && prev.get(p.id) !== p.countryId).map((p) => ({ province: p.id, to: p.countryId })) : [];
+  // Batallas y titulares, de la Gaceta de ese año.
+  const g = db.prepare('SELECT data FROM gazettes WHERE year = ?').get(year) as { data: string } | undefined;
+  const arts = g ? (JSON.parse(g.data).articles as { kind: string; title: string; countries: number[] }[]) : [];
+  const byName = new Map(d.provinces.map((p) => [p.name, p.id]));
+  const battles: { province: number; winner: number | null; title: string }[] = [];
+  for (const a of arts) {
+    if (a.kind !== 'battle') continue;
+    const m = / en (.+)$/.exec(a.title);
+    const pid = m ? byName.get(m[1]) : undefined;
+    if (pid === undefined) continue;
+    battles.push({ province: pid, winner: (a.title.startsWith('Victoria') ? a.countries[0] : a.countries[1]) ?? null, title: a.title });
+  }
+  const scenes = (d.marks ?? []).filter((m) => !m.secret && m.fromYear <= year && (m.untilYear === null || m.untilYear >= year)).map((m) => ({ province: m.province, scene: m.scene as import('@risk/shared').SceneId, country: m.country }));
+  const pick = ['conquest', 'battle', 'threat', 'master', 'church', 'event'];
+  const headlines = arts.filter((a) => pick.includes(a.kind)).sort((a, b) => pick.indexOf(a.kind) - pick.indexOf(b.kind)).slice(0, 3).map((a) => a.title);
+  return { year, owners: d.provinces.map((p) => [p.id, p.countryId]), countries: d.countries.map((c) => ({ id: c.id, name: c.name, color: c.color })), battles, conquests, scenes, headlines };
 }

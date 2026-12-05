@@ -67,7 +67,7 @@ export class WorldViewer implements MapController {
       });
     this.turn.onGm = () => this.gm?.toggle();
     this.turn.gmOn = () => !!this.gm?.on;
-    this.turn.onHistory = () => void openHistory(socket, world, this.root, (m, e) => this.notify(m, e));
+    this.turn.onHistory = () => void openHistory(socket, world, this.root, (m, e) => this.notify(m, e), () => this.scene());
     this.turn.onFocusCell = (cell) => this.scene()?.focusCell(cell);
     // Buscador del mapa y enlaces a sitios: vuelan hasta la provincia y la marcan.
     setPlaceHandler(world, (pid) => this.scene()?.flyToProvince(pid));

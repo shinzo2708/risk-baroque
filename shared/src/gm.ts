@@ -37,4 +37,12 @@ export interface HistoryFrame {
   year: number;
   owners: [number, number | null][];
   countries: { id: number; name: string; color: string }[];
+  /** Batallas de ese año (provincia y quién ganó). */
+  battles?: { province: number; winner: number | null; title: string }[];
+  /** Provincias que cambiaron de dueño ese año. */
+  conquests?: { province: number; to: number | null }[];
+  /** Escenas del mapa de ese año (sin las secretas). */
+  scenes?: { province: number; scene: import('./marks').SceneId; country: number }[];
+  /** Titulares de la Gaceta de ese año. */
+  headlines?: string[];
 }
