@@ -744,3 +744,7 @@ canvas.sm-flag { width: 24px; height: 16px; image-rendering: pixelated; }
 .sm-terms { display: flex; flex-direction: column; gap: 2px; }
 .sm-msg.bad { color: #e57373; }
 @media (max-width: 760px) { .sm-wrap { grid-template-columns: 1fr; } .sm-side { max-height: 30vh; } }
+
+.dp-who { display: flex; align-items: center; gap: 8px; }
+.dp-chatlog p { display: flex; gap: 6px; align-items: flex-start; }
+.gz-art h2 canvas.pt, .gz-art h3 canvas.pt { vertical-align: middle; margin-right: 6px; }

@@ -1,4 +1,5 @@
 import { setDiplomacyOpen } from './pending';
+import { mountPortraits, portraitHtml } from './portraits';
 import { openSummits } from './summits';
 import { confirmIrreversible } from './confirm';
 import { helpButton } from './wiki';
@@ -65,8 +66,10 @@ export function openDiplomacy(socket: GameSocket, world: WorldModel, countryId: 
       const who = document.createElement('b');
       who.textContent = m.from === countryId ? 'Tú' : name(m.from);
       p.append(who, document.createTextNode(`: ${m.text}`));
+      p.insertAdjacentHTML('afterbegin', portraitHtml(world, m.from));
       log.append(p);
     }
+    mountPortraits(log, world);
     log.scrollTop = log.scrollHeight;
   };
 

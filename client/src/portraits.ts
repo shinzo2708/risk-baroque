@@ -8,8 +8,8 @@ import { drawAvatar } from './avatar';
 export type PortraitOf = 'ruler' | CouncilRole;
 
 /** Hueco para el retrato del rey (o de un consejero) de un reino. */
-export function portraitHtml(world: WorldModel, country: number | null | undefined, who: PortraitOf = 'ruler', size: 'sm' | 'md' = 'sm'): string {
-  if (country == null || !world.countries.get(country)) return '';
+export function portraitHtml(world: WorldModel | null, country: number | null | undefined, who: PortraitOf = 'ruler', size: 'sm' | 'md' = 'sm'): string {
+  if (!world || country == null || !world.countries.get(country)) return '';
   return `<canvas class="pt pt-${size}" data-pt="${country}:${who}" width="64" height="64"></canvas>`;
 }
 
