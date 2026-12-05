@@ -1,4 +1,5 @@
 import { setDiplomacyOpen } from './pending';
+import { confirmIrreversible } from './confirm';
 import { helpButton } from './wiki';
 import { FESTIVAL_COST, MAX_FESTIVAL_GUESTS, relationKey, TREATY_KINDS, type ChatMessage, type TreatyKind } from '@risk/shared';
 import type { WorldModel } from './world';
@@ -146,7 +147,14 @@ export function openDiplomacy(socket: GameSocket, world: WorldModel, countryId: 
           void act('diplo:propose', payload, 'Propuesta enviada.');
         }),
       );
-      det.querySelectorAll<HTMLButtonElement>('[data-break]').forEach((b) => b.addEventListener('click', () => act('diplo:break', { treatyId: Number(b.dataset.break) }, 'Pacto roto. Tu pueblo no lo ve con buenos ojos.')));
+      det.querySelectorAll<HTMLButtonElement>('[data-break]').forEach((b) => b.addEventListener('click', async () => {
+        const ok = await confirmIrreversible({
+          title: 'Romper el pacto',
+          lines: ['El pacto se anula al momento.', 'Vuestra relación con ese reino cae mucho (−30) y tu reputación baja.', 'Tu pueblo y tu fe lo ven con malos ojos (contento −5 en todo el reino).', 'La Gaceta lo contará.'],
+          ok: 'Sí, romperlo',
+        });
+        if (ok) act('diplo:break', { treatyId: Number(b.dataset.break) }, 'Pacto roto. Tu pueblo no lo ve con buenos ojos.');
+      }));
       const send = async () => {
         const inp = det.querySelector<HTMLInputElement>('.dp-text')!;
         if (!inp.value.trim()) return;

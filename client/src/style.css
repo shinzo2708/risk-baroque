@@ -693,3 +693,9 @@ table.breakdown th { background: #3a2818; color: var(--gold); font-weight: norma
 .dest-pick input { width: 100%; box-sizing: border-box; font-size: 12px; margin-top: 3px; }
 a.place-link { color: inherit; text-decoration: underline dotted #b8860b; text-underline-offset: 2px; cursor: pointer; }
 a.place-link:hover { color: #b8860b; background: rgba(224, 176, 64, 0.15); }
+
+/* --- «¿Seguro?» antes de lo irreversible --- */
+.confirm-overlay { z-index: 200; }
+.modal-box.confirm-box { width: min(460px, 92vw); }
+.confirm-box .cf-lines { margin: 8px 0; padding-left: 18px; line-height: 1.45; }
+.confirm-box .cf-actions { justify-content: flex-end; }

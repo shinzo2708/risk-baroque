@@ -1,4 +1,5 @@
 import { armySize, ITEM_KIND_NAMES, itemDef, type ItemDef } from '@risk/shared';
+import { confirmIrreversible } from './confirm';
 import { esc, request, type GameSocket } from './net';
 import type { WorldModel } from './world';
 
@@ -149,12 +150,12 @@ export function openInventory(socket: GameSocket, world: WorldModel, countryId: 
     const card = (b: HTMLElement) => b.closest<HTMLElement>('.inv-card')!;
     box.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach((b) => b.addEventListener('click', () => act(() => request(socket, 'items:buy', { id: b.dataset.buy }), 'Comprado: ya está en tu tesoro.')));
     box.querySelectorAll<HTMLButtonElement>('[data-sell]').forEach((b) => b.addEventListener('click', () => {
-      if (confirm('¿Venderlo por la mitad de su valor?')) void act(() => request(socket, 'items:sell', { uid: Number(b.dataset.sell) }), 'Vendido.');
+      void confirmIrreversible({ title: 'Vender al mercader', lines: ['El mercader os paga la mitad de lo que vale.', 'El objeto se va para siempre.'], ok: 'Sí, venderlo' }).then((ok) => { if (ok) void act(() => request(socket, 'items:sell', { uid: Number(b.dataset.sell) }), 'Vendido.'); });
     }));
     box.querySelectorAll<HTMLButtonElement>('[data-gift]').forEach((b) => b.addEventListener('click', () => {
       const to = Number(card(b).querySelector<HTMLSelectElement>('.inv-to')?.value);
       if (!to) return;
-      void act(() => request(socket, 'items:gift', { uid: Number(b.dataset.gift), to }), `Regalo enviado a ${world.countries.get(to)?.name}.`);
+      void confirmIrreversible({ title: `Regalar a ${world.countries.get(to)?.name ?? 'otro reino'}`, lines: ['El objeto pasa a ser suyo y no os lo pueden devolver desde aquí.'], ok: 'Sí, regalarlo' }).then((ok) => { if (ok) void act(() => request(socket, 'items:gift', { uid: Number(b.dataset.gift), to }), `Regalo enviado a ${world.countries.get(to)?.name}.`); });
     }));
     box.querySelectorAll<HTMLButtonElement>('[data-equip]').forEach((b) => b.addEventListener('click', () => {
       const v = card(b).querySelector<HTMLSelectElement>('.inv-army')!.value;

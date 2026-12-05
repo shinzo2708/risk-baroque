@@ -1,4 +1,5 @@
 import { capitalMoveCost, CHANGE_COSTS, COUNTRY_COLORS, CULTURES, MAP_W, provinceIncome, RELIGIONS, TERRAINS, type PublicUser } from '@risk/shared';
+import { confirmIrreversible } from './confirm';
 import { mountMapSearch, setPlaceHandler } from './placeSearch';
 import { animateAvatar } from './avatar';
 import { openRulerEditor } from './rulerEditor';
@@ -209,6 +210,20 @@ export class WorldViewer implements MapController {
       ` · ${c ? c.name : 'sin país'} · (${cell % MAP_W}, ${Math.floor(cell / MAP_W)})`;
   }
 
+  /** Con la partida empezada, los cambios grandes del reino cuestan y no se deshacen: se pregunta antes. */
+  private async confirmChange(kind: 'countryName' | 'culture' | 'religion' | 'capital'): Promise<boolean> {
+    if (!this.world.meta.started) return true;
+    const lines: Record<typeof kind, string[]> = {
+      countryName: [`Cuesta ${CHANGE_COSTS.countryName.gold} de oro y ${Math.abs(CHANGE_COSTS.countryName.happiness)} de contento en todo el reino.`, 'Volver al nombre de antes costaría lo mismo otra vez.'],
+      culture: [`Cuesta ${CHANGE_COSTS.culture.gold} de oro y ${Math.abs(CHANGE_COSTS.culture.happiness)} de contento en todo el reino.`, 'Las provincias de la cultura antigua estarán menos contentas.'],
+      religion: [`Cuesta ${CHANGE_COSTS.religion.gold} de oro y ${Math.abs(CHANGE_COSTS.religion.happiness)} de contento en todo el reino.`, 'Cambiáis de autoridad religiosa: vuestro favor con la nueva fe empieza de cero y se pierden las bendiciones de la antigua.', 'Las provincias de la fe antigua estarán menos contentas.'],
+      capital: ['Trasladar la capital cuesta oro y unos años de descontento.', 'La corte se muda: volver atrás costaría lo mismo.'],
+    };
+    const ok = await confirmIrreversible({ title: { countryName: 'Cambiar el nombre del reino', culture: 'Cambiar la cultura oficial', religion: 'Cambiar la religión oficial', capital: 'Trasladar la capital' }[kind], lines: lines[kind], ok: 'Sí, cambiarlo' });
+    if (!ok) this.renderLeft();
+    return ok;
+  }
+
   private async save(patch: Record<string, unknown>): Promise<boolean> {
     const c = this.myCountry();
     if (!c) return false;
@@ -400,14 +415,14 @@ export class WorldViewer implements MapController {
         );
       }).catch(() => {});
       nb.addEventListener('change', () => void request(this.socket, 'notify:set', { enabled: nb.checked }).then(() => this.notify(nb.checked ? 'Te avisaré por Discord.' : 'Avisos por Discord apagados.')).catch((err) => this.notify((err as Error).message, true)));
-      form.querySelector<HTMLInputElement>('#k-name')!.addEventListener('change', (e) => this.save({ name: (e.target as HTMLInputElement).value }));
+      form.querySelector<HTMLInputElement>('#k-name')!.addEventListener('change', async (e) => (await this.confirmChange('countryName')) && this.save({ name: (e.target as HTMLInputElement).value }));
       form.querySelector<HTMLSelectElement>('#k-capital')!.addEventListener('change', async (e) => {
         const v = Number((e.target as HTMLSelectElement).value);
-        if (v && (await this.save({ capital: v }))) this.notify('Capital elegida.');
+        if (v && (await this.confirmChange('capital')) && (await this.save({ capital: v }))) this.notify('Capital elegida.');
       });
       form.querySelectorAll<HTMLButtonElement>('[data-ccolor]').forEach((b) => b.addEventListener('click', () => this.save({ color: b.dataset.ccolor })));
-      form.querySelector<HTMLSelectElement>('#k-culture')!.addEventListener('change', (e) => this.save({ culture: (e.target as HTMLSelectElement).value }));
-      form.querySelector<HTMLSelectElement>('#k-religion')!.addEventListener('change', (e) => this.save({ religion: (e.target as HTMLSelectElement).value }));
+      form.querySelector<HTMLSelectElement>('#k-culture')!.addEventListener('change', async (e) => (await this.confirmChange('culture')) && this.save({ culture: (e.target as HTMLSelectElement).value }));
+      form.querySelector<HTMLSelectElement>('#k-religion')!.addEventListener('change', async (e) => (await this.confirmChange('religion')) && this.save({ religion: (e.target as HTMLSelectElement).value }));
       form.querySelector('#k-flag')!.append(
         flagDesigner(c.flag, async (flag) => {
           const ok = await this.save({ flag });
