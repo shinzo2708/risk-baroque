@@ -295,7 +295,11 @@ export function resolveYear(): TurnSummary {
       if (c.treasury >= cost) c.treasury -= cost;
       else a.hidden = false;
     }
-    const n = stepsThisYear(graph, a.province, a.route, !!a.hidden);
+    let n = stepsThisYear(graph, a.province, a.route, !!a.hidden);
+    // Lluvias e invierno crudo embarran y nievan los caminos: se marcha una provincia menos.
+    const here = st.provinces.get(a.province)?.countryId;
+    const wx = here != null ? weatherOf(here) : 'normal';
+    if ((wx === 'lluvias' || wx === 'invierno') && n > 1) n -= 1;
     for (let k = 0; k < n; k++) {
       const next = a.route[0];
       if (!adj.get(a.province)?.has(next)) {

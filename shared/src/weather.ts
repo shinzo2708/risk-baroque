@@ -2,9 +2,9 @@
 export const WEATHERS = {
   normal: { name: 'Año templado', icon: '🌤', income: 1, happiness: 0, desc: 'Ni bueno ni malo: el campo da lo de siempre.' },
   bonanza: { name: 'Cosecha abundante', icon: '🌾', income: 1.15, happiness: 3, desc: '+15 % de oro y algo más de contento.' },
-  lluvias: { name: 'Lluvias y crecidas', icon: '🌧', income: 0.95, happiness: -1, desc: '−5 % de oro; los caminos se embarran.' },
+  lluvias: { name: 'Lluvias y crecidas', icon: '🌧', income: 0.95, happiness: -1, desc: '−5 % de oro; los caminos se embarran y los ejércitos marchan una provincia menos.' },
   sequia: { name: 'Sequía', icon: '☀', income: 0.85, happiness: -4, desc: '−15 % de oro y la gente protesta.' },
-  invierno: { name: 'Invierno crudo', icon: '❄', income: 0.9, happiness: -2, desc: '−10 % de oro y los ejércitos pierden un 5 % de hombres por el frío.' },
+  invierno: { name: 'Invierno crudo', icon: '❄', income: 0.9, happiness: -2, desc: '−10 % de oro; los ejércitos pierden un 5 % de hombres por el frío y marchan una provincia menos por la nieve.' },
 } as const;
 export type WeatherId = keyof typeof WEATHERS;
 
