@@ -749,3 +749,29 @@ canvas.sm-flag { width: 24px; height: 16px; image-rendering: pixelated; }
 .dp-chatlog p { display: flex; gap: 6px; align-items: flex-start; }
 .gz-art h2 canvas.pt, .gz-art h3 canvas.pt { vertical-align: middle; margin-right: 6px; }
 body:has(.history-bar) .alert-cards { display: none; }
+/* Móvil: las tarjetas van plegadas tras un botón arriba a la derecha. */
+.alert-cards.compact { top: 118px; bottom: auto; right: 8px; width: min(320px, 92vw); align-items: flex-end; }
+.alert-cards.compact .alert-card { display: none; }
+.alert-cards.compact.open .alert-card { display: grid; width: 100%; box-sizing: border-box; }
+.alert-cards.compact.open { max-height: 60vh; overflow-y: auto; }
+.ac-pill { pointer-events: auto; background: #f3e6c4; color: #2a1a0e; border: 2px solid #5a3d22; box-shadow: 2px 2px 0 #000; padding: 4px 10px; font: bold 13px Georgia, serif; }
+.ac-pill.danger { border-color: #b3402e; color: #7a1f2b; }
+/* Casillas con su texto en la misma línea (cumbres). */
+.sm-guests label, .sm-new > label { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+.sm-guests input[type="checkbox"], .sm-new > label input[type="checkbox"] { width: auto; margin: 0; }
+@media (max-width: 700px) {
+  .help-q { min-width: 32px; height: 32px; font-size: 15px; }
+  .modal-box.summits .sm-log { height: 180px; }
+  .th-go button, .le-actions button { min-height: 34px; }
+}
+/* Móvil: Ejércitos como hoja que sube desde abajo, por encima del resto y sin quedar bajo el panel del año. */
+@media (max-width: 700px) {
+  .hud-orders:not([hidden]) { top: auto; bottom: 170px; left: 8px; right: 8px; width: auto; max-height: 56vh; overflow-y: auto; z-index: 25; }
+  .map-search { top: 8px; }
+  .alert-cards.compact { top: 56px; }
+}
+@media (max-width: 700px) {
+  .map-search .ms-panel:not([hidden]) { position: fixed; left: 8px; right: 8px; top: 52px; width: auto; z-index: 60; }
+  body:has(.map-search .ms-panel:not([hidden])) :is(.year-badge, .alert-cards) { visibility: hidden; }
+  .map-search .ms-res { max-height: 55vh; }
+}

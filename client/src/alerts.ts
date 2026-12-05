@@ -61,6 +61,7 @@ export function mountAlerts(socket: GameSocket, world: WorldModel, myCountry: ()
   box.className = 'alert-cards';
   document.body.append(box);
   let timer = 0;
+  let expanded = false;
 
   const build = async () => {
     const me = myCountry();
@@ -108,7 +109,16 @@ export function mountAlerts(socket: GameSocket, world: WorldModel, myCountry: ()
 
     const h = hidden();
     const show = cards.filter((c) => h[c.key] === undefined).slice(0, 4);
-    box.innerHTML = show.map((c) => `<div class="alert-card ${c.tone}" data-key="${esc(c.key)}"><span class="ac-ico">${c.icon}</span><button class="ac-text">${esc(c.text)}</button><button class="ac-x" title="Ocultar hasta el año que viene" aria-label="Cerrar">✕</button></div>`).join('');
+    // En el móvil, plegadas tras un botón para no tapar la barra de abajo.
+    const small = window.innerWidth < 700;
+    box.classList.toggle('compact', small);
+    box.classList.toggle('open', small && expanded);
+    const pill = small && show.length ? `<button class="ac-pill ${show.some((c) => c.tone === 'danger') ? 'danger' : ''}">🔔 ${show.length} ${show.length === 1 ? 'aviso' : 'avisos'} ${expanded ? '▲' : '▼'}</button>` : '';
+    box.innerHTML = pill + show.map((c) => `<div class="alert-card ${c.tone}" data-key="${esc(c.key)}"><span class="ac-ico">${c.icon}</span><button class="ac-text">${esc(c.text)}</button><button class="ac-x" title="Ocultar hasta el año que viene" aria-label="Cerrar">✕</button></div>`).join('');
+    box.querySelector('.ac-pill')?.addEventListener('click', () => {
+      expanded = !expanded;
+      void build();
+    });
     box.querySelectorAll<HTMLElement>('.alert-card').forEach((el) => {
       const card = show.find((c) => c.key === el.dataset.key)!;
       el.querySelector('.ac-text')!.addEventListener('click', () => card.go());
