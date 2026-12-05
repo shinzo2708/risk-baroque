@@ -33,6 +33,7 @@ import { db } from './db.js';
 import { createCountry, WorldError, worldState } from './world.js';
 import { expireCalls, issueCalls, pushAlerts, planThreat, resolveChurch, threatAfterBattles, yearlyHonours } from './powers.js';
 import { checkMotives } from './objectives.js';
+import { councilAtClose } from './regency.js';
 import { rng } from './worldgen.js';
 import { buildGazette, type YearLog } from './gazette.js';
 import { generateEvents, resolveEvents, takePress } from './events.js';
@@ -213,7 +214,8 @@ export function resolveYear(): TurnSummary {
   const log: YearLog = { year, battles: [], conquests: [], recruits: [], revolts: [], independences: [], bankrupt: [], disbanded: [], income: new Map(), capitalsLost: [] };
   const summary: TurnSummary = { year, conquests: [], battles: [] };
 
-  // 0) Las acciones del turno que ha resuelto el Máster: efectos y crónicas.
+  // 0) El consejo escribe la acción de los reyes que no la escribieron; luego, lo que resolvió el Máster.
+  councilAtClose();
   log.master = applyMasterResults(year);
 
   // 0b) Decisiones de los eventos del año.

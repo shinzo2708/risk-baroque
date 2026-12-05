@@ -562,7 +562,7 @@ function writeAction(a: StoredAction) {
 }
 /** Lo que ve el rey: sin efectos internos y sin la resolución hasta que se publica. */
 function publicAction(a: StoredAction): TurnAction {
-  return { country: a.country, year: a.year, title: a.title, text: a.text, result: a.published ? a.result : null };
+  return { country: a.country, year: a.year, title: a.title, text: a.text, result: a.published ? a.result : null, ...(a.byCouncil ? { byCouncil: true } : {}) };
 }
 
 function myCountry(userId: string): Country {
@@ -588,7 +588,21 @@ export function setAction(userId: string, title: unknown, text: unknown): TurnAc
   const y = year();
   const old = readAction(c.id, y);
   const a: StoredAction = { ...(old ?? { country: c.id, year: y, result: null }), title: t, text: body };
+  // Si la había escrito el consejo, ahora manda el rey: se resuelve de nuevo.
+  if (a.byCouncil) {
+    delete a.byCouncil;
+    a.manual = false;
+  }
   if (!a.manual) autoResolve(c, a);
+  writeAction(a);
+  return publicAction(a);
+}
+
+/** El consejo escribe la acción del año de un rey que no la ha escrito (prudente). */
+export function setCouncilAction(c: Country, title: string, text: string): TurnAction {
+  const y = year();
+  const a: StoredAction = { country: c.id, year: y, result: null, title: clean(title, 90), text: clean(text, 4000), byCouncil: true };
+  autoResolve(c, a);
   writeAction(a);
   return publicAction(a);
 }
@@ -800,9 +814,27 @@ function autoResolve(c: Country, a: StoredAction, seed = Date.now()) {
   }
 }
 
+/**
+ * Lo que decide el consejo por un rey ausente es prudente: poco gasto, nada de
+ * guerras, leyes, licencias, mercenarios ni levas, y efectos suaves.
+ */
+function councilSafe(c: Country, e: MasterEffects): MasterEffects {
+  const out: MasterEffects = { ...e };
+  const cap = Math.min(150, Math.round(Math.max(0, c.treasury) * 0.1));
+  if (out.gold !== undefined && out.gold < -cap) out.gold = -cap;
+  for (const k of ['troops', 'mercenary', 'dismissMercenary', 'newArmy', 'removeArmy', 'laws', 'declareWar', 'makePeace', 'warEconomy', 'migration'] as const) delete out[k];
+  if (out.stability !== undefined) out.stability = Math.max(-2, Math.min(4, out.stability));
+  if (out.infrastructure !== undefined) out.infrastructure = Math.max(0, Math.min(1, out.infrastructure));
+  if (out.prestige !== undefined) out.prestige = Math.max(-2, Math.min(3, out.prestige));
+  if (out.relations) out.relations = out.relations.map((r) => ({ ...r, delta: Math.max(-5, Math.min(10, r.delta)) }));
+  if (out.scenes) out.scenes = out.scenes.filter((x) => !['hambruna', 'saqueo', 'leva', 'peste', 'espionaje', 'conspiracion', 'emigracion'].includes(x.scene)).slice(0, 1);
+  return out;
+}
+
 function applyAnalysis(c: Country, a: StoredAction, an: AnalysisOutput, provider: string) {
   const d = draftResult(c.id, an.effects, { title: a.title, text: a.text });
   a.effects = sanitizeEffects(an.effects);
+  if (a.byCouncil) a.effects = councilSafe(c, a.effects);
   a.auto = { intents: an.intents, notes: an.notes, review: an.review, provider, pending: false };
   a.manual = false;
   a.public = a.public ?? true;
@@ -972,7 +1004,7 @@ export function applyMasterResults(y: number): MasterArticle[] {
     res.appliedAt = Date.now();
     writeAction(a);
     if (a.public !== false) {
-      out.push({ kind: 'master', title: `${c.name}: ${a.title}`, body: [`Localización: ${res.location}`, res.narrative], countries: [c.id] });
+      out.push({ kind: 'master', title: `${c.name}: ${a.title}${a.byCouncil ? ' (por su consejo)' : ''}`, body: [`Localización: ${res.location}`, ...(a.byCouncil ? ['El rey no dio órdenes este año: decidió su consejo.'] : []), res.narrative], countries: [c.id] });
     }
     if (res.communique) out.push({ kind: 'communique', title: `COMUNICADO GLOBAL · ${c.name}`, body: [res.communique], countries: [c.id] });
   }

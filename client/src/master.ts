@@ -50,6 +50,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
   const status = (r: MasterRow) =>
     !r.action ? ['sin acción', 'st-none']
     : r.action.annulled ? ['anulada', 'st-none']
+    : r.action.byCouncil && !r.action.manual ? ['del consejo · el rey no escribió', 'st-todo']
     : r.action.manual ? ['retocada', 'st-done']
     : r.action.auto?.review ? ['automática · revisar', 'st-todo']
     : r.action.result ? ['automática', 'st-done']

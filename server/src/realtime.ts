@@ -22,6 +22,7 @@ import * as powers from './powers.js';
 import * as motives from './objectives.js';
 import { counselFor } from './counsel.js';
 import * as activity from './activity.js';
+import { councilTick } from './regency.js';
 
 interface SocketData {
   user: PublicUser;
@@ -87,6 +88,12 @@ export function createRealtime(httpServer: HttpServer) {
   setInterval(() => {
     const st = world.worldState();
     const t = st.data.turn!;
+    // A menos de 3 horas del cierre, el consejo escribe por los reyes que no han escrito acción.
+    try {
+      councilTick();
+    } catch (err) {
+      console.warn('[consejo]', (err as Error).message);
+    }
     if (st.meta.started && t.deadline && Date.now() >= t.deadline) {
       try {
         advanceYear();
