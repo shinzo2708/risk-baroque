@@ -1,5 +1,5 @@
-// Mantiene el servidor vivo: lo arranca sin consola propia (un Ctrl+C de otra
-// ventana no le llega) y, si se cae, lo vuelve a arrancar a los pocos segundos.
+// Mantiene el servidor vivo: lo arranca sin ninguna ventana (un Ctrl+C de otra
+// consola no le llega) y, si se cae, lo vuelve a arrancar a los pocos segundos.
 // Uso: node scripts/keepalive.cjs        (lo lanza en segundo plano y vuelve)
 //      node scripts/keepalive.cjs --run  (el bucle en sí)
 const { spawn } = require('node:child_process');
@@ -11,7 +11,19 @@ const logs = path.join(root, 'logs');
 fs.mkdirSync(logs, { recursive: true });
 
 if (!process.argv.includes('--run')) {
-  const child = spawn(process.execPath, [__filename, '--run'], { cwd: root, detached: true, stdio: 'ignore', windowsHide: true });
+  // En Windows se crea por WMI con la ventana oculta: no sale ninguna ventana (ni pestaña de
+  // Windows Terminal), no depende de quien lo lanzó y un Ctrl+C de otra consola no le llega.
+  if (process.platform === 'win32') {
+    const q = (x) => x.replace(/'/g, "''");
+    const cmd = q(`"${process.execPath}" "${__filename}" --run`);
+    const ps = `$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; ` +
+      `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '${cmd}'; CurrentDirectory = '${q(root)}'; ProcessStartupInformation = $si }; ` +
+      `'keepalive lanzado, pid ' + $r.ProcessId`;
+    const r = require('node:child_process').spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true });
+    console.log((r.stdout || r.stderr).trim());
+    process.exit(0);
+  }
+  const child = spawn(process.execPath, [__filename, '--run'], { cwd: root, detached: true, stdio: 'ignore' });
   child.unref();
   console.log('keepalive lanzado, pid', child.pid);
   process.exit(0);
@@ -28,7 +40,6 @@ function start() {
     cwd: path.join(root, 'server'),
     stdio: ['ignore', out, err],
     windowsHide: true,
-    detached: true,
   });
   note(`servidor arrancado pid ${srv.pid}`);
   srv.on('exit', (code, sig) => {
