@@ -410,6 +410,15 @@ export function chatReceived(m: ChatMessage) {
 }
 
 /** Propuesta de pacto. */
+/** Invitación a una cumbre por mensaje privado. */
+export function summitInvite(fromCountry: number, toCountry: number, title: string) {
+  const st = worldState();
+  const to = st.countries.get(toCountry);
+  const from = st.countries.get(fromCountry);
+  if (!to?.ownerId || !from) return;
+  dm(to.ownerId, 'pactos', [signed(to, { title: `🏛 ${from.name} os convoca a una cumbre`, description: `«${clip(title, 120)}». Acudid o rechazad en la web: ✉ Diplomacia → 🏛 Cumbres.` })]);
+}
+
 export function proposalReceived(fromCountry: number, toCountry: number, kind: TreatyKind) {
   const st = worldState();
   const to = st.countries.get(toCountry);

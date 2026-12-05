@@ -24,6 +24,7 @@ export * from './gm';
 export * from './items';
 export * from './powers';
 export * from './counsel';
+export * from './summits';
 
 export type Role = 'admin' | 'leader';
 
@@ -68,6 +69,9 @@ export interface CountryPatch {
 
 /** Eventos servidor -> cliente */
 export interface ServerToClientEvents {
+  /** Mensaje nuevo en una cumbre (solo a sus miembros) y cambios de cumbre. */
+  'summit:message': (m: import('./summits').SummitMessage) => void;
+  'summit:changed': () => void;
   'lobby:users': (users: PublicUser[]) => void;
   'server:hello': (info: { version: string; you: PublicUser }) => void;
   /** Mundo completo (al generar, fusionar, dividir…). */
@@ -204,6 +208,18 @@ export interface ClientToServerEvents {
   'master:dissolve': (p: { id: number }, ack: Ack) => void;
   'master:objectives': (ack: Ack<import('./powers').Objective[]>) => void;
   'master:objective': (p: { op: 'edit' | 'delete' | 'new'; id?: number; country?: number; text?: string; goal?: string; deadline?: number }, ack: Ack) => void;
+  /** Cumbres: las del rey (o todas, el admin), crear, contestar, hablar, redactar, firmar y salir. */
+  'summit:list': (ack: Ack<import('./summits').Summit[]>) => void;
+  'summit:create': (p: { title: string; invite: number[]; secret: boolean }, ack: Ack<import('./summits').Summit>) => void;
+  'summit:answer': (p: { id: number; accept: boolean }, ack: Ack) => void;
+  'summit:history': (p: { id: number }, ack: Ack<import('./summits').SummitMessage[]>) => void;
+  'summit:send': (p: { id: number; text: string }, ack: Ack) => void;
+  'summit:draft': (p: { id: number; text: string }, ack: Ack) => void;
+  'summit:sign': (p: { id: number }, ack: Ack) => void;
+  'summit:leave': (p: { id: number }, ack: Ack) => void;
+  /** Admin: aplicar (con los términos retocados) o rechazar el tratado de una cumbre. */
+  'master:summitApply': (p: { id: number; terms: import('./summits').TreatyTerm[] }, ack: Ack) => void;
+  'master:summitReject': (p: { id: number }, ack: Ack) => void;
   /** Registro de actividad de todos los reinos, en vivo (admin). */
   'master:activity': (ack: Ack<import('./events').ActivityEntry[]>) => void;
   /** Registro de sucesos resueltos (admin). */

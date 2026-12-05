@@ -1,4 +1,5 @@
 import type { Server as HttpServer } from 'node:http';
+import * as summits from './summits.js';
 import { Server, type Socket } from 'socket.io';
 import { GAME_VERSION, type Ack, type ClientToServerEvents, type PublicUser, type ServerToClientEvents } from '@risk/shared';
 import { getUser, listUsers } from './db.js';
@@ -293,6 +294,34 @@ export function createRealtime(httpServer: HttpServer) {
     playerAction('coalition:invite', (p: { id: unknown; country: unknown }) => powers.inviteCoalition(user.id, p?.id, p?.country), 'diplomacy');
     playerAction('coalition:answer', (p: { id: unknown; accept: unknown }) => powers.answerCoalition(user.id, p?.id, p?.accept === true), 'diplomacy');
     playerAction('coalition:leave', (p: { id: unknown }) => powers.leaveCoalition(user.id, p?.id), 'diplomacy');
+    // Cumbres: lista, crear, contestar, hablar, redactar, firmar y salir (avisos en vivo a sus miembros).
+    const toSummit = (s: import('@risk/shared').Summit, ev: 'summit:changed') => {
+      const owners = new Set(summits.summitOwners(s));
+      for (const sk of io.sockets.sockets.values()) if (owners.has(sk.data.user?.id) || sk.data.user?.role === 'admin') sk.emit(ev);
+    };
+    socket.on('summit:list', (ack) => answerWith(ack, () => summits.summitsFor(user)));
+    socket.on('summit:history', (p, ack) => answerWith(ack, () => summits.summitHistory(user, p?.id)));
+    socket.on('summit:create', (p, ack) => answerWith(ack, () => {
+      const s = summits.createSummit(user.id, p?.title, p?.invite, p?.secret);
+      for (const id of s.invited) notify.summitInvite(s.host, id, s.title);
+      toSummit(s, 'summit:changed');
+      return s;
+    }));
+    socket.on('summit:answer', (p, ack) => answerWith(ack, () => {
+      summits.answerSummit(user.id, p?.id, p?.accept === true);
+      for (const s of summits.summitsFor(user).filter((x) => x.id === p?.id)) toSummit(s, 'summit:changed');
+    }));
+    socket.on('summit:send', (p, ack) => answerWith(ack, () => {
+      const { msg, s } = summits.sendToSummit(user.id, p?.id, p?.text);
+      const owners = new Set(summits.summitOwners(s));
+      for (const sk of io.sockets.sockets.values()) if (owners.has(sk.data.user?.id) || sk.data.user?.role === 'admin') sk.emit('summit:message', msg);
+    }));
+    socket.on('summit:draft', (p, ack) => answerWith(ack, () => toSummit(summits.draftTreaty(user.id, p?.id, p?.text), 'summit:changed')));
+    socket.on('summit:sign', (p, ack) => answerWith(ack, () => toSummit(summits.signTreaty(user.id, p?.id), 'summit:changed')));
+    socket.on('summit:leave', (p, ack) => answerWith(ack, () => {
+      summits.leaveSummit(user.id, p?.id);
+      io.emit('summit:changed');
+    }));
     playerAction('call:answer', (p: { id: unknown; accept: unknown }) => powers.answerCall(user.id, p?.id, p?.accept === true), 'diplomacy');
     socket.on('chat:history', (p, ack) => {
       if (typeof ack !== 'function') return;
@@ -416,6 +445,8 @@ export function createRealtime(httpServer: HttpServer) {
     adminAction(socket, 'master:autoAll', () => lore.masterAutoAll(), null);
     adminAction(socket, 'master:eventLog', () => events.eventLog(), null);
     adminAction(socket, 'master:activity', () => activity.activityList(), null);
+    adminAction(socket, 'master:summitApply', (p: { id: unknown; terms: unknown }) => { summits.applySummit(p?.id, p?.terms); io.emit('summit:changed'); }, 'diplomacy');
+    adminAction(socket, 'master:summitReject', (p: { id: unknown }) => { summits.rejectSummit(p?.id); io.emit('summit:changed'); }, null);
     adminAction(socket, 'master:powers', () => powers.masterPowers(), null);
     adminAction(socket, 'master:church', (p: Parameters<typeof powers.masterChurch>[0]) => powers.masterChurch(p ?? {}), 'countries');
     adminAction(socket, 'master:threat', (p: Parameters<typeof powers.masterThreat>[0]) => powers.masterThreat(p ?? {}), null);

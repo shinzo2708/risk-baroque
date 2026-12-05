@@ -715,3 +715,32 @@ a.place-link:hover { color: #b8860b; background: rgba(224, 176, 64, 0.15); }
 /* Con un panel lateral abierto a la derecha, las tarjetas se apartan. */
 body:has(.hud-orders:not([hidden])) .alert-cards,
 body:has(.hud-right:not([hidden]):not(:empty)) .alert-cards { display: none; }
+
+/* --- Cumbres y retratos --- */
+canvas.pt { image-rendering: pixelated; border: 2px solid #5a3d22; background: #2a1f16; flex: none; }
+canvas.pt-sm { width: 32px; height: 32px; }
+canvas.pt-md { width: 48px; height: 48px; }
+.modal-box.summits { width: min(1000px, 96vw); max-height: 92vh; display: flex; flex-direction: column; }
+.sm-wrap { display: grid; grid-template-columns: 260px 1fr; gap: 10px; min-height: 0; flex: 1; }
+.sm-side { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; max-height: 70vh; }
+.sm-item { text-align: left; display: flex; flex-direction: column; gap: 1px; }
+.sm-item.on { background: #7a1f2b; color: #f3e6c4; }
+.sm-item small { font-size: 11px; opacity: 0.85; }
+.sm-new { border: 1px solid #5a3d22; padding: 6px; }
+.sm-new input.sm-title { width: 100%; box-sizing: border-box; }
+.sm-guests { display: flex; flex-direction: column; margin: 4px 0; }
+.sm-main { overflow-y: auto; max-height: 72vh; }
+.sm-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sm-flags { display: flex; gap: 4px; }
+canvas.sm-flag { width: 24px; height: 16px; image-rendering: pixelated; }
+.sm-log { height: 220px; overflow-y: auto; background: #f3e6c4; color: #2a1a0e; border: 2px solid #5a3d22; padding: 6px; margin: 6px 0; }
+.sm-line { display: flex; gap: 6px; margin-bottom: 6px; }
+.sm-line p { margin: 2px 0 0; font: 14px/1.35 Georgia, serif; }
+.sm-line.mine b { color: #7a1f2b; }
+.sm-send { display: flex; gap: 4px; }
+.sm-send input { flex: 1; }
+.sm-treaty { background: #efe4c8; color: #2a1a0e; border-left: 4px solid #b8860b; margin: 4px 0; padding: 6px 10px; font: italic 14px/1.45 Georgia, serif; white-space: pre-wrap; }
+.sm-draft { width: 100%; box-sizing: border-box; }
+.sm-terms { display: flex; flex-direction: column; gap: 2px; }
+.sm-msg.bad { color: #e57373; }
+@media (max-width: 760px) { .sm-wrap { grid-template-columns: 1fr; } .sm-side { max-height: 30vh; } }
