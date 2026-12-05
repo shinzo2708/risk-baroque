@@ -71,6 +71,8 @@ export interface MapMark {
   /** Texto del bocadillo: la acción que lo causó. */
   label: string;
   secret?: boolean;
+  /** Reinos invitados (torneos): sus banderines ondean en la escena. */
+  guests?: number[];
 }
 
 /** Años que dura una escena si el Máster no dice otra cosa. */

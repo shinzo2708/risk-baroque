@@ -34,6 +34,7 @@ import { createCountry, WorldError, worldState } from './world.js';
 import { expireCalls, issueCalls, pushAlerts, planThreat, resolveChurch, takeDeeds, threatAfterBattles, yearlyHonours } from './powers.js';
 import { checkMotives } from './objectives.js';
 import { councilAtClose } from './regency.js';
+import { resolveTournaments } from './tournaments.js';
 import { rng } from './worldgen.js';
 import { buildGazette, type YearLog } from './gazette.js';
 import { generateEvents, resolveEvents, takePress } from './events.js';
@@ -466,7 +467,7 @@ export function resolveYear(): TurnSummary {
   // 5b) Diplomacia: tributos, viajes del rey, capturas, familia y sucesión.
   applyCouncilBonuses();
   yearlyItems();
-  log.diplo = [...weatherNews(), ...battleLoot(log.battles, rand), ...takeNews(), ...calls, ...resolveDiplomacy(rand), ...resolveCourt(), ...resolveLandTrade(), ...yearlyHonours(log)];
+  log.diplo = [...weatherNews(), ...battleLoot(log.battles, rand), ...takeNews(), ...resolveTournaments(rand, year), ...calls, ...resolveDiplomacy(rand), ...resolveCourt(), ...resolveLandTrade(), ...yearlyHonours(log)];
   log.church = resolveChurch(rand);
   // Motivos secretos: cumplidos y caducados (avisos privados).
   pushAlerts(checkMotives(log.battles, log.conquests).map((n) => ({ countries: [n.country], title: n.title, text: n.text, type: 'anio' as const })));

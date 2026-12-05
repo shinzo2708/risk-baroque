@@ -775,3 +775,19 @@ body:has(.history-bar) .alert-cards { display: none; }
   body:has(.map-search .ms-panel:not([hidden])) :is(.year-badge, .alert-cards) { visibility: hidden; }
   .map-search .ms-res { max-height: 55vh; }
 }
+
+/* Torneos */
+.tn-champs { display: flex; flex-direction: column; gap: 4px; }
+.tn-champ-row { display: flex; align-items: center; gap: 8px; background: #2a1f16; border: 1px solid #5a3d22; padding: 4px 6px; }
+.tn-champ-row.win { border-color: #e0b040; box-shadow: 0 0 0 1px #e0b040 inset; }
+.tn-champ-row > div { flex: 1; min-width: 0; }
+.tn-champ-row small { opacity: 0.85; }
+.tn-skill { height: 5px; background: #3a2a1a; margin-top: 3px; max-width: 160px; }
+.tn-skill i { display: block; height: 100%; background: #b8860b; }
+.tn-crown { font-size: 20px; }
+.tn-hurt { font-size: 12px; color: #e57373; white-space: nowrap; }
+.tn-round { margin: 4px 0; }
+.tn-round p { margin: 2px 0 2px 8px; font: 13px/1.4 Georgia, serif; }
+.tn-vs { font-weight: bold; color: #e0b040; }
+.tn-answer { border: 2px solid #b8860b; padding: 6px; margin: 6px 0; }
+.tn-answer select, .sm-new select.tn-champ { width: 100%; }

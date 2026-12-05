@@ -1,6 +1,7 @@
 import { setDiplomacyOpen } from './pending';
 import { mountPortraits, portraitHtml } from './portraits';
 import { openSummits } from './summits';
+import { openTournaments } from './tournaments';
 import { confirmIrreversible } from './confirm';
 import { helpButton } from './wiki';
 import { FESTIVAL_COST, MAX_FESTIVAL_GUESTS, relationKey, TREATY_KINDS, type ChatMessage, type TreatyKind } from '@risk/shared';
@@ -80,7 +81,7 @@ export function openDiplomacy(socket: GameSocket, world: WorldModel, countryId: 
     const incoming = d.proposals.filter((p) => p.to === countryId);
     const prisoners = [...world.countries.values()].filter((c) => c.ruler?.king?.captiveOf === countryId);
     box.innerHTML = `
-      <div class="re-head"><div class="hud-title">DIPLOMACIA</div><button class="dp-summits" title="Reunir a varios reyes en una sala privada y firmar un tratado">🏛 Cumbres</button>${helpButton('diplomacia')}<button class="close" aria-label="Cerrar">✕</button></div>
+      <div class="re-head"><div class="hud-title">DIPLOMACIA</div><button class="dp-summits" title="Reunir a varios reyes en una sala privada y firmar un tratado">🏛 Cumbres</button><button class="dp-tourneys" title="Convocar un torneo de justas o mandar a vuestro campeón">🏇 Torneos</button>${helpButton('diplomacia')}<button class="close" aria-label="Cerrar">✕</button></div>
       ${incoming.length ? `<div class="hud-label">Propuestas para ti</div><ul class="factors">${incoming.map((p) => `
         <li><span>${esc(name(p.from))} propone <b>${TREATY_KINDS[p.kind].name.toLowerCase()}</b>${p.gold ? ` (${p.gold} oro/año que pagaría ${esc(name(p.from))})` : ''}${p.kind === 'marriage' ? ` entre ${esc(world.countries.get(p.from)?.ruler?.heirs[p.heirFrom ?? -1]?.name ?? '?')} y ${esc(me?.ruler?.heirs[p.heirTo ?? -1]?.name ?? '?')}` : ''}</span>
           <span class="row"><button data-answer="${p.id}" data-accept="1">Aceptar</button><button data-answer="${p.id}" data-accept="0">Rechazar</button></span></li>`).join('')}</ul>` : ''}
@@ -95,6 +96,7 @@ export function openDiplomacy(socket: GameSocket, world: WorldModel, countryId: 
       <p class="dp-msg hint"></p>`;
     box.querySelector('.close')!.addEventListener('click', close);
     box.querySelector('.dp-summits')?.addEventListener('click', () => openSummits(socket, world, countryId));
+    box.querySelector('.dp-tourneys')?.addEventListener('click', () => openTournaments(socket, world, countryId));
     const list = box.querySelector<HTMLElement>('.dp-list')!;
     for (const c of others) {
       const li = document.createElement('li');

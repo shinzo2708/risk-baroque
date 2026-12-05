@@ -25,6 +25,7 @@ export * from './items';
 export * from './powers';
 export * from './counsel';
 export * from './summits';
+export * from './tournaments';
 
 export type Role = 'admin' | 'leader';
 
@@ -72,6 +73,7 @@ export interface ServerToClientEvents {
   /** Mensaje nuevo en una cumbre (solo a sus miembros) y cambios de cumbre. */
   'summit:message': (m: import('./summits').SummitMessage) => void;
   'summit:changed': () => void;
+  'tournament:changed': () => void;
   'lobby:users': (users: PublicUser[]) => void;
   'server:hello': (info: { version: string; you: PublicUser }) => void;
   /** Mundo completo (al generar, fusionar, dividir…). */
@@ -217,9 +219,15 @@ export interface ClientToServerEvents {
   'summit:draft': (p: { id: number; text: string }, ack: Ack) => void;
   'summit:sign': (p: { id: number }, ack: Ack) => void;
   'summit:leave': (p: { id: number }, ack: Ack) => void;
+  'tournament:list': (ack: Ack<import('./tournaments').Tournament[]>) => void;
+  'tournament:options': (ack: Ack<import('./tournaments').ChampionOption[]>) => void;
+  'tournament:create': (p: { title: string; invite: number[]; champion: import('./tournaments').ChampionChoice }, ack: Ack<import('./tournaments').Tournament>) => void;
+  'tournament:answer': (p: { id: number; accept: boolean; champion?: import('./tournaments').ChampionChoice }, ack: Ack) => void;
+  'tournament:cancel': (p: { id: number }, ack: Ack) => void;
   /** Admin: aplicar (con los términos retocados) o rechazar el tratado de una cumbre. */
   'master:summitApply': (p: { id: number; terms: import('./summits').TreatyTerm[] }, ack: Ack) => void;
   'master:summitReject': (p: { id: number }, ack: Ack) => void;
+  'master:tournamentRun': (p: { id: number }, ack: Ack) => void;
   /** Registro de actividad de todos los reinos, en vivo (admin). */
   'master:activity': (ack: Ack<import('./events').ActivityEntry[]>) => void;
   /** Registro de sucesos resueltos (admin). */

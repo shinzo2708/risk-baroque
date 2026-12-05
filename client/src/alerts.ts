@@ -1,12 +1,13 @@
 // Tarjetas de aviso en la pantalla principal: lo que pide tu fe, el motivo que
 // vence, la amenaza que se acerca, la llamada a las armas, invitaciones y
 // propuestas. Se cierran (hasta el año que viene) y llevan a su pantalla.
-import { OBJECTIVE_KINDS, type ObjectivesView, type PowersView } from '@risk/shared';
+import { OBJECTIVE_KINDS, type ObjectivesView, type PowersView, type Tournament } from '@risk/shared';
 import { request, type GameSocket } from './net';
 import type { WorldModel } from './world';
 import { openThrone } from './throne';
 import { openDiplomacy } from './diplomacyPanel';
 import { goToPlace } from './placeSearch';
+import { openTournaments } from './tournaments';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -73,8 +74,9 @@ export function mountAlerts(socket: GameSocket, world: WorldModel, myCountry: ()
     const cards: Card[] = [];
     let pw: PowersView | null = null;
     let ov: ObjectivesView | null = null;
+    let tn: Tournament[] = [];
     try {
-      [pw, ov] = await Promise.all([request<PowersView>(socket, 'powers:get'), request<ObjectivesView>(socket, 'objectives:get')]);
+      [pw, ov, tn] = await Promise.all([request<PowersView>(socket, 'powers:get'), request<ObjectivesView>(socket, 'objectives:get'), request<Tournament[]>(socket, 'tournament:list').catch(() => [])]);
     } catch {
       /* sin datos: solo lo que se sabe del mundo */
     }
@@ -103,6 +105,9 @@ export function mountAlerts(socket: GameSocket, world: WorldModel, myCountry: ()
     // Invitaciones y propuestas.
     for (const c of pw?.coalitions.filter((x) => x.invited.includes(me)) ?? []) {
       cards.push({ key: `coal-${c.id}`, icon: '🤝', tone: 'info', text: `Te invitan a la coalición «${c.name}».`, go: throne('alianzas') });
+    }
+    for (const t of tn.filter((x) => x.status === 'convocado' && x.invited.includes(me))) {
+      cards.push({ key: `tourney-${t.id}`, icon: '🏇', tone: 'info', text: `${world.countries.get(t.host)?.name ?? 'Un reino'} os invita a «${t.title}». Mandad a vuestro campeón antes de que acabe el año.`, go: () => openTournaments(socket, world, me) });
     }
     const props = world.diplomacy.proposals.filter((p) => p.to === me);
     if (props.length) cards.push({ key: `props-${props.map((p) => p.id).join('-')}`, icon: '✉', tone: 'info', text: props.length === 1 ? `${world.countries.get(props[0].from)?.name ?? 'Un reino'} te propone un pacto.` : `Tienes ${props.length} propuestas de pacto.`, go: () => openDiplomacy(socket, world, me) });
@@ -133,7 +138,7 @@ export function mountAlerts(socket: GameSocket, world: WorldModel, myCountry: ()
     timer = window.setTimeout(() => void build(), 600);
   };
   world.on((e) => {
-    if (['snapshot', 'armies', 'diplomacy', 'turn', 'resolved', 'countries', 'events'].includes(e.type)) soon();
+    if (['snapshot', 'armies', 'diplomacy', 'turn', 'resolved', 'countries', 'events', 'marks'].includes(e.type)) soon();
   });
   window.setInterval(() => void build(), 60_000);
   soon();
