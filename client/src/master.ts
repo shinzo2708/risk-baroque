@@ -10,6 +10,8 @@ import { request, type GameSocket } from './net';
 import type { WorldModel } from './world';
 import { openLoreEditor, openNationSheet } from './nation';
 import { openReports } from './dispatch';
+import { bindInbox, inboxHtml } from './masterInbox';
+import type { InboxItem } from '@risk/shared';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const UNITS = [
@@ -36,17 +38,22 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
   let ai: { enabled: boolean; alive: boolean; phase: 'apagada' | 'arrancando' | 'cargando' | 'activa'; model: string; calls: number; avgSeconds: number; failed: number } | null = null;
   let timer = 0;
   let sel: number | null = null;
+  let inbox: InboxItem[] | null = null;
+  let inboxTimer = 0;
+  let inboxMsg = '';
 
   const load = async () => {
     try {
       rows = await request<MasterRow[]>(socket, 'master:list');
       ai = await request<NonNullable<typeof ai>>(socket, 'master:ai').catch(() => null);
+      inbox = await request<InboxItem[]>(socket, 'master:inbox').catch(() => null);
     } catch (err) {
       box.innerHTML = `<p class="hint">${esc((err as Error).message)}</p>`;
       return;
     }
     if (sel === null || !rows.some((r) => r.country === sel)) sel = (rows.find((r) => r.action && !r.action.result) ?? rows[0])?.country ?? null;
     render();
+    scheduleInbox();
     // Mientras la IA piensa alguna acción, la Mesa se refresca sola.
     window.clearTimeout(timer);
     if ((rows.some((r) => r.action?.auto?.pending) || aiBusy()) && document.body.contains(overlay)) timer = window.setTimeout(() => void load(), aiBusy() ? 3000 : 8000);
@@ -184,6 +191,35 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
     draw();
   };
 
+  /** Solo repinta «Lo urgente» (para no borrar lo que el Máster está escribiendo). */
+  const refreshInbox = async () => {
+    inbox = await request<InboxItem[]>(socket, 'master:inbox').catch(() => inbox);
+    const el = box.querySelector('.ms-inbox');
+    if (!el || !document.body.contains(overlay)) return;
+    const open = (el as HTMLDetailsElement).open;
+    el.outerHTML = inboxHtml(inbox);
+    const now = box.querySelector<HTMLDetailsElement>('.ms-inbox');
+    if (now) now.open = open;
+    bindAll();
+    scheduleInbox();
+  };
+  const scheduleInbox = () => {
+    window.clearTimeout(inboxTimer);
+    if (inbox?.some((i) => i.thinking) && document.body.contains(overlay)) inboxTimer = window.setTimeout(() => void refreshInbox(), 5000);
+  };
+  const bindAll = () => bindInbox(box, socket, inbox, {
+    reload: () => void load(),
+    rerender: () => void refreshInbox(),
+    openAction: (country) => {
+      sel = country;
+      render();
+      box.querySelector('.ms-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    openCourt: () => void openTalkMaster(socket, world),
+    openDivine: () => void openDivineMaster(socket, world),
+    msg: (t) => (inboxMsg = t),
+  });
+
   const render = () => {
     const r = rows.find((x) => x.country === sel);
     const others = [...world.countries.values()].filter((c) => c.id !== sel);
@@ -192,6 +228,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
     const tr = (t: string) => e.troops?.find((x) => x.type === t)?.amount ?? '';
     box.innerHTML = `
       <div class="re-head"><div class="hud-title">⚖ MESA DEL MÁSTER · AÑO ${world.turn.year}</div>${helpButton('mesa')}<button class="close" aria-label="Cerrar">✕</button></div>
+      ${inboxHtml(inbox)}${inboxMsg ? `<p class="ib-msg">${esc(inboxMsg)}</p>` : ''}
       <p class="hint">Cada acción se resuelve sola en cuanto el rey la envía: la Mesa detecta lo que quiere hacer y propone efectos con sus ventajas y desventajas, y un borrador narrado. Si no tocas nada, se aplica así al pasar el año. Puedes retocarla y guardar, recalcularla o anularla.</p>
       <details class="ms-bot"><summary>🤖 Bot de Discord</summary>
         <div class="le-actions"><label>Canal público para la Gaceta (ID) <input class="ms-chan" maxlength="22" placeholder="123456789012345678" value=""></label><button class="ms-chan-save">Guardar canal</button><button class="ms-bot-test">Mandarme un mensaje de prueba</button><span class="ms-bot-msg hint"></span></div>
@@ -199,7 +236,7 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
       </details>
       <div class="le-actions"><button class="ms-log">📜 Registro</button><button class="ms-powers">⛪ Poderes y motivos</button><button class="ms-summits">🏛 Cumbres</button><button class="ms-tourneys">🏇 Torneos</button><button class="ms-epochs">📜 Épocas</button><button class="ms-talk" title="Lo que hablan los reyes con su corte, lo que piden y traman los cortesanos, y cartas al rey">🏛 La corte</button><button class="ms-divine" title="Lo que los dioses quieren hacer: aprobar, cambiar o rechazar">✨ Voluntad divina</button><button class="ms-all">⚡ Recalcular todas las automáticas</button><span class="ms-ai ${ai?.enabled && ai.alive ? 'on' : ''}">${aiLine()}</span>${ai?.enabled && !aiBusy() ? (ai.alive && ai.phase === 'activa' ? '<button class="ms-ai-stop" title="Descarga el modelo y cierra Ollama para liberar la tarjeta gráfica">⏻ Apagar IA</button>' : '<button class="ms-ai-start">⚡ Encender IA</button>') : ''}</div>
       <div class="ms-wrap">
-        <ul class="ms-list">${rows
+        <ul class="ms-list">${[...rows].sort((a, b) => Number(status(b)[1] === 'st-todo') - Number(status(a)[1] === 'st-todo'))
           .map((x) => {
             const [t, cls] = status(x);
             return `<li><button class="${x.country === sel ? 'on' : ''}" data-c="${x.country}"><b>${esc(x.name)}</b><small>${esc(x.king)}</small><span class="ms-st ${cls}">${t}</span></button></li>`;
@@ -256,6 +293,8 @@ export async function openMaster(socket: GameSocket, world: WorldModel) {
         </div>` : ''}
       </div>`;
     box.querySelector('.close')!.addEventListener('click', close);
+    bindAll();
+    inboxMsg = '';
     void request<{ channel?: string }>(socket, 'notify:get').then((n) => {
       const inp = box.querySelector<HTMLInputElement>('.ms-chan');
       if (inp && n.channel) inp.value = n.channel;

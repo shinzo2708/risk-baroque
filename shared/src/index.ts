@@ -30,6 +30,7 @@ export * from './tournaments';
 export * from './epochs';
 export * from './talk';
 export * from './courtLife';
+export * from './inbox';
 
 export type Role = 'admin' | 'leader';
 
@@ -314,6 +315,7 @@ export interface ClientToServerEvents {
   'talk:petition': (p: { id: number; grant: boolean }, ack: Ack<string>) => void;
   'talk:read': (p: { id: number }, ack: Ack) => void;
   'talk:master': (ack: Ack<import('./talk').TalkMaster>) => void;
+  'master:inbox': (ack: Ack<import('./inbox').InboxItem[]>) => void;
   'talk:mthread': (p: { country: number; key: string }, ack: Ack<import('./talk').TalkThread>) => void;
   'talk:possess': (p: { country: number; key: string; on: boolean }, ack: Ack) => void;
   'talk:msay': (p: { country: number; key: string; text: string; narrator?: boolean }, ack: Ack) => void;

@@ -1,3 +1,4 @@
+import { fxChips } from './consequences';
 import { pendingOf, type Pending } from './pending';
 import { openCourtTalk } from './courtTalk';
 import { confirmIrreversible } from './confirm';
@@ -68,6 +69,11 @@ export class TurnPanel {
   private bar: HTMLElement;
   private panel: HTMLElement;
   private open = false;
+  /** Menú de la barra que está abierto («reino», «mundo»). */
+  private openMenu: string | null = null;
+  private drop: HTMLElement | null = null;
+  /** Pestaña del panel de órdenes. */
+  private sec: 'army' | 'fleet' | 'recruit' = 'army';
   /** Lo pone el visor: el admin ve la Mesa del Máster. */
   private admin = false;
   get isAdmin() {
@@ -115,9 +121,21 @@ export class TurnPanel {
       })
       .catch(() => {});
     this.renderBar();
+    const outside = (e: Event) => {
+      if (this.openMenu && !(e.target as HTMLElement).closest?.('.tb-menu')) {
+        this.openMenu = null;
+        this.renderBar();
+      }
+    };
+    document.addEventListener('pointerdown', outside);
+    window.addEventListener('keydown', (e) => e.key === 'Escape' && outside(e));
+    this.stopOutside = () => document.removeEventListener('pointerdown', outside);
   }
+  private stopOutside: () => void = () => {};
 
   destroy() {
+    this.stopOutside();
+    this.drop?.remove();
     window.clearInterval(this.timer);
     this.unsub();
   }
@@ -199,6 +217,7 @@ export class TurnPanel {
     const f = this.world.fleets.find((x) => x.id === id);
     if (!f) return;
     this.selectedFleet = id;
+    this.sec = 'fleet';
     if (f.countryId === this.myCountryId()) this.toggle(true);
     this.onOrdersChanged();
     this.renderPanel();
@@ -284,7 +303,10 @@ export class TurnPanel {
     const a = this.world.armies.find((x) => x.id === id);
     if (!a) return;
     this.selectedArmy = id;
-    if (a.countryId === this.myCountryId()) this.toggle(true);
+    if (a.countryId === this.myCountryId()) {
+      this.sec = 'army';
+      this.toggle(true);
+    }
     else {
       // Ejército ajeno: de lejos solo se sabe más o menos cuántos son.
       const where = this.world.provinces.get(a.province)?.name ?? '?';
@@ -331,40 +353,83 @@ export class TurnPanel {
     const glow = (k: Pending['next']) => (pend.next === k ? ' next-step' : '');
     const started = w.meta.started;
     const admin = this.admin;
+    const journey = (() => { const j = mine !== null ? w.countries.get(mine)?.ruler?.journey : undefined; return !!j && !j.done; })();
+    const item = (cls: string, icon: string, name: string, desc: string, extra = '') =>
+      `<button class="${cls} tb-item" role="menuitem"><span class="tbi-icon">${icon}</span><span class="tbi-text"><b>${name}${extra}</b><small>${desc}</small></span></button>`;
+    const reino = mine !== null && started ? [
+      item('tb-throne', '🏰', 'Salón del trono', 'Tu corte en pixel art: consejo, motivos secretos, fe, alianzas y logros'),
+      item('tb-talk', '🗣', 'La corte', 'Habla con consejeros y herederos, decide planes, audiencias y cartas', bubble(pend.court)),
+      item('tb-role', '👑', 'Corte y dioses', 'Tus dioses, festines, duelos, educar al heredero y viajes del rey', journey ? '<i class="bubble">🐎</i>' : ''),
+      item('tb-inv', '🎒', 'Inventario', 'Reliquias, joyas, cartas secretas, armas legendarias y el mercader'),
+    ] : mine !== null ? [item('tb-inv', '🎒', 'Inventario', 'Reliquias, joyas, cartas secretas, armas legendarias y el mercader')] : [];
+    const mundo = [
+      ...(mine !== null && started ? [item('tb-diplo', '✉', 'Diplomacia', 'Cartas privadas, pactos, bodas y festivales con otros reyes', bubble(nProp))] : []),
+      item('tb-gazette', '📰', 'La Gaceta', 'El periódico del año: batallas, crónicas, rumores', bubble(pend.gazette)),
+      item('tb-square', '📢', 'La plaza', 'Discursos, proclamas y retos ante todos los reinos'),
+      item('tb-history', '📜', 'Historia', 'Cómo ha cambiado el mapa año a año'),
+    ];
+    const group = (id: string, label: string, items: string[], n: number) => items.length
+      ? `<div class="tb-menu ${this.openMenu === id ? 'open' : ''}" data-menu="${id}"><button class="tb-group" aria-haspopup="menu" aria-expanded="${this.openMenu === id}">${label} <span class="tb-caret">▾</span>${n ? `<i class="bubble">${n}</i>` : ''}</button></div>`
+      : '';
+    const menus: Record<string, string[]> = { reino, mundo };
     this.bar.innerHTML = `
-      ${mine !== null && started ? `<button class="tb-throne" title="Tu corte: el consejo, tus motivos secretos, tu fe, alianzas y logros">🏰 Salón</button><button class="tb-talk" title="Hablad con vuestros consejeros, herederos y bufón, recibid a los súbditos en audiencia y leed las cartas lacradas">🗣 La corte${bubble(pend.court)}</button>` : ''}
-      ${mine !== null && started ? `<button class="tb-action${glow('action')}" title="Cuenta en texto libre qué hace tu reino este año: leyes, impuestos, obras, intrigas… El Máster lo resuelve">✍ Acción del año${bubble(pend.action)}</button>` : ''}
-      ${admin ? `<button class="tb-master" title="Resolver las acciones de los reyes">⚖ Mesa del Máster</button>
-      <button class="tb-gm ${this.gmOn?.() ? 'on' : ''}" title="Verlo todo y tocar el mapa: ejércitos, dueños, sucesos y oro">👁 Ojo del Máster</button>` : ''}
-      ${mine !== null && started ? `<button class="tb-orders ${this.open ? 'on' : ''}" title="Tus ejércitos y flotas: reclutar, marchar, navegar">⚔ Ejércitos${nOrders ? ` (${nOrders})` : ''}</button>
-      <button class="tb-diplo" title="Cartas privadas, pactos, bodas y festivales con otros reyes">✉ Diplomacia${bubble(nProp)}</button>` : ''}
-      <button class="tb-square" title="La plaza pública: discursos, proclamas y retos ante todos los reinos">🗣 Plaza</button>
-      <button class="tb-gazette" title="El periódico de todos los reinos">📰 Gaceta${bubble(pend.gazette)}</button>
-      ${mine !== null && started ? `<button class="tb-role" title="Vuestros dioses, la fe, la corte (festín, duelo, educar al heredero, buscar consorte) y los viajes del rey">👑 Corte y dioses${(() => { const j = w.countries.get(mine)?.ruler?.journey; return j && !j.done ? '<i class="bubble">🐎</i>' : ''; })()}</button>` : ''}
-      ${mine !== null ? `<button class="tb-inv" title="Tu tesoro real: reliquias, joyas, mapas, cartas secretas y armas legendarias; y el mercader del año">🎒 Inventario</button>` : ''}
-      <button class="tb-history" title="Cómo ha cambiado el mapa año a año">📜 Historia</button>
-      <button class="tb-guide" title="Guía del reino: cómo se juega, las fes, la amenaza, los motivos…">📖 Guía</button>
-      ${mine !== null && started ? `<button class="tb-dec${glow('decisions')}" title="Los sucesos del año que esperan tu decisión">⚖ Sucesos${bubble(nDec)}</button>
-      <button class="tb-ready ${ready ? 'on' : ''}${glow('ready')}" title="Cuando todos los reyes estén listos, pasa el año">${ready ? 'Listo ✓' : 'Pasar el año ⏳'}</button>` : ''}`;
-    this.bar.querySelector('.tb-gazette')!.addEventListener('click', () => openGazette(this.socket));
-    this.bar.querySelector('.tb-history')!.addEventListener('click', () => this.onHistory?.());
-    this.bar.querySelector('.tb-guide')!.addEventListener('click', () => openGuide('inicio'));
-    this.bar.querySelector('.tb-throne')?.addEventListener('click', () => mine !== null && void openThrone(this.socket, this.world, mine, admin));
-    this.bar.querySelector('.tb-talk')?.addEventListener('click', () => mine !== null && void openCourtTalk(this.socket, this.world, mine).then(() => window.dispatchEvent(new Event('rb-court-changed'))));
-    this.bar.querySelector('.tb-inv')?.addEventListener('click', () => mine !== null && openInventory(this.socket, this.world, mine));
-    this.bar.querySelector('.tb-role')?.addEventListener('click', () => mine !== null && void openRealmRole(this.socket, this.world, mine, (() => { const j = this.world.countries.get(mine)?.ruler?.journey; return j && !j.done ? 'viajes' : 'dioses'; })()));
-    this.bar.querySelector('.tb-gm')?.addEventListener('click', () => {
+      ${group('reino', '🏰 Mi reino', reino, (mine !== null && started ? Number(pend.court) || 0 : 0))}
+      ${mine !== null && started ? `<button class="tb-action${glow('action')}" title="Cuenta en texto libre qué hace tu reino este año: leyes, impuestos, obras, intrigas… El Máster lo resuelve">✍ Acción del año${bubble(pend.action)}</button>
+      <button class="tb-dec${glow('decisions')}" title="Los sucesos del año que esperan tu decisión: cada opción dice cuánto cuesta y a quién gusta">⚖ Sucesos${bubble(nDec)}</button>
+      <button class="tb-orders ${this.open ? 'on' : ''}" title="Tus ejércitos y flotas: reclutar, marchar, navegar">⚔ Ejércitos${nOrders ? ` (${nOrders})` : ''}</button>` : ''}
+      ${group('mundo', '🌍 El mundo', mundo, (Number(nProp) || 0) + (Number(pend.gazette) || 0))}
+      <button class="tb-guide" title="El manual ilustrado del reino: cómo funciona cada cosa">📖 Manual</button>
+      ${admin ? `<button class="tb-master" title="Resolver lo que espera: lo urgente primero">⚖ Mesa</button>
+      <button class="tb-gm ${this.gmOn?.() ? 'on' : ''}" title="Verlo todo y tocar el mapa: ejércitos, dueños, sucesos y oro">👁 Ojo</button>` : ''}
+      ${mine !== null && started ? `<button class="tb-ready ${ready ? 'on' : ''}${glow('ready')}" title="Cuando todos los reyes estén listos, pasa el año">${ready ? 'Listo ✓' : 'Pasar el año ⏳'}</button>` : ''}`;
+    // El menú abierto va fuera de la barra (la barra recorta lo que sobresale).
+    this.drop?.remove();
+    this.drop = null;
+    const openBtn = this.openMenu ? this.bar.querySelector<HTMLElement>(`.tb-menu[data-menu="${this.openMenu}"] .tb-group`) : null;
+    if (openBtn && menus[this.openMenu!]?.length) {
+      const drop = document.createElement('div');
+      drop.className = 'tb-drop tb-menu';
+      drop.setAttribute('role', 'menu');
+      drop.innerHTML = menus[this.openMenu!].join('');
+      this.bar.parentElement?.append(drop);
+      const r = openBtn.getBoundingClientRect();
+      const below = r.bottom + 300 < window.innerHeight;
+      drop.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 340))}px`;
+      drop.style.top = below ? `${r.bottom + 6}px` : '';
+      drop.style.bottom = below ? '' : `${window.innerHeight - r.top + 6}px`;
+      drop.addEventListener('click', () => {
+        this.openMenu = null;
+        window.setTimeout(() => this.renderBar(), 0);
+      });
+      this.drop = drop;
+    }
+    this.bar.querySelectorAll<HTMLElement>('.tb-menu').forEach((m) =>
+      m.querySelector('.tb-group')!.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openMenu = this.openMenu === m.dataset.menu ? null : m.dataset.menu!;
+        this.renderBar();
+      }),
+    );
+    const $ = (sel: string) => this.bar.querySelector(sel) ?? this.drop?.querySelector(sel) ?? null;
+    $('.tb-gazette')?.addEventListener('click', () => openGazette(this.socket));
+    $('.tb-history')?.addEventListener('click', () => this.onHistory?.());
+    $('.tb-guide')?.addEventListener('click', () => openGuide('inicio'));
+    $('.tb-throne')?.addEventListener('click', () => mine !== null && void openThrone(this.socket, this.world, mine, admin));
+    $('.tb-talk')?.addEventListener('click', () => mine !== null && void openCourtTalk(this.socket, this.world, mine).then(() => window.dispatchEvent(new Event('rb-court-changed'))));
+    $('.tb-inv')?.addEventListener('click', () => mine !== null && openInventory(this.socket, this.world, mine));
+    $('.tb-role')?.addEventListener('click', () => mine !== null && void openRealmRole(this.socket, this.world, mine, (() => { const j = this.world.countries.get(mine)?.ruler?.journey; return j && !j.done ? 'viajes' : 'dioses'; })()));
+    $('.tb-gm')?.addEventListener('click', () => {
       this.onGm?.();
       this.renderBar();
     });
-    this.bar.querySelector('.tb-action')?.addEventListener('click', () => void openTurnAction(this.socket, this.world));
-    this.bar.querySelector('.tb-sheet')?.addEventListener('click', () => mine !== null && void openNationSheet(this.socket, mine, admin));
-    this.bar.querySelector('.tb-reports')?.addEventListener('click', () => void openReports(this.socket, this.world, mine, admin));
-    this.bar.querySelector('.tb-master')?.addEventListener('click', () => void openMaster(this.socket, this.world));
-    this.bar.querySelector('.tb-diplo')?.addEventListener('click', () => mine !== null && openDiplomacy(this.socket, this.world, mine));
-    this.bar.querySelector('.tb-square')!.addEventListener('click', () => openSquare(this.socket, mine !== null));
+    $('.tb-action')?.addEventListener('click', () => void openTurnAction(this.socket, this.world));
+    $('.tb-sheet')?.addEventListener('click', () => mine !== null && void openNationSheet(this.socket, mine, admin));
+    $('.tb-reports')?.addEventListener('click', () => void openReports(this.socket, this.world, mine, admin));
+    $('.tb-master')?.addEventListener('click', () => void openMaster(this.socket, this.world));
+    $('.tb-diplo')?.addEventListener('click', () => mine !== null && openDiplomacy(this.socket, this.world, mine));
+    $('.tb-square')?.addEventListener('click', () => openSquare(this.socket, mine !== null));
     const dd = this.bar.querySelector<HTMLElement>('.tb-dropdown');
-    this.bar.querySelector('.tb-admin')?.addEventListener('click', (e) => {
+    $('.tb-admin')?.addEventListener('click', (e) => {
       if (!dd) return;
       dd.hidden = !dd.hidden;
       // La barra se desliza de lado: el menú se coloca fijo bajo (o sobre) su botón.
@@ -375,17 +440,17 @@ export class TurnPanel {
       dd.style.bottom = below ? '' : `${window.innerHeight - r.top + 4}px`;
       dd.style.right = 'auto';
     });
-    this.bar.querySelector('.tb-dec')?.addEventListener('click', () => openDecisions(this.socket, this.world, this.myCountryId()));
-    this.bar.querySelector('.tb-laws')?.addEventListener('click', () => openDecisions(this.socket, this.world, this.myCountryId()));
-    this.bar.querySelector('.tb-eco')?.addEventListener('click', () => {
+    $('.tb-dec')?.addEventListener('click', () => openDecisions(this.socket, this.world, this.myCountryId()));
+    $('.tb-laws')?.addEventListener('click', () => openDecisions(this.socket, this.world, this.myCountryId()));
+    $('.tb-eco')?.addEventListener('click', () => {
       this.toggle(true);
       this.renderBar();
     });
-    this.bar.querySelector('.tb-orders')?.addEventListener('click', () => {
+    $('.tb-orders')?.addEventListener('click', () => {
       this.toggle();
       this.renderBar();
     });
-    this.bar.querySelector('.tb-ready')?.addEventListener('click', async () => {
+    $('.tb-ready')?.addEventListener('click', async () => {
       try {
         await request(this.socket, 'turn:ready', { ready: !ready });
       } catch (err) {
@@ -419,10 +484,12 @@ export class TurnPanel {
     P.innerHTML = `
       <div class="re-head"><div class="hud-title">ÓRDENES · AÑO ${w.turn.year}</div><button class="close" aria-label="Cerrar">✕</button></div>
       <dl class="treasury">
-        <dt>Tesoro</dt><dd>${fmt(c.treasury)} oro</dd>
-        <dt>Este año</dt><dd>+${fmt(income)} ingresos · −${fmt(upkeep)} tropas</dd>
-        <dt>Reclutar</dt><dd>${fmt(spend)} oro${spend > c.treasury ? ' <b class="warn">¡no llega!</b>' : ''}</dd>
+        <dt title="El oro que tienes ahora">Tesoro</dt><dd>${fmt(c.treasury)} oro</dd>
+        <dt title="Lo que entrará de tus provincias y lo que costará mantener ejércitos y flotas al pasar el año">Este año</dt><dd>+${fmt(income)} ingresos · −${fmt(upkeep)} tropas</dd>
+        <dt title="Lo que cuestan los reclutamientos que has pedido este año">Reclutar</dt><dd>${fmt(spend)} oro${spend > c.treasury ? ' <b class="warn">¡no llega!</b>' : ''}</dd>
       </dl>
+      <div class="op-tabs" role="tablist">${([['army', `⚔ Ejércitos (${armies.length})`], ['fleet', `⚓ Flotas (${fleets.length})`], ['recruit', `⛺ Reclutar${this.orders.recruit.length ? ` (${this.orders.recruit.length})` : ''}`]] as const).map(([k, l]) => `<button data-osec="${k}" class="${this.sec === k ? 'on' : ''}" role="tab">${l}</button>`).join('')}</div>
+      <div class="op-sec" data-sec="army">
       <div class="hud-label">Tus ejércitos (${armies.length})</div>
       <ul class="armies">${armies.map((a) => {
         const move = this.orders.moves.find((m) => m.armyId === a.id);
@@ -454,6 +521,8 @@ export class TurnPanel {
           </div>
         </li>`;
       }).join('') || '<li class="empty">Aún no tienes ejércitos. Recluta abajo.</li>'}</ul>
+      </div>
+      <div class="op-sec" data-sec="fleet">
       <div class="hud-label">Tus flotas (${fleets.length})</div>
       <ul class="armies">${fleets.map((f) => {
         const mv = (this.orders.fleetMoves ?? []).find((m) => m.fleetId === f.id);
@@ -486,6 +555,8 @@ export class TurnPanel {
       </div>` : '<p class="hint">No tienes puertos. Las provincias de costa pueden tener puerto (nivel 1–3).</p>'}
       ${(this.orders.ships ?? []).length ? `<ul class="factors">${(this.orders.ships ?? []).map((b, i) => `<li><span>${b.amount} ${SHIP_TYPES.find((t) => t.id === b.type)!.name.toLowerCase()} en ${pname(b.province)} (${shipCost(b.type, b.amount)} oro)</span><button data-unship="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
       ${(this.orders.embark ?? []).length ? `<ul class="factors">${(this.orders.embark ?? []).map((e, i) => `<li><span>${esc(armies.find((a) => a.id === e.armyId)?.name ?? '?')} embarca en ${esc(fleets.find((f) => f.id === e.fleetId)?.name ?? '?')}</span><button data-unembark="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
+      </div>
+      <div class="op-sec" data-sec="recruit">
       <div class="hud-label">Reclutar</div>
       <div class="grid2">
         <label>Provincia <select id="rc-prov">${own.map((p) => `<option value="${p.id}">${esc(p.name)} (máx. ${fmt(recruitLimit(p, c))})</option>`).join('')}</select></label>
@@ -493,9 +564,18 @@ export class TurnPanel {
         <label>Hombres <input id="rc-amount" type="number" min="${UNIT_BLOCK}" step="${UNIT_BLOCK}" value="500"></label>
         <label>&nbsp;<button id="rc-add">Añadir orden</button></label>
       </div>
+      <p class="rc-preview"></p>
       <p class="hint">Las tropas salen de la población de la provincia. Si ya tienes un ejército allí, se unen a él. Cada 100 hombres cuestan oro al reclutar y cada año en mantenimiento.</p>
       ${this.orders.recruit.length ? `<div class="hud-label">Reclutamientos pedidos</div><ul class="factors">${this.orders.recruit.map((r, i) => `<li><span>${fmt(r.amount)} ${UNIT_TYPES.find((u) => u.id === r.type)!.name.toLowerCase()} en ${pname(r.province)} (${recruitCost(r.type, r.amount)} oro)</span><button data-unrecruit="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
+      </div>
       <p class="hint">Todo se resuelve a la vez al acabar el año. Nadie ve tus órdenes hasta entonces.</p>`;
+    P.dataset.sec = this.sec;
+    P.querySelectorAll<HTMLButtonElement>('[data-osec]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.sec = b.dataset.osec as typeof this.sec;
+        this.renderPanel();
+      }),
+    );
 
     P.querySelector('.close')!.addEventListener('click', () => {
       this.toggle(false);
@@ -634,6 +714,24 @@ export class TurnPanel {
       const amount = Math.max(1, Math.round(Number(P.querySelector<HTMLInputElement>('#sh-amount')!.value) || 1));
       void this.save({ ...this.orders, ships: [...(this.orders.ships ?? []), { province, type, amount }] });
     });
+    const rcPreview = () => {
+      const el = P.querySelector<HTMLElement>('.rc-preview');
+      if (!el) return;
+      const prov = this.world.provinces.get(Number(P.querySelector<HTMLSelectElement>('#rc-prov')?.value));
+      const type = P.querySelector<HTMLSelectElement>('#rc-type')?.value as UnitType;
+      const amount = Math.round(Number(P.querySelector<HTMLInputElement>('#rc-amount')?.value) / UNIT_BLOCK) * UNIT_BLOCK;
+      const u = UNIT_TYPES.find((x) => x.id === type);
+      if (!prov || !u || amount < UNIT_BLOCK) return void (el.innerHTML = '');
+      const cost = recruitCost(type, amount);
+      const limit = recruitLimit(prov, c);
+      el.innerHTML = fxChips({
+        cost,
+        does: [`${fmt(amount)} ${u.name.toLowerCase()} en ${prov.name}`, `−${fmt(Math.round((amount / 100) * u.upkeep))} oro/año de mantenimiento`, `${prov.name} pierde ${fmt(amount)} habitantes`],
+        hates: amount > limit ? [`no hay tantos: máximo ${fmt(limit)}`] : cost > c.treasury - spend ? ['no llega el oro'] : [],
+      });
+    };
+    P.querySelectorAll('#rc-prov, #rc-type, #rc-amount').forEach((x) => x.addEventListener('input', rcPreview));
+    rcPreview();
     P.querySelector('#rc-add')?.addEventListener('click', () => {
       const province = Number(P.querySelector<HTMLSelectElement>('#rc-prov')!.value);
       const type = P.querySelector<HTMLSelectElement>('#rc-type')!.value as UnitType;

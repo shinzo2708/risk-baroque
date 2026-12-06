@@ -19,7 +19,9 @@ import { mountTurnFlow } from './turnFlow';
 import { mountPending } from './pending';
 import { mountVisions } from './realmRole';
 import { mountTooltips } from './tooltips';
+import { mountPanels } from './panels';
 mountTooltips();
+mountPanels();
 import { setTreeWorld } from './familyTree';
 import { installGuideButtons } from './wiki';
 

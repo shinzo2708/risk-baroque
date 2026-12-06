@@ -3,6 +3,7 @@
 // uno (o frases hechas si está apagada). Tres estancias con su pixel art y su
 // sonido: la cámara del consejo, la sala de audiencias y el gabinete de cartas,
 // donde llegan las cartas lacradas con lo que decide el Máster.
+import { fxChips } from './consequences';
 import {
   COURT_OFFICES,
   COURT_REQUEST_KINDS,
@@ -247,7 +248,7 @@ export async function openCourtTalk(socket: GameSocket, world: WorldModel, count
   const offerCard = (o: CourtOffer) => `<div class="ct-offer ${o.origin} ${o.status}" data-id="${o.id}">
       <div class="ct-oh">${PLAN_KINDS[o.plan.kind]?.icon ?? '📜'} <b>${esc(o.title)}</b>${o.cost ? ` <span class="ct-cost" title="Cuesta">🪙 ${o.cost}</span>` : ''}${o.important ? ' <span class="ct-mesa" title="Si lo aceptáis, lo decide el Máster en su Mesa y os llega carta">⚖ Máster</span>' : ''}</div>
       <p>«${esc(o.text)}» <small>— ${esc(o.who)}${o.origin === 'peticion' ? ' (os lo pide)' : o.origin === 'suceso' ? '' : ' (os lo aconseja)'}</small></p>
-      ${o.effects.length ? `<ul>${o.effects.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
+      ${fxChips({ does: o.effects.filter((e) => !/[+−-]\s?\d/.test(e)), likes: o.effects.filter((e) => /\+\s?\d/.test(e)), hates: o.effects.filter((e) => /[−-]\s?\d/.test(e) && !/\+\s?\d/.test(e)) })}
       ${o.status === 'abierta' ? `<div class="le-actions"><button data-acc="${o.id}" class="on">${o.origin === 'peticion' ? 'Conceder' : 'Aceptar'}</button><button data-rej="${o.id}" class="danger">${o.origin === 'peticion' ? 'Negar' : 'Rechazar'}</button></div>` : `<small class="ct-res">${o.status === 'hecha' ? '✓' : o.status === 'en_mesa' ? '⚖' : '✗'} ${esc(o.result ?? o.status)}</small>`}
     </div>`;
   const bindOffers = (root: HTMLElement) => {

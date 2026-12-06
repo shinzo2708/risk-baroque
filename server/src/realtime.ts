@@ -30,6 +30,7 @@ import * as motives from './objectives.js';
 import { counselFor } from './counsel.js';
 import * as activity from './activity.js';
 import { councilTick } from './regency.js';
+import { masterInbox } from './masterInbox.js';
 
 interface SocketData {
   user: PublicUser;
@@ -508,6 +509,7 @@ export function createRealtime(httpServer: HttpServer) {
     lifeAct('life:fire', (p) => life.fireOfficer(user.id, p.office));
     lifeAct('life:child', (p) => life.tryForChild(user.id, p.with));
     adminAction(socket, 'talk:master', () => talk.talkMaster(), null);
+    adminAction(socket, 'master:inbox', () => masterInbox(), null);
     adminAction(socket, 'talk:mthread', (p: { country?: unknown; key?: unknown }) => talk.masterThread(p?.country, p?.key), null);
     adminAction(socket, 'talk:possess', (p: { country?: unknown; key?: unknown; on?: unknown }) => talk.masterPossess(p?.country, p?.key, p?.on), null);
     adminAction(socket, 'talk:msay', (p: { country?: unknown; key?: unknown; text?: unknown; narrator?: unknown }) => talk.masterSay(p?.country, p?.key, p?.text, p?.narrator), null);

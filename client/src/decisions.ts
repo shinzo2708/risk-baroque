@@ -1,5 +1,6 @@
 import { DEFAULT_LAWS, describeEffect, EVENTS, LAWS, type GameEvent, type LawId } from '@risk/shared';
 import { helpButton } from './wiki';
+import { eventFx, fxChips, lawFx } from './consequences';
 import type { WorldModel } from './world';
 import { esc, request, type GameSocket } from './net';
 
@@ -53,7 +54,7 @@ export function openDecisions(socket: GameSocket, world: WorldModel, countryId: 
         ${def.scope === 'global' ? `<p class="hint">Se sabrá qué trae al acabar el año.</p>` : `
         <div class="ev-options">${def.options.map((o) => `
           <button data-uid="${e.uid}" data-opt="${o.id}" class="${chosen === o.id ? 'on' : ''}" ${countryId === null ? 'disabled' : ''}>
-            <b>${esc(e.labels?.[o.id] ?? o.label)}</b><small>${def.scope === 'vote' ? `${votes.filter((v) => v === o.id).length} votos` : ''}</small>
+            <b>${esc(e.labels?.[o.id] ?? o.label)}</b>${fxChips(eventFx(def.id, o.id, o.effect))}<small>${def.scope === 'vote' ? `${votes.filter((v) => v === o.id).length} votos · se aplica a todos los reinos` : ''}</small>
           </button>`).join('')}</div>
         <p class="hint">${def.scope === 'vote' ? 'Gana la opción más votada y se aplica a todos los reinos al acabar el año.' : chosen ? 'Puedes cambiar de idea hasta que acabe el año.' : 'Si no eliges, la corte elegirá la primera opción.'}</p>`}
       </article>`;
@@ -62,8 +63,12 @@ export function openDecisions(socket: GameSocket, world: WorldModel, countryId: 
       <div class="re-head"><div class="hud-title">DECISIONES · AÑO ${world.turn.year}</div>${helpButton('sucesos')}<button class="close" aria-label="Cerrar">✕</button></div>
       <div class="ev-grid">${[...mine, ...shared].map(card).join('') || '<p class="hint">Este año no hay sucesos que decidir.</p>'}</div>
       ${country ? `<div class="hud-label">Leyes de ${esc(country.name)}</div>
-      <p class="laws-ro">${(Object.keys(LAWS) as LawId[]).map((k) => `${LAWS[k].name}: <b>${(LAWS[k].options as readonly { id: string; name: string }[]).find((o) => o.id === laws[k])?.name ?? laws[k]}</b>`).join(' · ')}</p>
-      <p class="hint">Para cambiar una ley, subir impuestos o publicar en la Gaceta, pídelo en tu <b>✍ Acción del turno</b>: el Máster lo resuelve.</p>` : ''}
+      <div class="law-cards">${(Object.keys(LAWS) as LawId[]).map((k) => {
+        const opts = LAWS[k].options as readonly { id: string; name: string; desc: string }[];
+        return `<div class="law-card"><b>${LAWS[k].name}: ${esc(opts.find((o) => o.id === laws[k])?.name ?? laws[k])}</b>
+          ${opts.map((o) => `<div class="law-opt ${o.id === laws[k] ? 'on' : ''}"><span>${o.id === laws[k] ? '● ' : '○ '}${esc(o.name)}</span>${fxChips(lawFx(k, o.id))}</div>`).join('')}</div>`;
+      }).join('')}</div>
+      <p class="hint">Para cambiar una ley, pídeselo a tu consejero en <b>🗣 La corte</b> (se aplica al aceptar su plan) o escríbelo en tu <b>✍ Acción del año</b>.</p>` : ''}
       <p class="ev-msg hint"></p>`;
     box.querySelector('.close')!.addEventListener('click', close);
     const msg = box.querySelector<HTMLElement>('.ev-msg')!;
