@@ -23,6 +23,7 @@ import type { WorldModel } from './world';
 import { avatarImageData } from './avatar';
 import { drawFlag } from './flag';
 import { openCouncillor } from './council';
+import { openCourtTalk } from './courtTalk';
 import { openNationSheet } from './nation';
 import { openTurnAction } from './turnAction';
 import { openDecisions } from './decisions';
@@ -228,7 +229,7 @@ export async function openThrone(socket: GameSocket, world: WorldModel, countryI
     <div class="re-head"><div class="hud-title">🏰 SALÓN DEL TRONO · ${esc(c.name.toUpperCase())}</div>${helpButton('salon')}<button class="close" aria-label="Cerrar">✕</button></div>
     <div class="th-wrap">
       <div class="th-stage"><canvas width="${W}" height="${H}"></canvas><div class="th-hot"></div><p class="th-mood hint"></p>
-        <div class="le-actions th-go"><button class="th-action">✍ Acción del año</button><button class="th-dec">⚖ Sucesos</button><button class="th-sheet">📜 Ficha del reino</button><button class="th-diplo">✉ Diplomacia</button></div>
+        <div class="le-actions th-go"><button class="th-action">✍ Acción del año</button><button class="th-dec">⚖ Sucesos</button><button class="th-sheet">📜 Ficha del reino</button><button class="th-diplo">✉ Diplomacia</button><button class="th-talk">🗣 Hablar con la corte</button><button class="th-aud">🙇 Audiencias</button></div>
       </div>
       <div class="th-side">
         <div class="ns-tabs"><button data-tab="consejo" class="on">🗣 Consejo</button><button data-tab="motivos">🎯 Motivos</button><button data-tab="iglesia">🕯 Fe</button><button data-tab="alianzas">🤝 Alianzas</button><button data-tab="logros">🏆 Logros</button></div>
@@ -250,6 +251,8 @@ export async function openThrone(socket: GameSocket, world: WorldModel, countryI
   box.querySelector('.th-dec')!.addEventListener('click', () => openDecisions(socket, world, countryId));
   box.querySelector('.th-sheet')!.addEventListener('click', () => void openNationSheet(socket, countryId, isAdmin));
   box.querySelector('.th-diplo')!.addEventListener('click', () => openDiplomacy(socket, world, countryId));
+  box.querySelector('.th-talk')!.addEventListener('click', () => void openCourtTalk(socket, world, countryId));
+  box.querySelector('.th-aud')!.addEventListener('click', () => void openCourtTalk(socket, world, countryId, { tab: 'audiencias' }));
 
   let pw: PowersView | null = null;
   let ov: ObjectivesView | null = null;

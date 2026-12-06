@@ -11,6 +11,7 @@ import { setAnalysisProvider } from './analysisProvider.js';
 import { ollamaAlive, ollamaEnabled, ollamaProvider, OLLAMA_MODEL, watchOllama } from './ollamaProvider.js';
 import { catchUpStartKits } from './startKit.js';
 import { ensureDivineYear } from './divine.js';
+import { ensureTalkYear } from './talk.js';
 import { applyAzgaar, flushWorld, snapshot, worldState } from './world.js';
 import { flagPng } from './png.js';
 import { AzgaarError, importAzgaar } from './azgaar.js';
@@ -56,6 +57,7 @@ ensureRoads();
 // Partidas de antes: lotes de inicio y propuestas de los dioses de este año.
 catchUpStartKits(START_YEAR);
 ensureDivineYear();
+ensureTalkYear();
 app.post('/api/admin/import-azgaar', express.json({ limit: '200mb' }), (req, res) => {
   const uid = sessionUserId(req);
   if (!uid || !getUser(uid) || roleOf(uid) !== 'admin') {

@@ -1,6 +1,6 @@
 // Lo que el rey tiene pendiente: acción del año, sucesos, pactos, cartas sin
 // leer y Gaceta nueva. Lo usan las burbujas de los botones y "Tu año".
-import type { ChatMessage, TurnAction } from '@risk/shared';
+import type { ChatMessage, TalkView, TurnAction } from '@risk/shared';
 import type { WorldModel } from './world';
 import { request, type GameSocket } from './net';
 import { pendingDecisions } from './decisions';
@@ -12,6 +12,8 @@ let checkedYear = -1;
 let unreadLetters = 0;
 let diploOpen = false;
 let latestGazette = 0;
+/** Cartas lacradas sin abrir y súbditos que esperan audiencia. */
+let courtCount = 0;
 
 const changed = () => window.dispatchEvent(new Event('rb-pending'));
 
@@ -54,6 +56,22 @@ export function mountPending(socket: GameSocket, world: WorldModel, myCountry: (
     if (e.type === 'events' || e.type === 'diplomacy' || e.type === 'turn' || e.type === 'countries') changed();
   });
   window.addEventListener('rb-gazette-read', changed);
+  const court = async () => {
+    if (myCountry() === null || !world.meta.started) return;
+    try {
+      const v = await request<TalkView>(socket, 'talk:view');
+      courtCount = v.letters.filter((l) => !l.read).length + v.petitions.filter((p) => p.status === 'esperando').length;
+      changed();
+    } catch {
+      /* */
+    }
+  };
+  socket.on('talk:update', () => void court());
+  window.addEventListener('rb-court-changed', () => void court());
+  world.on((e) => {
+    if (e.type === 'turn' || e.type === 'snapshot') void court();
+  });
+  void court();
   void check();
   void gz();
 }
@@ -71,6 +89,8 @@ export interface Pending {
   decisions: number;
   diplomacy: number;
   gazette: boolean;
+  /** Cartas de la corte sin abrir y súbditos esperando. */
+  court: number;
   ready: boolean;
   /** El siguiente paso del año: lo que conviene hacer ahora. */
   next: 'action' | 'decisions' | 'ready' | null;
@@ -84,7 +104,7 @@ export function pendingOf(world: WorldModel, mine: number | null): Pending {
   const ready = started && world.turn.ready.includes(mine!);
   const gazette = latestGazette > gazetteReadYear();
   const next = !started || ready ? null : action ? 'action' : decisions ? 'decisions' : 'ready';
-  return { action, decisions, diplomacy, gazette, ready, next };
+  return { action, decisions, diplomacy, gazette, court: started ? courtCount : 0, ready, next };
 }
 
 export function actionSentThisYear(world: WorldModel): boolean {

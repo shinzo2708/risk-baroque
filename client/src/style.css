@@ -884,3 +884,82 @@ body:has(.history-bar) .alert-cards { display: none; }
 .ep-prop.on { border-color: #e0b040; }
 .ep-prop.off { opacity: 0.55; }
 .ep-chosen { color: #9ccc65; font-weight: bold; }
+
+/* --- La corte: hablar, audiencias y cartas --- */
+.court-talk { width: min(1000px, 100%) !important; display: flex; flex-direction: column; gap: 6px; }
+.ct-tabs button { position: relative; }
+.ct-badge { background: #b3402e; color: #fff; border-radius: 9px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
+.ct-room { width: 100%; height: clamp(70px, 14vh, 130px); object-fit: cover; image-rendering: pixelated; border: 3px solid #000; box-shadow: 0 0 0 2px #5a3d22; }
+.ct-note { margin: 0; min-height: 1em; }
+.ct-grid { display: grid; grid-template-columns: 250px 1fr; gap: 10px; min-height: 380px; }
+.ct-people { display: flex; flex-direction: column; gap: 4px; max-height: 470px; overflow-y: auto; padding-right: 4px; }
+button.ct-person { display: flex; gap: 8px; align-items: center; text-align: left; font: inherit; background: #2a1c11; color: var(--ink); border: 2px solid #000; padding: 4px 6px; cursor: pointer; box-shadow: 2px 2px 0 #000; }
+button.ct-person:hover { border-color: #8a6a2a; }
+button.ct-person.on { border-color: var(--gold); background: #3a2818; }
+button.ct-person canvas { width: 32px; height: 32px; image-rendering: pixelated; flex: none; background: #1b120b; }
+button.ct-person span { display: flex; flex-direction: column; min-width: 0; }
+button.ct-person small { opacity: .75; font-size: 11px; }
+.ct-person .bar, .ct-who .bar { display: block; height: 4px; width: 90px; background: #1b120b; border: 1px solid #000; margin-top: 2px; }
+.ct-person .bar i, .ct-who .bar i { display: block; height: 100%; }
+.ct-chat { display: flex; flex-direction: column; gap: 6px; background: #1b120b; border: 2px solid #000; padding: 8px; min-width: 0; }
+.ct-empty { margin: auto; max-width: 460px; text-align: center; font-family: Georgia, serif; }
+.ct-who { display: flex; gap: 10px; align-items: center; border-bottom: 1px solid #5a3d22; padding-bottom: 6px; }
+.ct-who > div { display: flex; flex-direction: column; gap: 2px; }
+.ct-who small { opacity: .8; }
+.ct-traits { color: var(--gold); }
+.ct-amb { font-style: italic; }
+canvas.ct-face { width: 96px; height: 96px; image-rendering: pixelated; border: 3px solid #c9921e; background: #2a1c11; box-shadow: 0 0 0 2px #000; flex: none; }
+canvas.ct-face.talking { animation: ct-talk .18s steps(2) infinite; }
+@keyframes ct-talk { 0% { transform: translateY(0); } 100% { transform: translateY(-1px); } }
+.ct-log { flex: 1; overflow-y: auto; max-height: 320px; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; font-family: Georgia, serif; }
+.ct-msg { max-width: 85%; padding: 6px 10px; border: 2px solid #000; line-height: 1.45; font-size: 14px; }
+.ct-msg b { display: block; font-family: var(--font, monospace); font-size: 11px; color: var(--gold); margin-bottom: 2px; }
+.ct-msg.king { align-self: flex-end; background: #3a2818; color: #f3e6c4; }
+.ct-msg.them { align-self: flex-start; background: #efe4c8; color: #2a1c11; box-shadow: 2px 2px 0 #000; }
+.ct-msg.them b { color: #7a1f2b; }
+.ct-msg.narr { align-self: center; max-width: 95%; border: none; font-style: italic; opacity: .8; text-align: center; padding: 2px; }
+.ct-wait { margin: 0; min-height: 1em; color: var(--gold); }
+.ct-say { display: flex; gap: 6px; }
+.ct-say textarea { flex: 1; font: 14px Georgia, serif; background: #2a1c11; color: var(--ink); border: 2px solid #000; padding: 6px; resize: vertical; }
+.ct-petitions { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+.ct-pet { display: flex; gap: 8px; background: #2a1c11; border: 2px solid #000; box-shadow: 3px 3px 0 #000; padding: 8px; }
+.ct-pet canvas { width: 64px; height: 64px; image-rendering: pixelated; flex: none; border: 2px solid #5a3d22; background: #1b120b; }
+.ct-pet p { font-family: Georgia, serif; margin: 4px 0; }
+.ct-reqs { padding-left: 18px; font-size: 13px; }
+.ct-letters { display: flex; flex-direction: column; gap: 8px; }
+.ct-letter { --wax: #8a1f2b; }
+.ct-env { display: flex; flex-direction: column; gap: 2px; position: relative; cursor: pointer; padding: 12px 12px 12px 70px; min-height: 52px; background: linear-gradient(135deg, #e8d9b0, #d6c08a); color: #2a1c11; border: 2px solid #000; box-shadow: 3px 3px 0 #000; }
+.ct-env::before { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom right, transparent 49%, rgba(0,0,0,.12) 50%, transparent 51%), linear-gradient(to bottom left, transparent 49%, rgba(0,0,0,.12) 50%, transparent 51%); pointer-events: none; }
+.ct-env small { opacity: .75; }
+.ct-seal { position: absolute; left: 14px; top: 50%; width: 42px; height: 42px; margin-top: -21px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--wax) 60%, #fff), var(--wax) 55%, color-mix(in srgb, var(--wax) 60%, #000)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--wax) 80%, #000), 2px 3px 0 3px rgba(0,0,0,.4); display: grid; place-items: center; transition: transform .4s, opacity .4s; }
+.ct-seal i { font: bold 18px 'IM Fell English SC', Georgia, serif; color: rgba(0,0,0,.45); font-style: normal; text-shadow: 1px 1px 0 rgba(255,255,255,.25); }
+.ct-letter.read .ct-seal { opacity: .45; transform: rotate(-12deg) scale(.85); clip-path: polygon(0 0, 55% 0, 45% 45%, 60% 100%, 0 100%); }
+.ct-letter.breaking .ct-seal { animation: ct-crack .7s ease-in forwards; }
+@keyframes ct-crack { 0% { transform: scale(1); } 20% { transform: scale(1.15) rotate(4deg); } 40% { transform: scale(1) rotate(-6deg); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); } 100% { transform: rotate(-12deg) scale(.85); opacity: .45; clip-path: polygon(0 0, 55% 0, 45% 45%, 60% 100%, 0 100%); } }
+.ct-letter:not(.read) .ct-env b::after { content: ' · sin abrir'; color: #7a1f2b; font-size: 11px; }
+.ct-paper { display: none; margin: 0 10px; padding: 16px 20px; background: #f3e9cc; color: #2a1c11; font: 15px/1.6 Georgia, serif; border: 2px solid #000; border-top: none; box-shadow: 3px 3px 0 #000, inset 0 0 40px rgba(120, 80, 20, .25); }
+.ct-paper h4 { font-family: 'IM Fell English SC', Georgia, serif; margin: 0 0 8px; color: #5a1520; }
+.ct-sign { text-align: right; font-style: italic; }
+.ct-letter.open .ct-paper { display: block; animation: ct-unfold .5s ease-out; }
+@keyframes ct-unfold { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@media (max-width: 720px) {
+  .ct-grid { grid-template-columns: 1fr; }
+  .ct-people { flex-direction: row; overflow-x: auto; max-height: none; }
+  .ct-people .hud-label { display: none; }
+  button.ct-person { flex: none; }
+  button.ct-person span small, button.ct-person .bar { display: none; }
+  canvas.ct-face { width: 64px; height: 64px; }
+}
+/* Mesa: la corte */
+.talk-master { width: min(1100px, 100%) !important; }
+.tm-grid { display: grid; grid-template-columns: 300px 1fr; gap: 10px; }
+.tm-list { max-height: 520px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.tm-row { text-align: left; font: inherit; background: #2a1c11; color: var(--ink); border: 2px solid #000; padding: 5px 7px; cursor: pointer; }
+.tm-row.on { border-color: var(--gold); }
+.tm-row.wait { box-shadow: inset 4px 0 0 #b3402e; }
+.tm-row small { display: block; opacity: .75; }
+.tm-req { background: #2a1c11; border: 2px solid #000; border-left: 5px solid #c9921e; padding: 8px; margin-bottom: 8px; }
+.tm-req.conspiracion { border-left-color: #b3402e; }
+.tm-req .le-actions input { width: 70px; }
+.tm-req textarea { width: 100%; font: 13px Georgia, serif; background: #1b120b; color: var(--ink); border: 2px solid #000; }
+.tm-chat label { display: flex; gap: 6px; align-items: center; font-size: 12px; } .tm-chat label input { width: auto !important; }

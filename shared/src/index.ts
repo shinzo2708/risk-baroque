@@ -28,6 +28,7 @@ export * from './counsel';
 export * from './summits';
 export * from './tournaments';
 export * from './epochs';
+export * from './talk';
 
 export type Role = 'admin' | 'leader';
 
@@ -94,6 +95,10 @@ export interface ServerToClientEvents {
   /** Niebla de guerra (provincias que ve este rey) y clima del año. */
   /** Un dios se aparece al rey (acto aprobado por el Máster). */
   'divine:vision': (a: import('./divine').DivineAct) => void;
+  /** Hay respuesta nueva en una conversación con la corte (o una carta). */
+  'talk:update': (p: { key: string }) => void;
+  /** Para el Máster: algo nuevo en una conversación o en las peticiones de la corte. */
+  'talk:mupdate': (p: { country: number; key: string }) => void;
   'world:visible': (v: { visible: number[] | null; weather: import('./weather').WeatherState | null }) => void;
   /** Mensaje nuevo en la plaza pública. */
   'square:message': (m: import('./court').SquareMessage) => void;
@@ -296,6 +301,19 @@ export interface ClientToServerEvents {
   'journey:choose': (p: { option: string }, ack: Ack<{ stage: import('./divine').JourneyStage; next: import('./divine').JourneyStage | null; done: boolean }>) => void;
   'court:act': (p: { kind: string; guests?: number[]; heir?: number; focus?: string; suitor?: number; forHeir?: number | null }, ack: Ack<{ title: string; scene: string; text: string; effects: string[] }>) => void;
   'divine:master': (ack: Ack<import('./divine').DivineMaster>) => void;
+  'talk:view': (ack: Ack<import('./talk').TalkView>) => void;
+  'talk:thread': (p: { key: string }, ack: Ack<import('./talk').TalkThread>) => void;
+  'talk:say': (p: { key: string; text: string }, ack: Ack<import('./talk').TalkThread>) => void;
+  'talk:petition': (p: { id: number; grant: boolean }, ack: Ack<string>) => void;
+  'talk:read': (p: { id: number }, ack: Ack) => void;
+  'talk:master': (ack: Ack<import('./talk').TalkMaster>) => void;
+  'talk:mthread': (p: { country: number; key: string }, ack: Ack<import('./talk').TalkThread>) => void;
+  'talk:possess': (p: { country: number; key: string; on: boolean }, ack: Ack) => void;
+  'talk:msay': (p: { country: number; key: string; text: string; narrator?: boolean }, ack: Ack) => void;
+  'talk:decide': (p: { id: number; status: 'approved' | 'rejected'; gold?: number | null; loyalty?: number | null; contentment?: number | null; note?: string }, ack: Ack<string>) => void;
+  'talk:letter': (p: { country: number; from: string; title: string; text: string }, ack: Ack) => void;
+  'talk:create': (p: { country: number; name: string; title: string; persona: string; traits: string; loyalty: number; ambition: string; age: number }, ack: Ack) => void;
+  'talk:remove': (p: { country: number; key: string }, ack: Ack) => void;
   'divine:decide': (p: { id: number; status: 'approved' | 'rejected'; title?: string; text?: string; power?: number }, ack: Ack) => void;
   'divine:create': (p: { kind: string; god: string; country: number | null; province?: number | null; title?: string; text?: string; power?: number; request?: string }, ack: Ack) => void;
   /** El rey construye un edificio en una provincia suya (paga en oro). */

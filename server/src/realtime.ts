@@ -23,6 +23,7 @@ import * as notify from './discord.js';
 import * as items from './items.js';
 import * as divine from './divine.js';
 import * as journeys from './journeys.js';
+import * as talk from './talk.js';
 import * as powers from './powers.js';
 import * as motives from './objectives.js';
 import { counselFor } from './counsel.js';
@@ -48,6 +49,16 @@ type Broadcast = 'snapshot' | 'provinces' | 'countries' | 'both' | 'meta' | 'all
 
 export function createRealtime(httpServer: HttpServer) {
   const io: IO = new Server(httpServer, { maxHttpBufferSize: 2e6 });
+  // La corte avisa cuando alguien responde: al rey de ese reino y a los admins.
+  talk.onTalkUpdate(
+    (country, key) => {
+      const owner = world.worldState().countries.get(country)?.ownerId;
+      for (const sk of io.sockets.sockets.values()) if (owner && sk.data.user?.id === owner) sk.emit('talk:update', { key });
+    },
+    (country, key) => {
+      for (const sk of io.sockets.sockets.values()) if (sk.data.user?.role === 'admin') sk.emit('talk:mupdate', { country, key });
+    },
+  );
 
   // Solo usuarios con sesión válida pueden abrir un socket.
   io.use((socket, next) => {
@@ -460,6 +471,23 @@ export function createRealtime(httpServer: HttpServer) {
       for (const sk of io.sockets.sockets.values()) if (sk.data.user?.id === owner) sk.emit('divine:vision', a);
     };
     adminAction(socket, 'divine:master', () => divine.divineMaster(), null);
+    // Hablar con la corte.
+    socket.on('talk:view', async (ack) => {
+      if (typeof ack !== 'function') return;
+      try { ack({ ok: true, data: await talk.talkViewAsync(user.id) }); } catch (err) { ack({ ok: false, error: err instanceof world.WorldError ? err.message : 'La corte no responde.' }); if (!(err instanceof world.WorldError)) console.error('[corte]', err); }
+    });
+    query('talk:thread', (p: { key?: unknown }) => talk.talkThread(user.id, p?.key));
+    query('talk:say', (p: { key?: unknown; text?: unknown }) => talk.talkSay(user.id, p?.key, p?.text));
+    query('talk:petition', (p: { id?: unknown; grant?: unknown }) => talk.judgePetition(user.id, p?.id, p?.grant));
+    query('talk:read', (p: { id?: unknown }) => talk.readLetter(user.id, p?.id));
+    adminAction(socket, 'talk:master', () => talk.talkMaster(), null);
+    adminAction(socket, 'talk:mthread', (p: { country?: unknown; key?: unknown }) => talk.masterThread(p?.country, p?.key), null);
+    adminAction(socket, 'talk:possess', (p: { country?: unknown; key?: unknown; on?: unknown }) => talk.masterPossess(p?.country, p?.key, p?.on), null);
+    adminAction(socket, 'talk:msay', (p: { country?: unknown; key?: unknown; text?: unknown; narrator?: unknown }) => talk.masterSay(p?.country, p?.key, p?.text, p?.narrator), null);
+    adminAction(socket, 'talk:decide', (p: Parameters<typeof talk.masterDecide>[0]) => talk.masterDecide(p ?? {}), 'countries');
+    adminAction(socket, 'talk:letter', (p: { country?: unknown; from?: unknown; title?: unknown; text?: unknown }) => talk.masterLetter(p?.country, p?.from, p?.title, p?.text), null);
+    adminAction(socket, 'talk:create', (p: Parameters<typeof talk.masterCreate>[0]) => talk.masterCreate(p ?? {}), null);
+    adminAction(socket, 'talk:remove', (p: { country?: unknown; key?: unknown }) => talk.masterRemove(p?.country, p?.key), 'countries');
     adminAction(socket, 'divine:decide', (p: Parameters<typeof divine.decideAct>[0]) => sendVision(divine.decideAct(p ?? {})), 'both');
     adminAction(socket, 'divine:create', (p: Parameters<typeof divine.createAct>[0]) => sendVision(divine.createAct(p ?? {})), 'both');
     // Inventario de los reyes.

@@ -1,4 +1,5 @@
 import { armySize, COUNCIL_ROLES, councilRoleName, COURTIER_TRAITS, relationKey, RELIGIONS, type Councillor, type Counsel, type Country } from '@risk/shared';
+import { openCourtTalk } from './courtTalk';
 import type { WorldModel } from './world';
 import { request, type GameSocket } from './net';
 import { drawAvatar } from './avatar';
@@ -111,7 +112,7 @@ export function openCouncillor(socket: GameSocket, world: WorldModel, c: Country
       <b class="ca-name"></b><small class="ca-meta"></small>
       <div class="ca-lines"></div>
     </div></div>
-    <div class="row"><button class="ca-dismiss danger">Destituirle (otro ocupará su cargo)</button><button class="ca-close">Puede retirarse</button></div>
+    <div class="row"><button class="ca-talk on">🗣 Hablar en privado</button><button class="ca-dismiss danger">Destituirle (otro ocupará su cargo)</button><button class="ca-close">Puede retirarse</button></div>
   </div>`;
   document.body.append(overlay);
   drawAvatar(overlay.querySelector('canvas')!, x.avatar, 'idle0', 3);
@@ -135,6 +136,10 @@ export function openCouncillor(socket: GameSocket, world: WorldModel, c: Country
   const close = () => overlay.remove();
   overlay.querySelector('.close')!.addEventListener('click', close);
   overlay.querySelector('.ca-close')!.addEventListener('click', close);
+  overlay.querySelector('.ca-talk')!.addEventListener('click', () => {
+    close();
+    void openCourtTalk(socket, world, c.id, { key: `c${x.id}` });
+  });
   let armed = false;
   overlay.querySelector<HTMLButtonElement>('.ca-dismiss')!.addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;

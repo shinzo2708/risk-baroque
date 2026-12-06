@@ -1,4 +1,5 @@
 import { pendingOf, type Pending } from './pending';
+import { openCourtTalk } from './courtTalk';
 import { confirmIrreversible } from './confirm';
 import { destinationInput } from './placeSearch';
 import { openInventory } from './inventory';
@@ -331,7 +332,7 @@ export class TurnPanel {
     const started = w.meta.started;
     const admin = this.admin;
     this.bar.innerHTML = `
-      ${mine !== null && started ? `<button class="tb-throne" title="Tu corte: el consejo, tus motivos secretos, tu fe, alianzas y logros">🏰 Salón</button>` : ''}
+      ${mine !== null && started ? `<button class="tb-throne" title="Tu corte: el consejo, tus motivos secretos, tu fe, alianzas y logros">🏰 Salón</button><button class="tb-talk" title="Hablad con vuestros consejeros, herederos y bufón, recibid a los súbditos en audiencia y leed las cartas lacradas">🗣 La corte${bubble(pend.court)}</button>` : ''}
       ${mine !== null && started ? `<button class="tb-action${glow('action')}" title="Cuenta en texto libre qué hace tu reino este año: leyes, impuestos, obras, intrigas… El Máster lo resuelve">✍ Acción del año${bubble(pend.action)}</button>` : ''}
       ${admin ? `<button class="tb-master" title="Resolver las acciones de los reyes">⚖ Mesa del Máster</button>
       <button class="tb-gm ${this.gmOn?.() ? 'on' : ''}" title="Verlo todo y tocar el mapa: ejércitos, dueños, sucesos y oro">👁 Ojo del Máster</button>` : ''}
@@ -349,6 +350,7 @@ export class TurnPanel {
     this.bar.querySelector('.tb-history')!.addEventListener('click', () => this.onHistory?.());
     this.bar.querySelector('.tb-guide')!.addEventListener('click', () => openGuide('inicio'));
     this.bar.querySelector('.tb-throne')?.addEventListener('click', () => mine !== null && void openThrone(this.socket, this.world, mine, admin));
+    this.bar.querySelector('.tb-talk')?.addEventListener('click', () => mine !== null && void openCourtTalk(this.socket, this.world, mine).then(() => window.dispatchEvent(new Event('rb-court-changed'))));
     this.bar.querySelector('.tb-inv')?.addEventListener('click', () => mine !== null && openInventory(this.socket, this.world, mine));
     this.bar.querySelector('.tb-role')?.addEventListener('click', () => mine !== null && void openRealmRole(this.socket, this.world, mine, (() => { const j = this.world.countries.get(mine)?.ruler?.journey; return j && !j.done ? 'viajes' : 'dioses'; })()));
     this.bar.querySelector('.tb-gm')?.addEventListener('click', () => {
