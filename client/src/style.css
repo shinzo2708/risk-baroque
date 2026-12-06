@@ -963,3 +963,56 @@ canvas.ct-face.talking { animation: ct-talk .18s steps(2) infinite; }
 .tm-req .le-actions input { width: 70px; }
 .tm-req textarea { width: 100%; font: 13px Georgia, serif; background: #1b120b; color: var(--ink); border: 2px solid #000; }
 .tm-chat label { display: flex; gap: 6px; align-items: center; font-size: 12px; } .tm-chat label input { width: auto !important; }
+
+/* --- Vida de la corte: planes con botón, dilemas, lazos y facciones --- */
+.ct-rel { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 3px; }
+.ct-rel span { display: flex; flex-direction: column; font-size: 10px; opacity: .9; }
+.ct-rel span small { font-size: 10px; }
+.ct-rel .bar, .ct-looks .bar { display: block; width: 60px; height: 4px; }
+.ct-ill { color: #e0a070; }
+.ct-fac, .ct-ties { opacity: .85; font-size: 11px; }
+.ct-mem { font-size: 11px; margin-top: 3px; }
+.ct-mem summary { cursor: pointer; color: var(--gold); }
+.ct-mem ul, .ct-estate ul, .ct-faction ul { margin: 3px 0 0 14px; padding: 0; }
+li.good { color: #a8d08d; }
+li.bad { color: #e8957f; }
+.ct-offers { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.ct-offer, .ct-dilemma, .ct-office, .ct-estate, .ct-faction { background: #2a1c11; border: 2px solid #000; box-shadow: 2px 2px 0 #000; padding: 6px 8px; }
+.ct-offer.consejo { border-left: 4px solid #c9921e; }
+.ct-offer.peticion { border-left: 4px solid #7a9ac0; }
+.ct-offer.suceso { border-left: 4px solid #b06a8a; }
+.ct-offer:not(.abierta), .ct-dilemma.done { opacity: .7; }
+.ct-offer p, .ct-dilemma p { margin: 4px 0; font-style: italic; }
+.ct-offer p small { font-style: normal; opacity: .75; }
+.ct-offer ul { margin: 2px 0 4px 16px; padding: 0; font-size: 12px; opacity: .9; }
+.ct-oh { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.ct-oh span { margin-left: auto; font-size: 12px; opacity: .85; }
+.ct-cost { color: #f2c75c; }
+.ct-mesa { color: #b9c8ff; border: 1px solid #5a6b8a; padding: 0 4px; }
+.ct-res { display: block; opacity: .85; }
+.ct-dilemmas { display: flex; flex-direction: column; gap: 6px; }
+.ct-opts { display: flex; flex-direction: column; gap: 4px; }
+.ct-opts button { text-align: left; display: flex; flex-direction: column; font: inherit; }
+.ct-opts button small { opacity: .75; font-size: 11px; font-weight: normal; }
+.ct-heirs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.ct-heir { background: #2a1c11; border: 1px solid #000; padding: 2px 6px; }
+.ct-preg { background: #3a2430; border: 1px solid #000; padding: 4px 8px; font-style: italic; }
+.ct-offices { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px; }
+.ct-off { display: flex; gap: 8px; align-items: flex-start; margin-top: 4px; }
+.ct-off canvas { width: 48px; height: 48px; image-rendering: pixelated; background: #1b120b; flex: none; }
+.ct-off > div { display: flex; flex-direction: column; min-width: 0; }
+.ct-off small { opacity: .8; font-size: 11px; }
+.ct-off .bar { display: block; width: 90px; height: 4px; }
+.ct-estates, .ct-factions { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px; }
+.ct-estate .bar.big, .ct-faction .bar { display: block; width: 100%; height: 8px; margin: 3px 0; }
+.ct-faction small { display: block; opacity: .85; font-size: 11px; }
+.ct-tielist, .ct-gossip { margin: 4px 0 8px 16px; padding: 0; }
+.ct-gossip li { margin-bottom: 4px; }
+.ct-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.ct-looks > div { background: #2a1c11; border: 1px solid #000; padding: 4px 6px; display: flex; flex-direction: column; }
+.ct-looks small { opacity: .75; font-size: 11px; }
+.ct-dot { font-style: normal; }
+.th-estates { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.th-estates span { font-size: 12px; display: flex; align-items: center; gap: 4px; }
+.th-estates .bar { width: 60px; height: 6px; }
+.th-facs { font-size: 12px; opacity: .9; margin-bottom: 6px; }

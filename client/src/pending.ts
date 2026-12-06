@@ -60,7 +60,7 @@ export function mountPending(socket: GameSocket, world: WorldModel, myCountry: (
     if (myCountry() === null || !world.meta.started) return;
     try {
       const v = await request<TalkView>(socket, 'talk:view');
-      courtCount = v.letters.filter((l) => !l.read).length + v.petitions.filter((p) => p.status === 'esperando').length;
+      courtCount = v.letters.filter((l) => !l.read).length + v.petitions.filter((p) => p.status === 'esperando').length + (v.pendingLife ?? 0);
       changed();
     } catch {
       /* */

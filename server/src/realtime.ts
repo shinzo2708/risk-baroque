@@ -24,6 +24,7 @@ import * as items from './items.js';
 import * as divine from './divine.js';
 import * as journeys from './journeys.js';
 import * as talk from './talk.js';
+import * as life from './courtLife.js';
 import * as powers from './powers.js';
 import * as motives from './objectives.js';
 import { counselFor } from './counsel.js';
@@ -480,11 +481,41 @@ export function createRealtime(httpServer: HttpServer) {
     query('talk:say', (p: { key?: unknown; text?: unknown }) => talk.talkSay(user.id, p?.key, p?.text));
     query('talk:petition', (p: { id?: unknown; grant?: unknown }) => talk.judgePetition(user.id, p?.id, p?.grant));
     query('talk:read', (p: { id?: unknown }) => talk.readLetter(user.id, p?.id));
+    // La vida de la corte: planes con botón, dilemas, cargos y herederos.
+    const lifeChanged = () => {
+      io.emit('world:provinces', world.provinceList());
+      io.emit('world:countries', world.countryList());
+      io.emit('world:diplomacy', diplo.diplomacyState());
+      for (const sk of io.sockets.sockets.values()) sk.emit('world:marks', marks.marksFor(sk.data.user));
+    };
+    query('life:view', () => life.lifeView(user.id));
+    const lifeAct = (event: 'life:offer' | 'life:dilemma' | 'life:hire' | 'life:fire' | 'life:child', run: (p: Record<string, unknown>) => string) => {
+      socket.on(event, ((p: unknown, ack?: unknown) => {
+        if (typeof ack !== 'function') return;
+        try {
+          const out = run((p ?? {}) as Record<string, unknown>);
+          ack({ ok: true, data: out });
+          lifeChanged();
+        } catch (err) {
+          ack({ ok: false, error: err instanceof world.WorldError ? err.message : 'La corte no responde.' });
+          if (!(err instanceof world.WorldError)) console.error('[corte]', event, err);
+        }
+      }) as never);
+    };
+    lifeAct('life:offer', (p) => life.answerOffer(user.id, p.id, p.accept));
+    lifeAct('life:dilemma', (p) => life.chooseDilemma(user.id, p.id, p.option));
+    lifeAct('life:hire', (p) => life.hireOfficer(user.id, p.office, p.id));
+    lifeAct('life:fire', (p) => life.fireOfficer(user.id, p.office));
+    lifeAct('life:child', (p) => life.tryForChild(user.id, p.with));
     adminAction(socket, 'talk:master', () => talk.talkMaster(), null);
     adminAction(socket, 'talk:mthread', (p: { country?: unknown; key?: unknown }) => talk.masterThread(p?.country, p?.key), null);
     adminAction(socket, 'talk:possess', (p: { country?: unknown; key?: unknown; on?: unknown }) => talk.masterPossess(p?.country, p?.key, p?.on), null);
     adminAction(socket, 'talk:msay', (p: { country?: unknown; key?: unknown; text?: unknown; narrator?: unknown }) => talk.masterSay(p?.country, p?.key, p?.text, p?.narrator), null);
-    adminAction(socket, 'talk:decide', (p: Parameters<typeof talk.masterDecide>[0]) => talk.masterDecide(p ?? {}), 'countries');
+    adminAction(socket, 'talk:decide', (p: Parameters<typeof talk.masterDecide>[0]) => {
+      const r = talk.masterDecide(p ?? {});
+      lifeChanged();
+      return r;
+    }, 'countries');
     adminAction(socket, 'talk:letter', (p: { country?: unknown; from?: unknown; title?: unknown; text?: unknown }) => talk.masterLetter(p?.country, p?.from, p?.title, p?.text), null);
     adminAction(socket, 'talk:create', (p: Parameters<typeof talk.masterCreate>[0]) => talk.masterCreate(p ?? {}), null);
     adminAction(socket, 'talk:remove', (p: { country?: unknown; key?: unknown }) => talk.masterRemove(p?.country, p?.key), 'countries');

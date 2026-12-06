@@ -4,7 +4,7 @@
 // respuesta en una carta lacrada.
 import type { AvatarData } from './ruler';
 
-export type CourtPersonKind = 'consejero' | 'heredero' | 'bufon' | 'cortesano' | 'subdito';
+export type CourtPersonKind = 'consejero' | 'heredero' | 'bufon' | 'cortesano' | 'subdito' | 'oficial';
 
 export interface CourtPerson {
   /** «c5» consejero, «h0» heredero, «bufon», «x3» cortesano creado por el Máster, «p12» súbdito en audiencia. */
@@ -25,6 +25,12 @@ export interface CourtPerson {
   talks: number;
   /** El Máster le pone voz: las respuestas las escribe él. */
   possessed?: boolean;
+  /** Cómo mira al rey. */
+  rel?: import('./courtLife').KingRel;
+  /** Enfermo de… */
+  ill?: string;
+  /** Facción a la que pertenece. */
+  faction?: import('./courtLife').FactionId;
 }
 
 export interface TalkMsg {
@@ -49,6 +55,10 @@ export const COURT_REQUEST_KINDS = {
   orden: { name: 'El rey da una orden', icon: '⚜' },
   conspiracion: { name: 'Conspiración', icon: '🗡' },
   audiencia: { name: 'Audiencia de un súbdito', icon: '🙇' },
+  destituir: { name: 'Destituir a alguien', icon: '🚪' },
+  ejecutar: { name: 'Ejecutar a alguien', icon: '🪓' },
+  guerra: { name: 'Orden que cambia el mapa', icon: '⚔' },
+  plan: { name: 'Plan aceptado por el rey', icon: '📜' },
 } as const;
 export type CourtRequestKind = keyof typeof COURT_REQUEST_KINDS;
 
@@ -79,7 +89,13 @@ export interface CourtRequest {
   onReject: CourtEffect;
   status: 'pending' | 'approved' | 'rejected';
   year: number;
-  source: 'conversacion' | 'audiencia' | 'conspiracion';
+  source: 'conversacion' | 'audiencia' | 'conspiracion' | 'plan';
+  /** Plan que se ejecuta si el Máster lo aprueba. */
+  plan?: import('./courtLife').PlanSpec;
+  /** Oferta del rey de la que sale. */
+  offer?: number;
+  /** Lo que hará el plan, contado. */
+  effects?: string[];
   /** Lo que el Máster le dice al rey en la carta. */
   note?: string;
 }
@@ -129,6 +145,8 @@ export interface TalkView {
   /** La IA local está encendida (si no, responden frases preparadas). */
   ai: boolean;
   year: number;
+  /** Planes y dilemas que esperan respuesta del rey. */
+  pendingLife?: number;
 }
 
 export interface TalkThread {

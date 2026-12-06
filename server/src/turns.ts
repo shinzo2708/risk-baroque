@@ -42,6 +42,7 @@ import { generateEvents, resolveEvents, takePress } from './events.js';
 import { canAttack, resolveDiplomacy, takeNews } from './diplomacy.js';
 import { resetNaval, resolveNavalMoves, resolveNavalYear, validateNaval } from './naval.js';
 import { applyCouncilBonuses, clearSquare, resolveCourt } from './court.js';
+import { courtLifeNewYear, courtLifeYear } from './courtLife.js';
 import { applyMasterResults, applyWarEconomy, generateReports, mercenaryGone, resetLore, spawnLoreArmies } from './lore.js';
 import { resolveLandTrade } from './roads.js';
 import { goodsGoldOf, rollYearWeather, weatherNews, weatherOf } from './gm.js';
@@ -471,7 +472,7 @@ export function resolveYear(): TurnSummary {
   applyCouncilBonuses();
   yearlyItems();
   const divineNews = yearlyDivine(rand, log);
-  log.diplo = [...divineNews, ...weatherNews(), ...battleLoot(log.battles, rand), ...takeNews(), ...resolveTournaments(rand, year), ...calls, ...resolveDiplomacy(rand), ...resolveCourt(), ...resolveLandTrade(), ...yearlyHonours(log)];
+  log.diplo = [...divineNews, ...weatherNews(), ...battleLoot(log.battles, rand), ...takeNews(), ...resolveTournaments(rand, year), ...calls, ...resolveDiplomacy(rand), ...resolveCourt(), ...courtLifeYear(), ...resolveLandTrade(), ...yearlyHonours(log)];
   log.church = resolveChurch(rand);
   // Motivos secretos: cumplidos y caducados (avisos privados).
   pushAlerts(checkMotives(log.battles, log.conquests).map((n) => ({ countries: [n.country], title: n.title, text: n.text, type: 'anio' as const })));
@@ -517,6 +518,7 @@ export function resolveYear(): TurnSummary {
   rollYearWeather(t.year, rand);
   proposeDivineActs(t.year, rand);
   generateEvents(t.year, rand);
+  courtLifeNewYear();
   st.saveNow();
   return summary;
 }

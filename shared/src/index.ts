@@ -29,6 +29,7 @@ export * from './summits';
 export * from './tournaments';
 export * from './epochs';
 export * from './talk';
+export * from './courtLife';
 
 export type Role = 'admin' | 'leader';
 
@@ -302,6 +303,12 @@ export interface ClientToServerEvents {
   'court:act': (p: { kind: string; guests?: number[]; heir?: number; focus?: string; suitor?: number; forHeir?: number | null }, ack: Ack<{ title: string; scene: string; text: string; effects: string[] }>) => void;
   'divine:master': (ack: Ack<import('./divine').DivineMaster>) => void;
   'talk:view': (ack: Ack<import('./talk').TalkView>) => void;
+  'life:view': (ack: Ack<import('./courtLife').CourtLifeView>) => void;
+  'life:offer': (p: { id: number; accept: boolean }, ack: Ack<string>) => void;
+  'life:dilemma': (p: { id: number; option: string }, ack: Ack<string>) => void;
+  'life:hire': (p: { office: string; id: number }, ack: Ack<string>) => void;
+  'life:fire': (p: { office: string }, ack: Ack<string>) => void;
+  'life:child': (p: { with: 'consorte' | 'amante' }, ack: Ack<string>) => void;
   'talk:thread': (p: { key: string }, ack: Ack<import('./talk').TalkThread>) => void;
   'talk:say': (p: { key: string; text: string }, ack: Ack<import('./talk').TalkThread>) => void;
   'talk:petition': (p: { id: number; grant: boolean }, ack: Ack<string>) => void;

@@ -35,6 +35,8 @@ import { courtOf } from './court.js';
 import { buildRealmContext, realmContextText } from './realmContext.js';
 import { churchView } from './powers.js';
 import { ollamaAlive, ollamaJson } from './ollamaProvider.js';
+import { COURT_OFFICES, type PlanSpec } from '@risk/shared';
+import { decidePlan, shiftEstate, factionOf, lifeKnowledge, lifeOf, lifePending, offer, onMesaDecided, planFromWords, planVocabulary, relFor, relKey, touchRel } from './courtLife.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS court_talk (country INTEGER NOT NULL, person TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (country, person))');
 
@@ -91,10 +93,11 @@ const FIRST_M = ['Pedro', 'Juan', 'Lope', 'Andrés', 'Mateo', 'Ginés', 'Tomás'
 const FIRST_F = ['María', 'Catalina', 'Juana', 'Isabel', 'Teresa', 'Ana', 'Lucía', 'Francisca', 'Quiteria', 'Águeda'];
 const JESTER = ['Perico el Tuerto', 'Calabacillas', 'Don Sebastián de Morra', 'Mari Bárbola', 'Pablillos', 'Estebanillo', 'el Primo', 'Soplillo', 'Nicolasito', 'la Enana Rosalía'];
 
-function heirAvatar(c: Country, name: string): AvatarData {
+function heirAvatar(c: Country, name: string, girl?: boolean): AvatarData {
   const r = seeded(`${c.id}:heir:${name}`);
   const a = randomAvatar(r);
   a.parts.beard = 0;
+  void girl;
   a.parts.headwear = 0;
   a.parts.item = 0;
   return a;
@@ -129,17 +132,40 @@ function peopleOf(c: Country): CourtPerson[] {
   const poss = (key: string) => s.possessed.includes(`${c.id}:${key}`);
   for (const x of courtOf(c).council) {
     const key = `c${x.id}`;
-    out.push({ key, kind: 'consejero', name: x.name, title: councilRoleName(x.role, c.religion).toLowerCase(), age: x.age, traits: x.traits.map((t) => COURTIER_TRAITS.find((k) => k.id === t)?.name ?? t), loyalty: x.loyalty, ambition: x.ambition, avatar: x.avatar, talks: count(key), possessed: poss(key) });
+    out.push({ key, kind: 'consejero', name: x.name, title: councilRoleName(x.role, c.religion).toLowerCase() + (lifeOf(c).titles[key] ? `, ${lifeOf(c).titles[key]}` : ''), age: x.age, traits: x.traits.map((t) => COURTIER_TRAITS.find((k) => k.id === t)?.name ?? t), loyalty: x.loyalty, ambition: x.ambition, avatar: x.avatar, talks: count(key), possessed: poss(key) });
   }
   for (const [i, h] of (c.ruler?.heirs ?? []).entries()) {
     const key = `h${i}`;
-    out.push({ key, kind: 'heredero', name: h.name, title: i === 0 ? 'heredero al trono' : `infante, ${i + 1}º en la sucesión`, age: h.age, traits: (h.traits ?? []) as string[], loyalty: null, ambition: i === 0 ? 'reinar algún día' : 'que su padre se fije en él', avatar: heirAvatar(c, h.name), persona: [h.education ? `Se educó como ${h.education}.` : '', h.spouse ? `Está casado con ${h.spouse}.` : ''].join(' ').trim() || undefined, talks: count(key), possessed: poss(key) });
+    out.push({ key, kind: 'heredero', name: h.name, title: i === 0 ? 'heredero al trono' : `infante, ${i + 1}º en la sucesión`, age: h.age, traits: (h.traits ?? []) as string[], loyalty: null, ambition: i === 0 ? 'reinar algún día' : 'que su padre se fije en él', avatar: heirAvatar(c, h.name, h.girl), persona: [h.education ? `Se educó como ${h.education}.` : '', h.spouse ? `Está casado con ${h.spouse}.` : ''].join(' ').trim() || undefined, talks: count(key), possessed: poss(key) });
+  }
+  for (const o of Object.values(lifeOf(c).offices)) {
+    if (!o) continue;
+    const key = `o${o.id}`;
+    out.push({ key, kind: 'oficial', name: o.name, title: COURT_OFFICES[o.office].name.toLowerCase() + (lifeOf(c).titles[key] ? `, ${lifeOf(c).titles[key]}` : ''), age: o.age, traits: o.traits.map((t) => COURTIER_TRAITS.find((k) => k.id === t)?.name ?? t), loyalty: o.loyalty, ambition: o.office === 'medico' ? 'que nadie muera bajo su cuidado' : o.office === 'astrologo' ? 'que el rey crea en las estrellas' : 'que nadie toque al rey', avatar: o.avatar, talks: count(key), possessed: poss(key) });
   }
   const j = jesterOf(c);
   out.push({ key: 'bufon', kind: 'bufon', name: j.name, title: 'bufón de la corte', age: j.age, traits: ['Deslenguado', 'Listo'], loyalty: j.loyalty, ambition: 'que el rey se ría y no le corte la lengua', avatar: j.avatar, talks: count('bufon'), possessed: poss('bufon') });
   for (const x of s.custom[c.id] ?? []) {
     const key = `x${x.id}`;
     out.push({ key, kind: 'cortesano', name: x.name, title: x.title, age: x.age, traits: x.traits, loyalty: x.loyalty, ambition: x.ambition, avatar: x.avatar, persona: x.persona, talks: count(key), possessed: poss(key) });
+  }
+  const l = lifeOf(c);
+  for (const p of out) {
+    if (p.kind === 'subdito') continue;
+    const rk = relKey(c, p.key);
+    p.rel = relFor(c, p.key);
+    if (l.ill[rk]) p.ill = l.ill[rk];
+    const f = factionOf(c, p.key);
+    if (f) p.faction = f;
+    if (p.kind === 'heredero') {
+      const h = c.ruler?.heirs.find((x) => `h:${x.name}` === rk);
+      if (h) {
+        p.traits = [...p.traits, ...(h.character ?? []).map((t) => COURTIER_TRAITS.find((k) => k.id === t)?.name ?? t)];
+        if (h.condition) p.traits.push(h.condition);
+        if (h.bastard) p.title = `${h.girl ? 'hija' : 'hijo'} bastard${h.girl ? 'a' : 'o'} del rey`;
+        else if (h.girl) p.title = p.title.replace(/^heredero/, 'heredera').replace(/^infante/, 'infanta');
+      }
+    }
   }
   for (const p of s.petitions.filter((q) => q.country === c.id && q.status === 'esperando')) {
     const key = `p${p.id}`;
@@ -194,6 +220,7 @@ export function talkView(userId: string): TalkView {
     requests: s.requests.filter((r) => r.country === c.id && r.status === 'pending'),
     ai: false,
     year: year(),
+    pendingLife: lifePending(c.id),
   };
 }
 export async function talkViewAsync(userId: string): Promise<TalkView> {
@@ -244,14 +271,15 @@ export function talkSay(userId: string, key: unknown, text: unknown): TalkThread
 
 // --- La voz de cada uno ---
 
+const PLAN_WORDS = ['ninguna', 'oro', 'regalo', 'favor', 'perdon', 'nombrar', 'tierras', 'boda', 'destituir', 'ejecutar', 'guerra', 'ley', 'impuesto', 'obra', 'reclutar', 'marchar', 'pacto', 'intriga', 'fiesta', 'ceremonia', 'limosna'] as const;
+const target = { a_quien: z.string(), donde: z.string(), reino: z.string(), oro: z.number(), detalle: z.string() };
 const replySchema = z.object({
   reply: z.string(),
-  request: z.object({
-    kind: z.enum(['ninguna', 'oro', 'cargo', 'favor', 'tierras', 'boda', 'perdon', 'promesa', 'orden']),
-    text: z.string(),
-    gold: z.number(),
-  }),
-  loyalty: z.number(),
+  trato: z.object({ respeto: z.number(), afecto: z.number(), miedo: z.number() }),
+  recuerdo: z.string(),
+  pide: z.object({ que: z.enum(['ninguna', 'oro', 'nombrar', 'favor', 'tierras', 'boda', 'perdon', 'regalo']), resumen: z.string(), ...target }),
+  ordenes: z.array(z.object({ que: z.enum(PLAN_WORDS), resumen: z.string(), ...target })),
+  consejo: z.object({ que: z.enum(PLAN_WORDS), titulo: z.string(), porque: z.string(), ...target }),
 });
 
 function knowledge(c: Country, p: CourtPerson): string {
@@ -287,6 +315,8 @@ function knowledge(c: Country, p: CourtPerson): string {
     if (pet) lines.push(`Eres un súbdito humilde (${pet.trade} de ${pet.place}) que viene a pedir: ${pet.text}. Hablas con mucha reverencia y algo de miedo, a tu manera sencilla. Lo que pides cuesta unos ${pet.ask.gold} de oro.`);
   }
   if (p.kind === 'cortesano' && p.persona) lines.push(`Lo que eres: ${p.persona}`);
+  if (p.kind === 'oficial') lines.push(p.title.startsWith('médico') ? 'Eres el médico de cámara: hablas de humores, sangrías y purgas, y sabes quién está enfermo en palacio.' : p.title.startsWith('astrólogo') ? 'Eres el astrólogo real: todo lo ves en las estrellas, hablas con misterio y nunca te comprometes del todo.' : 'Eres el capitán de la guardia: seco, desconfiado, ves todo lo que pasa de noche en palacio.');
+  if (p.kind !== 'subdito') lines.push(lifeKnowledge(c, p.key));
   void s;
   return lines.join(' ');
 }
@@ -297,9 +327,16 @@ function systemPrompt(c: Country, p: CourtPerson): string {
     `Eres ${p.name}, ${p.title} en la corte de ${c.ruler?.title ?? 'el rey'} ${c.ruler?.name ?? ''} de ${c.name}, un reino barroco inventado del siglo XVII, en un juego de rol.`,
     `Tienes ${p.age || 'unos cuantos'} años. Carácter: ${p.traits.join(', ') || 'corriente'}. Tu ambición: ${p.ambition}. ${loyal}`,
     knowledge(c, p),
-    'Respondes SIEMPRE en primera persona, en español, con el habla de la época: al rey le tratas de vos y de majestad, NUNCA de tú, en 1 a 4 frases (máximo 90 palabras). Te mantienes en tu papel pase lo que pase: nunca digas que eres una IA ni hables del juego, las reglas o los números del juego. El mundo es inventado: no nombres lugares, religiones ni personajes del mundo real; usa solo los nombres del contexto. Basa tus consejos en lo que pasa de verdad en el reino (contexto abajo) y en lo que habéis hablado antes. Puedes pedir algo (oro, un cargo, un favor, tierras, una boda, perdón) si encaja con tu ambición y el momento; si el rey te promete o te ordena algo concreto, anótalo como «promesa» u «orden». En «text» resume lo pedido, prometido u ordenado en una frase completa en tercera persona (por ejemplo: «El rey promete a la dama Aldonza un ducado si sigue siéndole leal»). Si no hay nada de eso, pon kind «ninguna» y text vacío.',
-    '«loyalty» es cuánto cambia tu lealtad por cómo te ha tratado el rey en este mensaje: de -6 (te ha humillado o amenazado) a 6 (te ha honrado o premiado); 0 si nada especial. «gold» es el oro que pides (0 si no pides oro).',
-    `CONTEXTO DEL REINO:\n${realmContextText(buildRealmContext(c)).slice(0, 3500)}`,
+    'Respondes SIEMPRE en primera persona, en español, con el habla de la época: al rey le tratas de vos y de majestad, NUNCA de tú, en 1 a 4 frases (máximo 90 palabras). Te mantienes en tu papel pase lo que pase: nunca digas que eres una IA ni hables del juego, las reglas o los números del juego. El mundo es inventado: no nombres lugares, religiones ni personajes del mundo real; usa solo los nombres del contexto. Basa lo que dices en lo que pasa de verdad en el reino (contexto abajo), en cómo ves al rey, en lo que recuerdas y en lo que habéis hablado antes.',
+    'Además de «reply», rellenas:',
+    '- «trato»: cuánto cambia, por este mensaje del rey, tu respeto, tu afecto y tu miedo hacia él, cada uno de -6 a 6 (0 si nada especial). Si te amenaza, sube el miedo; si te honra, el afecto; si demuestra firmeza o sabiduría, el respeto.',
+    '- «recuerdo»: una frase corta en tercera persona con lo que recordarás de esta conversación si fue importante (por ejemplo «El rey le prometió un ducado»); vacío si no.',
+    '- «pide»: si TÚ le pides algo al rey ahora (oro, un cargo o título = nombrar, un favor, tierras, una boda, perdón, un regalo), ponlo con «resumen» en tercera persona; si no, «que» = «ninguna».',
+    '- «ordenes»: lista (vacía casi siempre, como mucho 3) con cada cosa CONCRETA que el REY ordena, concede o promete en su último mensaje: dar oro o un regalo a alguien (que «oro» o «regalo», a_quien = quien lo recibe), perdonar, nombrar, dar tierras, casar a alguien, destituir, ejecutar, declarar una guerra, cambiar una ley, un impuesto extraordinario, obras, reclutar, mover un ejército, un pacto, una intriga, una fiesta, una ceremonia, limosna. Una amenaza condicional («si fallas, te cortaré la cabeza») NO es una orden. Si el rey solo pregunta o charla, lista vacía. No te lo inventes: solo lo que el rey dice claramente; «a_quien» es la persona a la que va dirigida la orden (no tú, salvo que sea para ti).',
+    '- «consejo»: si te parece oportuno, propón tú UN plan concreto que el rey podría aceptar con un botón (ley, impuesto, obra, reclutar, pacto, intriga, fiesta, ceremonia, limosna, regalo a alguien, destituir a alguien, guerra, boda), con «titulo» corto y «porque» en tu voz. Solo si encaja con tu cargo, tu facción y lo que pasa; casi siempre «ninguna».',
+    'En «a_quien», «donde» y «reino» usa EXACTAMENTE los nombres de la lista; «oro» es la cantidad (0 si no hay); «detalle» precisa qué (por ejemplo «impuestos bajos», «mercado», «caballería 300», «sobornar», «torneo», «ruta comercial», o el título que se da).',
+    planVocabulary(c),
+    `CONTEXTO DEL REINO:\n${realmContextText(buildRealmContext(c)).slice(0, 3200)}`,
     'Responde solo con el JSON.',
   ].join('\n');
 }
@@ -308,29 +345,93 @@ async function answer(c: Country, p: CourtPerson, m: TalkMsg[]) {
   const history = m.slice(-14).map((x) => `${x.from === 'rey' ? 'EL REY' : x.from === 'narrador' ? 'NARRADOR' : p.name.toUpperCase()}: ${x.text}`).join('\n');
   let reply = '';
   let canned = false;
-  let req: z.infer<typeof replySchema>['request'] = { kind: 'ninguna', text: '', gold: 0 };
-  let loyalty = 0;
+  let out: z.infer<typeof replySchema> | null = null;
   try {
     if (!(await ollamaAlive())) throw new Error('sin IA');
-    const out = await ollamaJson(replySchema, systemPrompt(c, p), `CONVERSACIÓN (lo último es lo que te acaba de decir el rey):\n${history}\n\nResponde como ${p.name}.`, c.id, 150_000);
+    out = await ollamaJson(replySchema, systemPrompt(c, p), `CONVERSACIÓN (lo último es lo que te acaba de decir el rey):\n${history}\n\nResponde como ${p.name}.`, c.id, 180_000);
     reply = out.reply.replace(/\s+/g, ' ').trim().slice(0, 700);
-    req = out.request;
-    loyalty = Math.max(-6, Math.min(6, Math.round(out.loyalty || 0)));
     if (reply.length < 3) throw new Error('vacío');
   } catch {
     reply = cannedReply(c, p, m.at(-1)?.text ?? '');
     canned = true;
+    out = null;
   }
   const all = messages(c.id, p.key);
   all.push({ from: 'personaje', text: reply, at: Date.now(), year: year(), canned: canned || undefined });
   saveMessages(c.id, p.key, all);
-  if (canned) return;
-  // Lo que pide o lo que se le promete, y cómo le ha tratado el rey: a la Mesa.
-  const kind: CourtRequestKind | null = req.kind !== 'ninguna' ? req.kind : Math.abs(loyalty) >= 3 && p.loyalty !== null ? 'favor' : null;
-  if (!kind) return;
-  const gold = req.kind === 'oro' ? Math.max(10, Math.min(1000, Math.round(req.gold || 50))) : 0;
-  const text = req.kind !== 'ninguna' && req.text.trim() ? req.text.trim().slice(0, 300) : loyalty > 0 ? `El rey le ha honrado en la conversación.` : `El rey le ha ofendido en la conversación.`;
-  propose(c, p, req.kind === 'ninguna' ? 'favor' : kind, text, { gold: gold ? -gold : undefined, loyalty: loyalty || (req.kind !== 'ninguna' ? 4 : 0) || undefined }, { loyalty: req.kind !== 'ninguna' && ['oro', 'cargo', 'favor', 'tierras', 'boda'].includes(req.kind) ? -4 : undefined }, 'conversacion');
+  if (!out) return;
+  try {
+    consequences(c, p, out, m.at(-1)?.text ?? '');
+  } catch (err) {
+    console.error('[corte] consecuencias', err);
+  }
+}
+
+/** Lo que deja la conversación: cómo le mira, lo que pide, lo que manda el rey y lo que aconseja. */
+/** Palabras que tiene que haber dicho el rey para que una orden suya cuente (la IA a veces se equivoca de tipo). */
+const ORDER_WORDS: Record<string, RegExp> = {
+  oro: /oro|ducad|dinero|moneda|bolsa|pag|escud|doblon/, regalo: /regal|oro|joya|anillo|caballo|obsequ|premi/, favor: /favor|ayud|concedo|permiso|os doy|tendreis|tendréis/,
+  perdon: /perdon|absuelv|indult|olvid/, nombrar: /nombr|cargo|titul|conde|duque|marques|baron|caballer|gobernador|capitan|ascend/,
+  tierras: /tierra|senori|feudo|ducado|condado|provincia|castillo|villa/, boda: /boda|casa|casar|matrimon|despos|prometid|esposa|marido/,
+  destituir: /destitu|apart|cese|desped|echa|fuera|retir|expuls|quit/, ejecutar: /ejecut|cabeza|cadalso|horca|verdugo|matad|que muera|decapit|hoguera/,
+  guerra: /guerra|atac|invad|declar/, ley: /impuest|ley|leva|tolera|estrict|ortodox|tribut|decret/, impuesto: /impuest|tribut|recaud|contribuc/,
+  obra: /constru|levant|edific|obra|mercado|cuartel|templo|iglesia|fortalez|muralla|puerto/, reclutar: /reclut|leva|soldad|tropa|hombres|infanter|caball|artill|picas/,
+  marchar: /march|mov|avanz|envi|mand|lleva/, pacto: /pacto|alianza|tratado|ruta|comerci|paz|embaj/, intriga: /espi|sobor|intrig|difam|sembr|agente|copla/,
+  fiesta: /fiesta|banquete|torneo|celebr|baile|justa/, ceremonia: /procesi|misa|ceremon|tedeum|rez/, limosna: /limosna|pan|pobre|caridad|hambre|grano|trigo/,
+};
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+function consequences(c: Country, p: CourtPerson, out: z.infer<typeof replySchema>, said: string) {
+  const who = `${p.name}, ${p.title}`;
+  const k = (n: number) => Math.max(-6, Math.min(6, Math.round(n || 0)));
+  if (p.kind === 'subdito') {
+    // Un súbdito no forma parte de la corte: lo que pide va por la audiencia.
+    return;
+  }
+  const d = { respect: k(out.trato.respeto), affection: k(out.trato.afecto), fear: k(out.trato.miedo) };
+  const memo = out.recuerdo.trim();
+  if (d.respect || d.affection || d.fear || memo) touchRel(c, p.key, d, memo || undefined);
+  const notes: string[] = [];
+  // 1. Lo que el rey ordena o concede en este mensaje: se hace ya o va a la Mesa.
+  let kingDid = '';
+  const heard = plain(said);
+  for (const o of (out.ordenes ?? []).slice(0, 3)) {
+    if (o.que === 'ninguna') continue;
+    // Si el rey no ha dicho nada parecido, la IA se ha liado: no cuenta.
+    if (ORDER_WORDS[o.que] && !ORDER_WORDS[o.que].test(heard)) continue;
+    const plan = planFromWords(c, { que: o.que, a_quien: o.a_quien, donde: o.donde, reino: o.reino, oro: o.oro, detalle: o.detalle }, relKey(c, p.key));
+    if (plan) {
+      try {
+        const r = decidePlan(c, relKey(c, p.key), who, plan, o.resumen.trim().slice(0, 300));
+        notes.push(r.text);
+        kingDid = plan.kind;
+      } catch (err) {
+        notes.push(`✗ ${err instanceof WorldError ? err.message : 'No se pudo hacer.'}`);
+      }
+    } else if (o.resumen.trim()) {
+      // Una promesa que no es nada concreto: no va a la Mesa, pero se le queda grabada.
+      touchRel(c, p.key, { affection: 2 }, o.resumen.trim().slice(0, 150));
+      notes.push(`✍ ${p.name} se queda con vuestra palabra: «${o.resumen.trim().slice(0, 150)}».`);
+    }
+  }
+  // 2. Lo que pide: se le pone al rey delante con dos botones.
+  if (out.pide.que !== 'ninguna' && out.pide.que !== kingDid) {
+    const plan = planFromWords(c, { que: out.pide.que, a_quien: out.pide.a_quien || p.name, donde: out.pide.donde, reino: out.pide.reino, oro: out.pide.oro, detalle: out.pide.detalle }, relKey(c, p.key));
+    if (plan) {
+      const o = offer(c, relKey(c, p.key), who, 'peticion', plan, out.pide.resumen.trim() || `${p.name} os pide algo.`);
+      if (o) notes.push(`📜 ${p.name} os pide: ${o.title}. Respondedle con los botones.`);
+    }
+  }
+  // 3. Lo que aconseja: un plan con botón.
+  if (out.consejo.que !== 'ninguna' && out.consejo.que !== kingDid) {
+    const plan = planFromWords(c, { que: out.consejo.que, a_quien: out.consejo.a_quien, donde: out.consejo.donde, reino: out.consejo.reino, oro: out.consejo.oro, detalle: out.consejo.detalle }, relKey(c, p.key));
+    if (plan) {
+      const o = offer(c, relKey(c, p.key), who, 'consejo', plan, out.consejo.porque.trim() || out.consejo.titulo.trim());
+      if (o) notes.push(`💡 ${p.name} os propone: ${o.title}.`);
+    }
+  }
+  for (const n of notes) narrate(c, p.key, n);
+  worldState().save();
 }
 
 function cannedReply(c: Country, p: CourtPerson, said: string): string {
@@ -360,9 +461,38 @@ function cannedReply(c: Country, p: CourtPerson, said: string): string {
   return pick(r, fallback);
 }
 
-function propose(c: Country, p: CourtPerson, kind: CourtRequestKind, text: string, effect: CourtEffect, onReject: CourtEffect, source: CourtRequest['source']) {
+/** Para la vida de la corte: algo importante que decide el Máster. */
+export function toMesa(c: Country, p: { key: string; name: string; title: string }, kind: CourtRequestKind, text: string, effect: CourtEffect, onReject: CourtEffect, source: CourtRequest['source'], extra?: { plan?: PlanSpec; offer?: number; effects?: string[] }) {
+  const person = { key: p.key, kind: 'cortesano', name: p.name, title: p.title, age: 0, traits: [], loyalty: null, ambition: '', avatar: randomAvatar(Math.random), talks: 0 } as CourtPerson;
+  propose(c, person, kind, text, effect, onReject, source, extra);
+}
+export function courtLetter(c: Country, from: string, title: string, text: string) {
+  letter(c, from, title, text);
+  worldState().save();
+  notifyKing(c.id, '');
+}
+/** Una línea del narrador en la conversación con alguien. */
+export function narrate(c: Country, key: string, text: string) {
+  const k = /^h:/.test(key) ? `h${(c.ruler?.heirs ?? []).findIndex((h) => `h:${h.name}` === key)}` : key;
+  if (k === 'h-1') return;
+  const m = messages(c.id, k);
+  m.push({ from: 'narrador', text, at: Date.now(), year: year() });
+  saveMessages(c.id, k, m);
+  notifyKing(c.id, k);
+}
+export function notifyCourt(c: Country, key = '') {
+  notifyKing(c.id, /^h:/.test(key) ? '' : key);
+}
+
+function propose(c: Country, p: CourtPerson, kind: CourtRequestKind, text: string, effect: CourtEffect, onReject: CourtEffect, source: CourtRequest['source'], extra?: { plan?: PlanSpec; offer?: number; effects?: string[] }) {
   const s = ts();
-  const open = s.requests.find((r) => r.country === c.id && r.person === p.key && r.status === 'pending' && r.source === source);
+  if (extra?.plan) {
+    s.requests.push({ id: s.nextRequest++, country: c.id, person: p.key, who: p.title ? `${p.name}, ${p.title}` : p.name, kind, text, effect, onReject, status: 'pending', year: year(), source, plan: extra.plan, offer: extra.offer, effects: extra.effects });
+    worldState().save();
+    notifyMaster(c.id, p.key);
+    return;
+  }
+  const open = s.requests.find((r) => r.country === c.id && r.person === p.key && r.status === 'pending' && r.source === source && !r.plan);
   if (open) {
     open.kind = kind === 'favor' && open.kind !== 'favor' ? open.kind : kind;
     open.text = open.text === text ? text : `${open.text} · ${text}`.slice(-600);
@@ -501,7 +631,8 @@ function applyEffect(c: Country, e: CourtEffect, personKey: string): string[] {
     const x = courtOf(c).council.find((q) => `c${q.id}` === personKey);
     const cu = ts().custom[c.id]?.find((q) => `x${q.id}` === personKey);
     const j = personKey === 'bufon' ? jesterOf(c) : null;
-    const t = x ?? cu ?? j;
+    const of = Object.values(lifeOf(c).offices).find((q) => q && `o${q.id}` === personKey);
+    const t = x ?? cu ?? j ?? of;
     if (t) {
       t.loyalty = Math.max(0, Math.min(100, t.loyalty + e.loyalty));
       out.push(`lealtad ${e.loyalty > 0 ? '+' : ''}${e.loyalty}`);
@@ -587,23 +718,27 @@ export function masterDecide(p: { id?: unknown; status?: unknown; gold?: unknown
   r.status = ok ? 'approved' : 'rejected';
   r.note = String(p.note ?? '').trim().slice(0, 600) || undefined;
   const done = applyEffect(c, ok ? r.effect : r.onReject, r.person);
+  if (r.plan || r.offer !== undefined) done.push(...onMesaDecided(c, r.offer, r.plan, r.person, ok));
   if (r.source === 'conspiracion') {
     const plot = s.plots.find((q) => q.country === c.id && q.leader === r.person && q.status === 'descubierta');
     if (plot) plot.status = ok ? 'hecha' : 'abortada';
   }
   const title = r.source === 'conspiracion'
     ? ok ? '¡Traición en palacio!' : 'Una conspiración desbaratada'
-    : r.source === 'audiencia' ? `Sobre la audiencia de ${r.who.split(',')[0]}` : `Sobre lo que hablasteis con ${r.who.split(',')[0]}`;
+    : r.source === 'audiencia' ? `Sobre la audiencia de ${r.who.split(',')[0]}` : r.source === 'plan' ? (ok ? 'El Máster da su visto bueno' : 'El Máster no lo consiente') : `Sobre lo que hablasteis con ${r.who.split(',')[0]}`;
   const name = r.who.split(',')[0];
   const pet = r.source === 'audiencia' ? s.petitions.find((q) => `p${q.id}` === r.person) : undefined;
   const granted = r.text.startsWith('El rey CONCEDE');
+  if (r.source === 'audiencia') shiftEstate(c, 'pueblo', granted ? (ok ? 4 : -1) : -2, granted ? (ok ? `El rey atendió a ${r.who.split(',')[0]}` : `Lo concedido a ${r.who.split(',')[0]} no llegó`) : `El rey despidió a ${r.who.split(',')[0]} con las manos vacías`);
   const body = r.note ?? (r.source === 'conspiracion'
     ? ok ? `${r.text.split(':')[0]}. Cuando quisimos reaccionar, ya era tarde.` : `La guardia descubrió a tiempo lo que tramaba ${name}, que ha huido de la corte antes de que lo prendieran.`
     : r.source === 'audiencia'
       ? granted
         ? ok ? `Majestad: ${name} ha recibido lo que vino a pedir. En ${pet?.place ?? 'su tierra'} bendicen vuestro nombre en la misa y en la taberna.` : `Majestad: lo que concedisteis a ${name} no ha podido cumplirse; vuestros oficiales se perdieron en papeles. En ${pet?.place ?? 'su tierra'} esperan todavía.`
         : `Majestad: ${name} volvió a ${pet?.place ?? 'su tierra'} con las manos vacías. Allí se murmura.`
-      : ok ? `Majestad: sobre lo que hablamos («${r.text}»), así se ha hecho.` : `Majestad: lo que hablamos («${r.text}») no ha podido ser. Os ruego que no me lo tengáis en cuenta.`);
+      : r.source === 'plan'
+        ? ok ? `Majestad: «${r.text.split('. ')[0]}». Así se ha hecho.` : `Majestad: «${r.text.split('. ')[0]}» no ha podido ser. Las cosas de palacio van despacio, o no van.`
+        : ok ? `Majestad: sobre lo que hablamos («${r.text}»), así se ha hecho.` : `Majestad: lo que hablamos («${r.text}») no ha podido ser. Os ruego que no me lo tengáis en cuenta.`);
   letter(c, r.source === 'conspiracion' ? 'La guardia de palacio' : r.source === 'audiencia' ? 'El secretario de audiencias' : r.who, title, `${body}${done.length ? `\n\n(${done.join(', ')}.)` : ''}`);
   worldState().save();
   notifyKing(c.id, r.person);

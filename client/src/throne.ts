@@ -257,11 +257,14 @@ export async function openThrone(socket: GameSocket, world: WorldModel, countryI
   let pw: PowersView | null = null;
   let ov: ObjectivesView | null = null;
   let counsel: Counsel | null = null;
-  const [a, b, k] = await Promise.allSettled([
+  let lifeV: import('@risk/shared').CourtLifeView | null = null;
+  const [a, b, k, lv] = await Promise.allSettled([
     request<PowersView>(socket, 'powers:get'),
     request<ObjectivesView>(socket, 'objectives:get'),
     request<Counsel>(socket, 'counsel:get', {}),
+    request<import('@risk/shared').CourtLifeView>(socket, 'life:view'),
   ]);
+  if (lv.status === 'fulfilled') lifeV = lv.value;
   if (a.status === 'fulfilled') pw = a.value;
   if (b.status === 'fulfilled') ov = b.value;
   if (k.status === 'fulfilled') counsel = k.value;
@@ -295,6 +298,14 @@ export async function openThrone(socket: GameSocket, world: WorldModel, countryI
     amenaza: ['soldado', 'soldado', 'peticionario', 'mendigo', 'soldado'],
     calma: ['noble', 'peticionario', 'paje', 'monje'],
   }[mood] as Walker['kind'][];
+  // El humor del reino también se ve en el salón: mendigos si el pueblo sufre, monjes si el clero manda, nobles si la nobleza os quiere.
+  const est = (id: string) => lifeV?.estates.find((e) => e.id === id)?.value ?? 50;
+  if (est('pueblo') < 35) crowd.push('mendigo', 'peticionario');
+  if (est('clero') > 65) crowd.push('monje');
+  if (est('nobleza') > 65) crowd.push('noble', 'paje');
+  if (est('nobleza') < 30) crowd.splice(0, crowd.filter((x) => x === 'noble').length ? 1 : 0);
+  if (lifeV?.offices.some((o) => o.office === 'capitan')) crowd.push('soldado');
+  if (lifeV?.pregnancy) crowd.push('musico');
   const colors = ['#7a1f2b', '#1d4e89', '#2e7d32', '#6a1b9a', '#c9921e', '#37474f'];
   scene.walkers = crowd.map((kind, i) => ({ kind, x: 14 + ((i * 53) % 228), y: 112 + ((i * 7) % 26), vx: (i % 2 ? 1 : -1) * (kind === 'soldado' ? 0 : 0.25 + (i % 3) * 0.1), color: colors[i % colors.length], wait: 0 }));
   // Puntos para pinchar a los consejeros.
@@ -359,9 +370,17 @@ export async function openThrone(socket: GameSocket, world: WorldModel, countryI
   };
   let tab = 'consejo';
 
+  const courtMood = () => {
+    if (!lifeV) return '';
+    const col = (v: number) => (v < 30 ? '#b3402e' : v < 50 ? '#c9921e' : v < 70 ? '#8a9a3a' : '#5d8a3a');
+    const open = lifeV.offers.filter((o) => o.status === 'abierta').length + lifeV.dilemmas.filter((d) => !d.chosen).length;
+    return `<div class="th-estates">${lifeV.estates.map((e) => `<span title="${esc(e.effect)}">${e.icon} ${esc(e.name)} <b class="bar"><i style="width:${e.value}%;background:${col(e.value)}"></i></b></span>`).join('')}</div>
+      <div class="th-facs">${lifeV.factions.map((f) => `<span title="${esc(f.wants)}">${f.icon} ${f.mood >= 60 ? 'contentos' : f.mood <= 40 ? '<b>descontentos</b>' : 'a la espera'}</span>`).join(' · ')}</div>
+      ${open ? `<p class="hint">📜 Tenéis ${open} ${open === 1 ? 'asunto' : 'asuntos'} esperando en el despacho (🗣 Hablar con la corte → Despacho).</p>` : ''}`;
+  };
   const tabConsejo = () => {
-    if (!counsel) return '<p class="hint">El consejo no se ha reunido todavía.</p>';
-    return `${counsel.pending ? '<p class="hint">⏳ Los consejeros están pensando qué deciros (IA)… de momento, lo de siempre.</p>' : counsel.source === 'IA' ? '<p class="hint">🧠 Este año hablan con sus propias palabras.</p>' : ''}
+    if (!counsel) return `${courtMood()}<p class="hint">El consejo no se ha reunido todavía.</p>`;
+    return `${courtMood()}${counsel.pending ? '<p class="hint">⏳ Los consejeros están pensando qué deciros (IA)… de momento, lo de siempre.</p>' : counsel.source === 'IA' ? '<p class="hint">🧠 Este año hablan con sus propias palabras.</p>' : ''}
       ${counsel.lines.map((l) => `<div class="th-voice st-${l.stance}"><b>${esc(l.who)}</b> <small>${esc(l.title)} · ${l.stance}</small><p>«${esc(l.text)}»</p></div>`).join('')}`;
   };
   const tabMotivos = () => {

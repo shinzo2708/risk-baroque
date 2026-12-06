@@ -12,6 +12,7 @@ import { ollamaAlive, ollamaEnabled, ollamaProvider, OLLAMA_MODEL, watchOllama }
 import { catchUpStartKits } from './startKit.js';
 import { ensureDivineYear } from './divine.js';
 import { ensureTalkYear } from './talk.js';
+import { ensureLifeYear } from './courtLife.js';
 import { applyAzgaar, flushWorld, snapshot, worldState } from './world.js';
 import { flagPng } from './png.js';
 import { AzgaarError, importAzgaar } from './azgaar.js';
@@ -58,6 +59,7 @@ ensureRoads();
 catchUpStartKits(START_YEAR);
 ensureDivineYear();
 ensureTalkYear();
+ensureLifeYear();
 app.post('/api/admin/import-azgaar', express.json({ limit: '200mb' }), (req, res) => {
   const uid = sessionUserId(req);
   if (!uid || !getUser(uid) || roleOf(uid) !== 'admin') {

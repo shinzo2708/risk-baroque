@@ -297,7 +297,8 @@ export function resolveDiplomacy(rand: () => number): { title: string; lines: st
     // Familia: los herederos crecen y, con consorte, puede nacer otro.
     for (const h of r.heirs) h.age++;
     if (r.consort) r.consort.age++;
-    if (r.consort && r.consort.age < 45 && r.age < 60 && r.heirs.length < 6 && rand() < 0.15) {
+    // Los reinos con rey jugador tienen hijos cuando el rey lo intenta (la corte); los demás, al azar.
+    if (!c.ownerId && r.consort && r.consort.age < 45 && r.age < 60 && r.heirs.length < 6 && rand() < 0.15) {
       const names = ['Alfonso', 'Fernando', 'Enrique', 'Juan', 'Felipe', 'Carlos', 'Isabel', 'Juana', 'Leonor', 'Blanca', 'María', 'Berenguela'];
       const name = names[Math.floor(rand() * names.length)];
       r.heirs.push({ name, age: 0, traits: [randomTrait(rand)] });

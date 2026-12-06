@@ -75,6 +75,15 @@ export interface FamilyMember {
   education?: string;
   /** Con quién está casado. */
   spouse?: string;
+  /** Carácter (rasgos de cortesano: ambicioso, piadoso…). */
+  character?: string[];
+  /** Nació con algún mal. */
+  condition?: string;
+  /** Hijo de otra persona que no es la consorte. */
+  bastard?: boolean;
+  mother?: string;
+  /** Sexo, para hablar bien de él o de ella. */
+  girl?: boolean;
 }
 
 export interface Ruler {

@@ -42,6 +42,7 @@ export async function openTalkMaster(socket: GameSocket, world: WorldModel) {
     return `<div class="tm-req ${r.source}" data-id="${r.id}">
       <div>${k.icon} <b>${esc(k.name)}</b> · ${esc(cname(r.country))} · <b>${esc(r.who)}</b> · año ${r.year} <button class="tm-open" data-c="${r.country}" data-k="${r.person}">ver conversación</button></div>
       <p>${esc(r.text)}</p>
+      ${r.effects?.length ? `<p class="hint">Si lo apruebas: ${r.effects.map(esc).join(' · ')}</p>` : ''}
       ${r.status === 'pending' ? `<div class="le-actions"><label>Oro <input class="tm-gold" type="number" value="${e.gold ?? ''}"></label><label>Lealtad <input class="tm-loy" type="number" value="${e.loyalty ?? ''}"></label><label>Contento <input class="tm-con" type="number" value="${e.contentment ?? ''}"></label>${e.removes?.length ? '<small>(y alguien deja la corte)</small>' : ''}</div>
       <textarea class="tm-note" rows="2" maxlength="600" placeholder="Carta al rey (opcional: si la dejas vacía, se escribe sola)"></textarea>
       <div class="le-actions"><button class="tm-ok on">✓ Aprobar</button><button class="tm-no danger">✗ Rechazar</button></div>` : `<small>${r.status === 'approved' ? '✓ Aprobado' : '✗ Rechazado'}${fx ? ` · ${esc(fx)}` : ''}${r.note ? ` · «${esc(r.note)}»` : ''}</small>`}
